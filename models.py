@@ -94,6 +94,9 @@ class SalesLead(db.Model):
     locked_at = db.Column(db.DateTime, nullable=True)
     promoted_account_id = db.Column(db.Integer, db.ForeignKey("debtor_accounts.id"), nullable=True)
 
+    is_urgent = db.Column(db.Boolean, default=False)
+    is_live_transfer = db.Column(db.Boolean, default=False)
+
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 

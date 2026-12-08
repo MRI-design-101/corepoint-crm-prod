@@ -1441,9 +1441,15 @@ def floor_manager_upload_list() -> Any:
 @app.route("/closer", methods=["GET"])
 @require_role("CLOSER", "FLOOR_MANAGER")
 def closer_view() -> Any:
-    leads = SalesLead.query.filter(SalesLead.staging_status == "SALES_ACTIVE").order_by(
-        SalesLead.created_at.asc()
-    ).limit(50).all()
+    user = get_current_user()
+    query = SalesLead.query.filter(SalesLead.staging_status == "SALES_ACTIVE")
+    if user.role == "CLOSER":
+        query = query.filter((SalesLead.closer_id == user.id) | (SalesLead.closer_id.is_(None)))
+    leads = query.order_by(
+        SalesLead.is_live_transfer.desc(),
+        SalesLead.is_urgent.desc(),
+        SalesLead.updated_at.desc()
+    ).limit(60).all()
     return render_template("closer.html", leads=leads)
 
 
@@ -1461,6 +1467,8 @@ def closer_update(lead_id: int) -> Any:
 
     lead.closer_id = user.id
     lead.closer_disposition = c_disp
+    lead.is_live_transfer = False
+    lead.is_urgent = False
     if prelim_app:
         lead.prelim_app_number = prelim_app
     if id_num:
@@ -3173,3 +3181,36 @@ def api_my_callbacks() -> Any:
             "is_past": mins_rem < 0
         })
     return jsonify({"callbacks": cb_list})
+
+
+@app.route("/api/lead-gen/live-transfer/<int:lead_id>", methods=["POST"])
+@require_role("LEAD_GEN", "FLOOR_MANAGER")
+def api_lead_gen_live_transfer(lead_id: int) -> Any:
+    user = get_current_user()
+    data = request.get_json(silent=True) or {}
+    closer_id = data.get("closer_id")
+    lead = db.session.get(SalesLead, lead_id)
+    if not lead:
+        return jsonify({"error": "Lead not found"}), 404
+    
+    lead.closer_id = int(closer_id) if closer_id and str(closer_id).isdigit() else None
+    lead.is_live_transfer = True
+    lead.is_urgent = True
+    lead.staging_status = "SALES_ACTIVE"
+    lead.lead_gen_disposition = "PROCEED"
+    lead.lead_gen_id = user.id
+    
+    if lead.closer_id:
+        msg = IntercomMessage(
+            sender_id=user.id,
+            recipient_id=lead.closer_id,
+            entity=lead.campaign or "CPS",
+            priority="URGENT",
+            client_ref=f"{lead.prospect_name} {lead.prospect_surname} ({lead.contact_number})",
+            message=f"🚨 URGENT LIVE CALL TRANSFER from {user.full_name}: Customer on line, take over call."
+        )
+        db.session.add(msg)
+    
+    log_audit(user.id, "LEAD_GEN", "LIVE_CALL_TRANSFER", details=f"Live transfer for {lead.contact_number} -> Closer {lead.closer_id}")
+    db.session.commit()
+    return jsonify({"success": True, "message": "Live transfer dispatched with URGENT priority."})

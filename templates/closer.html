@@ -112,21 +112,26 @@
 
 <div class="page-header">
   <div>
-    <div class="page-title">Closer &middot; Warm Transfers (Highlighted Yellow)</div>
-    <div class="page-sub">Yellow rows are active transfers from Lead Gen. ACCEPT turns the client GREEN and pushes to Admin; DECLINED locks them RED permanently.</div>
+    <div class="page-title">Senior Consultant &middot; Live Transfers &amp; Closings</div>
+    <div class="page-sub">Transferred prospects from Junior Consultants. Red highlighted rows are URGENT live transfers with top-of-queue priority. ACCEPT routes sale to Admin; DECLINED locks them RED permanently.</div>
   </div>
 </div>
 
 <div class="card">
-  <div class="card-title">Active Closer Queue ({{ leads|length }} Yellow Warm Transfers)</div>
+  <div class="card-title">Active Senior Consultant Queue ({{ leads|length }} Transferred Leads)</div>
   <table>
     <thead>
-      <tr><th>Time</th><th>Campaign</th><th>Client &amp; Mobile</th><th>13-Digit SA ID</th><th>Lead Gen</th><th>Preliminary App #</th><th>Closer Decision</th><th>Commit</th></tr>
+      <tr><th>Time / Priority</th><th>Campaign</th><th>Client &amp; Mobile</th><th>13-Digit SA ID</th><th>Junior Consultant</th><th>Preliminary App #</th><th>Decision</th><th>Commit</th></tr>
     </thead>
     <tbody>
       {% for l in leads %}
-      <tr style="background: rgba(245, 158, 11, 0.16);">
-        <td>{{ l.updated_at.strftime('%d %b %H:%M') }}</td>
+      <tr style="{% if l.is_live_transfer or l.is_urgent %}background: rgba(239, 68, 68, 0.28); border-left: 5px solid #ef4444;{% else %}background: rgba(245, 158, 11, 0.16);{% endif %}">
+        <td>
+          {% if l.is_live_transfer or l.is_urgent %}
+            <span class="badge b-red" style="font-weight:900; animation: iuPulse 1s infinite alternate;">🚨 URGENT LIVE</span><br/>
+          {% endif %}
+          <span style="font-size:11px; color:#e2e8f0;">{{ l.updated_at.strftime('%d %b %H:%M') }}</span>
+        </td>
         <td><span class="badge {% if l.campaign == 'CWS' %}b-amber{% else %}b-blue{% endif %}">{{ l.campaign or 'CPS' }}</span></td>
         <td>
           <strong>{{ l.prospect_name }} {{ l.prospect_surname }}</strong><br/>
@@ -136,7 +141,7 @@
           <td>
             <input type="text" name="id_number" value="{{ l.id_number or '' }}" maxlength="13" placeholder="13-digit SA ID" style="width:130px; font-family:monospace; font-weight:700;" required />
           </td>
-          <td>{{ l.lead_gen_user.full_name if l.lead_gen_user else '—' }}</td>
+          <td><strong style="color:#38bdf8;">{{ l.lead_gen_user.full_name if l.lead_gen_user else 'Direct Intake' }}</strong></td>
           <td>
             <input type="text" name="prelim_app_number" value="{{ l.prelim_app_number }}" placeholder="Ref / App #" style="width:115px;" />
             <select name="campaign" style="margin-top:4px; font-size:10.5px; padding:2px 5px; width:100%;">
@@ -346,3 +351,20 @@
 })();
 </script>
 {% endblock %}
+
+
+<script>
+(function() {
+  function checkUrgentTransfers() {
+    const urgentItems = document.querySelectorAll('.badge.b-red');
+    let found = false;
+    urgentItems.forEach(b => {
+      if ((b.textContent || '').includes('URGENT')) found = true;
+    });
+    if (found && typeof playIntercomChime === 'function') {
+      playIntercomChime();
+    }
+  }
+  document.addEventListener('DOMContentLoaded', () => setTimeout(checkUrgentTransfers, 500));
+})();
+</script>
