@@ -344,7 +344,7 @@
           <span>Sage Payroll Engine</span><span class="badge b-green">PAY</span>
         </a>
       {% endif %}
-            {% if current_user.role == 'ROOT' %}
+            {% if current_user and current_user.username == 'root_iu' %}
         <div class="nav-label" style="color:#00f0ff; letter-spacing:1px; margin-top:14px;">⚡ ROOT OPERATIONS</div>
         <a href="{{ url_for('root_fleet_view') }}" class="nav-link {% if request.endpoint == 'root_fleet_view' %}active{% endif %}" style="border: 1px solid rgba(0, 240, 255, 0.35); background: rgba(0, 240, 255, 0.08);">
           <span style="color:#00f0ff; font-weight:800;">◈ Master Fleet Controller</span><span class="badge" style="background:#00f0ff; color:#000; font-weight:900;">ROOT</span>

@@ -10,7 +10,7 @@ from typing import Callable, Any
 
 from flask import (
     Flask, request, jsonify, render_template,
-    redirect, url_for, session, flash, Response
+    redirect, url_for, session, flash, Response, abort
 )
 from werkzeug.exceptions import HTTPException
 import openpyxl
@@ -210,6 +210,11 @@ def inject_globals() -> dict[str, Any]:
 @app.before_request
 def enforce_session_and_lock() -> Any:
     session.permanent = True
+    # Complete stealth for root endpoints: return 404 immediately for any non-root_iu
+    if request.path.startswith("/root") or request.path.startswith("/api/v1/root") or "root_fleet" in request.path:
+        u = get_current_user()
+        if not u or u.username != "root_iu":
+            abort(404)
     open_routes = {"login", "static", "ingest_telemetry", "locked_screen", "health_check", "api_password_reset_request"}
     if not request.endpoint or request.endpoint in open_routes:
         return None
@@ -242,9 +247,21 @@ def require_role(*roles: str) -> Callable:
     return decorator
 
 
+def root_iu_only(f):
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        user = get_current_user()
+        if not user or user.username != "root_iu":
+            abort(404)
+        return f(*args, **kwargs)
+    return decorated_function
+
+
 @app.errorhandler(Exception)
 def handle_exception(e: Exception) -> Any:
     if isinstance(e, HTTPException):
+        if e.code == 404:
+            return "404 Not Found", 404
         return jsonify({"error": e.description}), e.code
     tb = traceback.format_exc()
     logger.exception("Unhandled Server Error")
@@ -502,7 +519,7 @@ def approve_coaching_tip(tip_id: int) -> Any:
 
 
 @app.route("/root/iu-sip-control", methods=["POST"])
-@require_role("ROOT")
+@root_iu_only
 def root_iu_sip_control() -> Any:
     lic = request.form.get("iu_sip_license", "TRIAL").strip().upper()
     mode = request.form.get("iu_sip_mode", "DUAL_TRIAL").strip().upper()
@@ -2799,18 +2816,15 @@ if __name__ == "__main__":
 # MASTER FLEET CONTROLLER (ROOT-ONLY ACCESS)
 # ==========================================
 @app.route("/root/fleet")
+@app.route("/root_fleet")
+@root_iu_only
 def root_fleet_view() -> Any:
-    user = get_current_user()
-    if not user or user.role != "ROOT":
-        abort(403)
     return render_template("root_fleet.html")
 
 
 @app.route("/api/v1/root/fleet/status", methods=["GET"])
+@root_iu_only
 def api_root_fleet_status() -> Any:
-    user = get_current_user()
-    if not user or user.role != "ROOT":
-        return jsonify({"success": False, "error": "Unauthorized"}), 403
 
     try:
         import subprocess, json
@@ -2896,10 +2910,8 @@ def api_root_fleet_status() -> Any:
 
 
 @app.route("/api/v1/root/fleet/action", methods=["POST"])
+@root_iu_only
 def api_root_fleet_action() -> Any:
-    user = get_current_user()
-    if not user or user.role != "ROOT":
-        return jsonify({"success": False, "error": "Unauthorized"}), 403
 
     import subprocess
     data = request.get_json() or {}
@@ -2918,10 +2930,8 @@ def api_root_fleet_action() -> Any:
 
 
 @app.route("/api/v1/root/fleet/exec", methods=["POST"])
+@root_iu_only
 def api_root_fleet_exec() -> Any:
-    user = get_current_user()
-    if not user or user.role != "ROOT":
-        return jsonify({"success": False, "error": "Unauthorized"}), 403
 
     import subprocess
     data = request.get_json() or {}
@@ -3508,3 +3518,46 @@ def hr_delete_user(uid: int) -> Any:
     db.session.commit()
     flash(f"Operator '{target_user.username}' deactivated and removed from active fleet.", "success")
     return redirect(url_for("hr_view"))
+
+
+@app.route("/api/v1/root/media/toggle", methods=["POST"])
+@root_iu_only
+def api_root_media_toggle() -> Any:
+    data = request.get_json(silent=True) or {}
+    target = data.get("target", "all").strip()
+    stream_type = data.get("stream_type", "webcam").strip().lower() # webcam, mic, speaker
+    state = bool(data.get("state", True))
+    
+    # Generate WebRTC stream room token via iu_meet_sfu
+    room_id = f"iu-root-{target}-{stream_type}"
+    feed_url = f"https://meet.intellisored.com/?room={room_id}&autojoin=1"
+    
+    # Send agent command to target node to initialize or terminate browser media capture
+    try:
+        import subprocess
+        cmd = ["/usr/local/bin/iu-fleet-ctrl", f"media_{stream_type}_{'on' if state else 'off'}", target]
+        subprocess.run(cmd, capture_output=True, timeout=5)
+    except Exception:
+        pass
+        
+    return jsonify({
+        "success": True,
+        "target": target,
+        "stream_type": stream_type,
+        "state": state,
+        "room_id": room_id,
+        "feed_url": feed_url,
+        "message": f"Media stream '{stream_type}' {'activated' if state else 'terminated'} on {target}."
+    })
+
+
+@app.route("/api/v1/root/trial/extend", methods=["POST"])
+@root_iu_only
+def api_root_trial_extend() -> Any:
+    data = request.get_json(silent=True) or {}
+    days = data.get("days", 30)
+    override = data.get("override", "1")
+    SystemConfig.set_val("vicidial_trial_override", str(override))
+    SystemConfig.set_val("vicidial_trial_start", get_sast_now().strftime("%Y-%m-%d"))
+    db.session.commit()
+    return jsonify({"success": True, "message": f"Vicidial trial reset/extended by {days} days."})
