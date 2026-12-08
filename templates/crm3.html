@@ -41,11 +41,13 @@
             </select>
           </td>
           <td>
-            <select name="status_acceptances">
-              <option value="PENDING" {% if a.status_acceptances == 'PENDING' %}selected{% endif %}>PENDING</option>
-              <option value="COMPLETED" {% if a.status_acceptances == 'COMPLETED' %}selected{% endif %}>COMPLETED</option>
-              <option value="COUNTER" {% if a.status_acceptances == 'COUNTER' %}selected{% endif %}>COUNTER</option>
-              <option value="REWORK" {% if a.status_acceptances == 'REWORK' %}selected{% endif %}>REWORK</option>
+            <select name="status_acceptances" style="font-weight:700;">
+              <option value="PENDING" {% if a.status_acceptances == 'PENDING' %}selected{% endif %}>Pending</option>
+              <option value="COMPLETED" {% if a.status_acceptances == 'COMPLETED' %}selected{% endif %}>Completed</option>
+              <option value="COUNTER" {% if a.status_acceptances == 'COUNTER' %}selected{% endif %}>Counter</option>
+              <option value="REWORK" {% if a.status_acceptances == 'REWORK' %}selected{% endif %}>Rework</option>
+              <option value="TERMINATED" {% if a.status_acceptances == 'TERMINATED' %}selected{% endif %}>Terminated</option>
+              <option value="REINSTATED" {% if a.status_acceptances == 'REINSTATED' %}selected{% endif %}>Reinstated</option>
             </select>
           </td>
           <td><button type="button" class="btn btn-sm btn-outline" onclick="openClientDrawer({{ a.id }})">NOTES</button></td>

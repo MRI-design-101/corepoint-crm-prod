@@ -29,7 +29,17 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+_env_file = os.path.join(os.path.dirname(__file__), ".env")
+if os.path.exists(_env_file):
+    with open(_env_file, "r") as _ef:
+        for _l in _ef:
+            _l = _l.strip()
+            if _l and not _l.startswith("#") and "=" in _l:
+                _k, _v = _l.split("=", 1)
+                os.environ.setdefault(_k.strip(), _v.strip().strip("\"\x27"))
+
 app = Flask(__name__)
+app.jinja_env.globals["getattr"] = getattr
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "ec6a40c209a5e0c8b4af5efca6fe9630950e09b15364e9dcd03430cf54f4c983")
 app.config["SECRET_KEY"] = app.secret_key
 app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get(
