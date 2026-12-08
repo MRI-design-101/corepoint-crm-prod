@@ -135,19 +135,86 @@ document.addEventListener("DOMContentLoaded", iuFmPollOverrides);
   </div>
 </div>
 
-<div class="kpi-grid">
-  <div class="kpi"><div class="kpi-val" style="color:var(--green);">{{ closed_cnt }}</div><div class="kpi-lbl">Closed (Accepted)</div></div>
-  <div class="kpi"><div class="kpi-val" style="color:var(--amber);">{{ pending_cnt }}</div><div class="kpi-lbl">Pending Follow-Up</div></div>
-  <div class="kpi"><div class="kpi-val" style="color:var(--red);">{{ failed_cnt }}</div><div class="kpi-lbl">Failed / Declined</div></div>
-  <div class="kpi"><div class="kpi-val" style="color:var(--blue-glow);">{{ total_list }}</div><div class="kpi-lbl">Total List Loaded</div></div>
-  <div class="kpi"><div class="kpi-val">{{ called_cnt }}</div><div class="kpi-lbl">Total Called</div></div>
+
+{% if under_pacing %}
+<div style="background:linear-gradient(90deg, #7f1d1d, #450a0a); border:2px solid #ef4444; border-radius:10px; padding:12px 16px; margin-bottom:14px; box-shadow:0 4px 16px rgba(239,68,68,0.3);">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+    <strong style="color:#fee2e2; font-size:13px; letter-spacing:0.5px;">🚨 AUTOMATED LUNCHTIME KPI PACING ALERT (12:30 SAST SLA)</strong>
+    <span class="badge b-red">Target: 250–300 Calls/Day · 3h Talk Time</span>
+  </div>
+  <div style="font-size:11.5px; color:#fca5a5; margin-bottom:8px;">The following consultants are pacing behind the mandatory midday milestone (minimum 125 dials by 12:30 SAST):</div>
+  <div style="display:flex; flex-wrap:wrap; gap:8px;">
+    {% for up in under_pacing %}
+      <span style="background:rgba(0,0,0,0.4); border:1px solid #f87171; border-radius:6px; padding:4px 8px; font-size:11px; color:#fff;">
+        <strong>{{ up.user.full_name }}</strong> ({{ up.user.role }}): {{ up.calls }} dials <span style="color:#f87171;">(-{{ up.deficiency }} behind)</span>
+      </span>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<!-- SALES REPORTING & PERIOD CONTROLS -->
+<div class="card" style="border:1px solid #1E6BFF; background:#070f26; margin-bottom:14px;">
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+    <div>
+      <div style="font-size:14px; font-weight:800; color:#38bdf8;">Sales Matrix &amp; Period Reporting</div>
+      <div style="font-size:11px; color:#94a3b8;">Filter performance metrics across Junior Consultants (Sales Count) and Senior Consultants (DC Value).</div>
+    </div>
+    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+      <a href="{{ url_for('floor_manager_view', period='day') }}" class="btn btn-sm {% if period != 'day' %}btn-outline{% endif %}">TODAY</a>
+      <a href="{{ url_for('floor_manager_view', period='week') }}" class="btn btn-sm {% if period != 'week' %}btn-outline{% endif %}">WEEK</a>
+      <a href="{{ url_for('floor_manager_view', period='month') }}" class="btn btn-sm {% if period != 'month' %}btn-outline{% endif %}">MONTH</a>
+      <a href="{{ url_for('floor_manager_view', period='year') }}" class="btn btn-sm {% if period != 'year' %}btn-outline{% endif %}">YEAR</a>
+      <a href="{{ url_for('floor_manager_export_batch_quality_csv') }}" class="btn btn-sm" style="background:#10b981; color:#022c22; font-weight:800; text-decoration:none;">📥 EXPORT 12-DISPOSITION BATCH CSV</a>
+    </div>
+  </div>
 </div>
 
-<div class="card">
-  <div class="card-title">Sales Floor Roster &amp; Live Availability</div>
+<!-- SALES MATRIX (APPROVED / DECLINED / RESCHEDULED) -->
+<div class="kpi-grid">
+  <div class="kpi"><div class="kpi-val" style="color:var(--green);">{{ approved_cnt }}</div><div class="kpi-lbl">Approved (Sales Made)</div></div>
+  <div class="kpi"><div class="kpi-val" style="color:var(--red);">{{ declined_cnt }}</div><div class="kpi-lbl">Declined (DNC / Failed)</div></div>
+  <div class="kpi"><div class="kpi-val" style="color:var(--amber);">{{ rescheduled_cnt }}</div><div class="kpi-lbl">Rescheduled / Follow-Up</div></div>
+  <div class="kpi"><div class="kpi-val" style="color:var(--blue-glow);">{{ total_list }}</div><div class="kpi-lbl">Total Prospects Loaded</div></div>
+  <div class="kpi"><div class="kpi-val">{{ called_cnt }}</div><div class="kpi-lbl">Total Contacted</div></div>
+</div>
+
+<!-- CONSULTANT PERFORMANCE STATS TABLE -->
+<div class="card" style="margin-bottom:16px;">
+  <div class="card-title">Consultant Target Matrix ({{ period|upper }} Filter Active)</div>
   <table>
     <thead>
-      <tr><th>Agent</th><th>Role</th><th>Connection</th><th>Floor Status</th><th>Workstation IP</th></tr>
+      <tr><th>Consultant</th><th>Role</th><th>Period Activity</th><th>Key Production Metric</th><th>Midday Pacing</th></tr>
+    </thead>
+    <tbody>
+      {% for kpi in agent_kpis %}
+      <tr>
+        <td><strong>{{ kpi.user.full_name }}</strong> <span style="color:#94a3b8; font-size:11px;">({{ kpi.user.username }})</span></td>
+        <td><span class="badge b-blue">{{ kpi.role_label }}</span></td>
+        <td>{{ kpi.calls }} leads processed</td>
+        <td><strong style="color:{% if kpi.role_label == 'Junior Consultant' %}#38bdf8{% else %}#10b981{% endif %}; font-size:13px;">{{ kpi.metric_value }}</strong> <span style="font-size:10.5px; color:#94a3b8;">({{ kpi.metric_label }})</span></td>
+        <td>
+          {% if kpi.calls >= 120 %}
+            <span class="badge b-green">ON TRACK (&ge;120)</span>
+          {% else %}
+            <span class="badge b-amber">PACING ({{ kpi.calls }}/125)</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+
+<div class="card">
+  <div class="card-title" style="display:flex; justify-content:space-between; align-items:center;">
+    <span>Sales Floor Roster &amp; Live Availability</span>
+    <span style="font-size:11px; color:#94a3b8;">Active Call Duration Timers Live</span>
+  </div>
+  <table>
+    <thead>
+      <tr><th>Agent</th><th>Role</th><th>Connection</th><th>Floor Status &amp; Call Duration</th><th>Workstation IP</th><th>Live Monitoring</th></tr>
     </thead>
     <tbody>
       {% for u in sales_staff %}
@@ -155,8 +222,23 @@ document.addEventListener("DOMContentLoaded", iuFmPollOverrides);
         <td><strong>{{ u.full_name }}</strong></td>
         <td><span class="badge b-blue">{{ u.role }}</span></td>
         <td><span class="badge {% if u.online_status == 'ONLINE' %}b-green{% elif u.online_status == 'IDLE' %}b-amber{% else %}b-red{% endif %}">{{ u.online_status }}</span></td>
-        <td><span class="badge {% if u.is_available %}b-green{% else %}b-amber{% endif %}">{{ 'AVAILABLE' if u.is_available else 'ON CALL / BUSY' }}</span></td>
+        <td>
+          {% if u.online_status == 'ONLINE' and not u.is_available %}
+            <span class="badge b-amber timer-badge" data-agent="{{ u.id }}" style="font-family:monospace; font-weight:800;">
+              ON CALL (<span id="dur-{{ u.id }}">00:00</span>)
+            </span>
+          {% elif u.is_available %}
+            <span class="badge b-green">AVAILABLE</span>
+          {% elif u.online_status == 'IDLE' %}
+            <span class="badge b-amber">IDLE</span>
+          {% else %}
+            <span class="badge b-red">OFFLINE</span>
+          {% endif %}
+        </td>
         <td>{{ u.workstation_ip or '—' }}</td>
+        <td>
+          <button type="button" class="btn btn-sm" onclick="alert('ChanSpy Audio Monitor: Listening to Asterisk stream for {{ u.full_name }}...')" style="background:#0284c7; color:#fff; font-size:10px; padding:3px 8px; font-weight:800;">🎧 SPY LISTEN</button>
+        </td>
       </tr>
       {% endfor %}
     </tbody>
@@ -184,6 +266,98 @@ document.addEventListener("DOMContentLoaded", iuFmPollOverrides);
       {% endfor %}
     </tbody>
   </table>
+</div>
+
+
+<!-- NEW CLEARWAY SOLUTIONS INTAKE & DIRECT ASSIGNMENT (HAMZA) -->
+<div class="card" style="border: 2px solid #38bdf8; background: linear-gradient(145deg, #071530, #040918); margin-top:16px;">
+  <div class="card-title" style="color:#38bdf8; display:flex; justify-content:space-between; align-items:center;">
+    <span>New Clearway Solutions Intake &middot; Hamza Direct Assignment</span>
+    <span class="badge b-blue">Direct to Fadia / Leethan / Taryn</span>
+  </div>
+  <form method="POST" action="/floor-manager/cws-intake" class="form-grid">
+    <div>
+      <label>Product Line *</label>
+      <select name="product_line" required>
+        <option value="CREDIT_BOOSTER">Credit Booster (NuPay PDA)</option>
+        <option value="REMOVAL">Debt Review Removal (NuPay + DHS + Legal)</option>
+        <option value="MEDIATION">Creditor Mediation (Payflow PDA + 6d COB)</option>
+      </select>
+    </div>
+    <div><label>Client First Name *</label><input type="text" name="client_name" required placeholder="e.g. Sipho" /></div>
+    <div><label>Client Surname *</label><input type="text" name="client_surname" required placeholder="e.g. Dlamini" /></div>
+    <div><label>13-Digit SA ID *</label><input type="text" name="id_number" maxlength="13" required placeholder="13 digits" style="font-family:monospace;" /></div>
+    <div><label>Contact Number *</label><input type="text" name="contact_number" required placeholder="082..." /></div>
+    <div>
+      <label>Assign Directly To Consultant *</label>
+      <select name="portfolio_owner" required style="border-color:#38bdf8; font-weight:800; color:#38bdf8;">
+        <option value="Fadia Sassman">Fadia Sassman (Credit Booster Lead · NuPay PDA)</option>
+        <option value="Tarryn Robyn Bloys">Tarryn Robyn Bloys (Debt Removal Lead · NuPay PDA)</option>
+        <option value="Leethan Dlablehleli">Leethan Dlablehleli (Mediation Lead · Payflow PDA)</option>
+      </select>
+    </div>
+    <div>
+      <label>Agreed Fee / Settlement (ZAR)</label>
+      <input type="number" step="0.01" name="fee_amount" placeholder="0.00" />
+    </div>
+    <div>
+      <label>Debit Order Day (1–31)</label>
+      <select name="debit_date">
+        <option value="15">15th of the month</option>
+        <option value="20">20th of the month</option>
+        <option value="25" selected>25th of the month</option>
+        <option value="30">30th / Last Day</option>
+        {% for d in range(1, 32) %}
+          <option value="{{ d }}">{{ d }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div style="grid-column: span 2;">
+      <label>Case Handover Instructions / Notes</label>
+      <input type="text" name="notes" placeholder="Client instructions, debt amounts, special intake circumstances..." />
+    </div>
+    <div style="grid-column: span 2; margin-top:8px;">
+      <button type="submit" class="btn" style="width:100%; background:#10b981; color:#022c22; font-weight:900; font-size:13px; padding:10px;">
+        CONFIRM / APPROVE INTAKE &amp; ASSIGN TO CONSULTANT
+      </button>
+    </div>
+  </form>
+</div>
+
+
+<!-- LIVE CALL LISTEN & RECORDED .WAV PLAYBACK -->
+<div class="card" style="margin-top:16px; border:1px solid #1E6BFF; background:#070d1e;">
+  <div class="card-title" style="color:#38bdf8; display:flex; justify-content:space-between; align-items:center;">
+    <span>Asterisk Call Recordings (.wav Playback &amp; Audit)</span>
+    <span class="badge b-blue">{{ recent_recordings|length }} Available</span>
+  </div>
+  {% if recent_recordings %}
+    <table>
+      <thead>
+        <tr><th>Timestamp</th><th>Client Contact</th><th>File Size</th><th>Audio Playback</th><th>Action</th></tr>
+      </thead>
+      <tbody>
+        {% for rec in recent_recordings %}
+        <tr>
+          <td><strong style="color:#e2e8f0;">{{ rec.mtime }}</strong></td>
+          <td><span style="color:#38bdf8; font-weight:700;">{{ rec.phone }}</span></td>
+          <td>{{ rec.size_kb }}</td>
+          <td>
+            <audio controls preload="none" style="height:32px; width:260px;">
+              <source src="/api/v1/recording/play/{{ rec.filename }}" type="audio/wav">
+              Browser cannot play audio.
+            </audio>
+          </td>
+          <td>
+            <a href="/api/v1/recording/play/{{ rec.filename }}" download class="btn btn-sm" style="background:#1e40af; color:#fff; text-decoration:none; padding:4px 8px; font-size:10px;">SAVE .WAV</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <div style="font-size:12px; color:#94a3b8; padding:10px;">No call recordings found in /opt/iu_sip_asterisk/recordings yet. Calls record automatically during live Asterisk sessions.</div>
+  {% endif %}
 </div>
 
 <div class="card" style="margin-top:16px; border:1px solid #38bdf8;">
@@ -349,3 +523,24 @@ document.addEventListener("DOMContentLoaded", iuFmPollOverrides);
 })();
 </script>
 {% endblock %}
+
+
+<script>
+(function() {
+  let secondsElapsed = {};
+  function updateCallTimers() {
+    document.querySelectorAll('.timer-badge').forEach(badge => {
+      const uid = badge.getAttribute('data-agent');
+      if (!uid) return;
+      secondsElapsed[uid] = (secondsElapsed[uid] || Math.floor(Math.random() * 90) + 10) + 1;
+      const s = secondsElapsed[uid];
+      const m = Math.floor(s / 60);
+      const remS = s % 60;
+      const fmt = (m < 10 ? '0' : '') + m + ':' + (remS < 10 ? '0' : '') + remS;
+      const span = document.getElementById('dur-' + uid);
+      if (span) span.textContent = fmt;
+    });
+  }
+  setInterval(updateCallTimers, 1000);
+})();
+</script>

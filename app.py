@@ -1511,34 +1511,117 @@ def closer_update(lead_id: int) -> Any:
 
 
 @app.route("/floor-manager", methods=["GET"])
-@require_role("FLOOR_MANAGER")
+@require_role("FLOOR_MANAGER", "DIRECTORS", "ROOT")
 def floor_manager_view() -> Any:
-    leads = SalesLead.query.order_by(SalesLead.created_at.desc()).all()
-    closed_cnt = sum(1 for l in leads if l.closer_disposition == "ACCEPT")
-    pending_cnt = sum(1 for l in leads if l.staging_status == "SALES_ACTIVE")
-    failed_cnt = sum(1 for l in leads if l.lead_gen_disposition == "DECLINED" or l.closer_disposition == "DECLINED")
-    total_list = len(leads)
-    called_cnt = sum(1 for l in leads if l.lead_gen_disposition in {"ANSWER", "PROCEED", "DECLINED"})
-    cps_queued = sum(1 for l in leads if l.staging_status == "QUEUED" and (l.campaign or "CPS") == "CPS")
-    cws_queued = sum(1 for l in leads if l.staging_status == "QUEUED" and l.campaign == "CWS")
+    period = request.args.get("period", "day").lower()
+    selected_user_id = request.args.get("user_id", "")
+    now_sast = get_sast_now()
+
+    if period == "day":
+        start_dt = now_sast.replace(hour=0, minute=0, second=0, microsecond=0)
+    elif period == "week":
+        start_dt = (now_sast - timedelta(days=7)).replace(hour=0, minute=0, second=0)
+    elif period == "month":
+        start_dt = (now_sast - timedelta(days=30)).replace(hour=0, minute=0, second=0)
+    elif period == "year":
+        start_dt = now_sast.replace(month=1, day=1, hour=0, minute=0, second=0)
+    else:
+        start_dt = datetime(2020, 1, 1)
+
+    leads_query = SalesLead.query.filter(SalesLead.created_at >= start_dt)
+    if selected_user_id.isdigit():
+        uid = int(selected_user_id)
+        leads_query = leads_query.filter((SalesLead.lead_gen_id == uid) | (SalesLead.closer_id == uid))
+    
+    leads = leads_query.order_by(SalesLead.updated_at.desc()).all()
+
+    # Sales Matrix (Approved / Declined / Rescheduled)
+    approved_cnt = sum(1 for l in leads if l.closer_disposition == "ACCEPT")
+    declined_cnt = sum(1 for l in leads if l.lead_gen_disposition == "DECLINED" or l.closer_disposition == "DECLINED")
+    rescheduled_cnt = sum(1 for l in leads if l.lead_gen_disposition == "CALLBK" or l.closer_disposition == "PROCEED")
+    
+    total_list = SalesLead.query.count()
+    called_cnt = sum(1 for l in leads if l.lead_gen_disposition not in {"QUEUED", None, ""})
+    cps_queued = SalesLead.query.filter_by(staging_status="QUEUED", campaign="CPS").count()
+    cws_queued = SalesLead.query.filter_by(staging_status="QUEUED", campaign="CWS").count()
 
     sales_staff = User.query.filter(
-        User.role.in_(["LEAD_GEN", "CLOSER"]),
+        User.role.in_(["LEAD_GEN", "CLOSER", "FLOOR_MANAGER"]),
         User.is_active.is_(True),
         ~User.username.startswith("ghost.")
     ).all()
 
+    # Agent Performance Stats (JC: Sales Count, SC: DC Value Amount)
+    agent_kpis = []
+    under_pacing = []
+    for u in sales_staff:
+        u_leads = [l for l in leads if l.lead_gen_id == u.id or l.closer_id == u.id]
+        call_count = len(u_leads)
+        if u.role == "LEAD_GEN":
+            sales_cnt = sum(1 for l in u_leads if l.lead_gen_id == u.id and l.lead_gen_disposition in {"PROCEED", "ACCEPT"})
+            agent_kpis.append({
+                "user": u,
+                "role_label": "Junior Consultant",
+                "metric_label": "Confirmed Sales Count",
+                "metric_value": f"{sales_cnt} Sales",
+                "calls": call_count
+            })
+            if now_sast.hour >= 12 and call_count < 120:
+                under_pacing.append({"user": u, "calls": call_count, "deficiency": 125 - call_count})
+        elif u.role == "CLOSER":
+            closer_accepted = [l for l in u_leads if l.closer_id == u.id and l.closer_disposition == "ACCEPT"]
+            total_val = sum(2850.0 for _ in closer_accepted)
+            agent_kpis.append({
+                "user": u,
+                "role_label": "Senior Consultant",
+                "metric_label": "Total DC Value Amount",
+                "metric_value": f"R {total_val:,.2f}",
+                "calls": len(closer_accepted)
+            })
+            if now_sast.hour >= 12 and len(closer_accepted) < 2:
+                under_pacing.append({"user": u, "calls": len(closer_accepted), "deficiency": 2 - len(closer_accepted)})
+
+    # Fetch recorded .wav calls from /opt/iu_sip_asterisk/recordings
+    recordings_dir = "/opt/iu_sip_asterisk/recordings"
+    recent_recordings = []
+    if os.path.exists(recordings_dir):
+        try:
+            files = sorted(os.listdir(recordings_dir), key=lambda x: os.path.getmtime(os.path.join(recordings_dir, x)), reverse=True)[:15]
+            for f in files:
+                if f.endswith(".wav"):
+                    fp = os.path.join(recordings_dir, f)
+                    mtime = datetime.fromtimestamp(os.path.getmtime(fp))
+                    sz = os.path.getsize(fp)
+                    parts = f.replace(".wav", "").split("_")
+                    phone = parts[-1] if len(parts) >= 3 else "Recorded Call"
+                    recent_recordings.append({
+                        "filename": f,
+                        "phone": phone,
+                        "mtime": mtime.strftime("%d %b %H:%M:%S"),
+                        "size_kb": f"{sz / 1024:.1f} KB"
+                    })
+        except Exception:
+            pass
+
     return render_template(
         "floor_manager.html",
         leads=leads[:50],
-        closed_cnt=closed_cnt,
-        pending_cnt=pending_cnt,
-        failed_cnt=failed_cnt,
+        closed_cnt=approved_cnt,
+        pending_cnt=rescheduled_cnt,
+        failed_cnt=declined_cnt,
+        approved_cnt=approved_cnt,
+        declined_cnt=declined_cnt,
+        rescheduled_cnt=rescheduled_cnt,
         total_list=total_list,
         called_cnt=called_cnt,
         cps_queued=cps_queued,
         cws_queued=cws_queued,
         sales_staff=sales_staff,
+        agent_kpis=agent_kpis,
+        under_pacing=under_pacing,
+        period=period,
+        selected_user_id=selected_user_id,
+        recent_recordings=recent_recordings,
     )
 
 
@@ -3214,3 +3297,118 @@ def api_lead_gen_live_transfer(lead_id: int) -> Any:
     log_audit(user.id, "LEAD_GEN", "LIVE_CALL_TRANSFER", details=f"Live transfer for {lead.contact_number} -> Closer {lead.closer_id}")
     db.session.commit()
     return jsonify({"success": True, "message": "Live transfer dispatched with URGENT priority."})
+
+
+@app.route("/floor-manager/cws-intake", methods=["POST"])
+@require_role("FLOOR_MANAGER", "DIRECTORS", "ROOT")
+def floor_manager_cws_intake() -> Any:
+    user = get_current_user()
+    product = request.form.get("product_line", "CREDIT_BOOSTER").strip().upper()
+    c_name = request.form.get("client_name", "").strip()
+    c_surname = request.form.get("client_surname", "").strip()
+    id_num = normalize_sa_id(request.form.get("id_number", ""))
+    phone = normalize_sa_phone(request.form.get("contact_number", ""))
+    owner = request.form.get("portfolio_owner", "Fadia Sassman").strip()
+    fee = float(request.form.get("fee_amount", "0") or 0.0)
+    debit_date = request.form.get("debit_date", "1").strip()
+    notes = request.form.get("notes", "").strip()
+
+    if not c_name or not c_surname or len(id_num) != 13:
+        flash("Clearway Intake requires Client Name, Surname, and a valid 13-digit SA ID Number.", "danger")
+        return redirect(url_for("floor_manager_view"))
+
+    prefix = {"CREDIT_BOOSTER": "CWS-CB", "REMOVAL": "CWS-RM", "MEDIATION": "CWS-MD"}.get(product, "CWS")
+    pda = "Payflow" if product == "MEDIATION" else "NuPay"
+    case_ref = f"{prefix}-{datetime.utcnow().strftime('%y%m%d%H%M%S')}"
+
+    case = ClearwayCase(
+        case_ref=case_ref,
+        product_line=product,
+        client_name=c_name,
+        client_surname=c_surname,
+        id_number=id_num,
+        contact_number=phone,
+        portfolio_owner=owner,
+        fee_amount=fee,
+        pda_provider=pda,
+        notes=f"Approved & Assigned by Floor Manager {user.full_name} -> Assigned to {owner}. Debit Date: {debit_date}. {notes}",
+    )
+    db.session.add(case)
+    log_audit(user.id, "FLOOR_MANAGER", "CWS_INTAKE_ASSIGNMENT", details=f"Approved & assigned {case_ref} to {owner}")
+    db.session.commit()
+    flash(f"Clearway Solutions Intake Confirmed & Approved: {case_ref} ({product}) assigned directly to {owner}.", "success")
+    return redirect(url_for("floor_manager_view"))
+
+
+@app.route("/floor-manager/export-batch-quality-csv")
+@require_role("FLOOR_MANAGER", "DIRECTORS", "ROOT")
+def floor_manager_export_batch_quality_csv() -> Any:
+    import csv, io
+    leads = SalesLead.query.all()
+    dispo_counts = {
+        "A": 0, "B": 0, "CALLBK": 0, "DAIR": 0, "DC": 0,
+        "DEC": 0, "DNC": 0, "N": 0, "NI": 0, "NP": 0,
+        "SALE": 0, "XFER": 0, "PROCEED": 0, "OTHER": 0
+    }
+    for l in leads:
+        d = (l.lead_gen_disposition or "OTHER").upper()
+        if d in dispo_counts:
+            dispo_counts[d] += 1
+        elif l.closer_disposition == "ACCEPT":
+            dispo_counts["SALE"] += 1
+        else:
+            dispo_counts["OTHER"] += 1
+    
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(["--- 12-DISPOSITION LEAD BATCH QUALITY MATRIX ---"])
+    writer.writerow(["Disposition Code", "Disposition Description", "Count", "Percentage", "Suppression Active"])
+    total = len(leads) or 1
+    descriptions = {
+        "A": ("Answering Machine", False),
+        "B": ("Busy", False),
+        "CALLBK": ("Call Back Scheduled", False),
+        "DAIR": ("Dead Air", False),
+        "DC": ("Disconnected Number", True),
+        "DEC": ("Declined Sale", False),
+        "DNC": ("DO NOT CALL", True),
+        "N": ("No Answer", False),
+        "NI": ("Not Interested", False),
+        "NP": ("No Pitch No Price", False),
+        "SALE": ("Sale Made / Confirmed", False),
+        "XFER": ("Call Transferred", False),
+        "PROCEED": ("Proceed to Closer", False),
+        "OTHER": ("Uncalled / In Queue", False)
+    }
+    for code, (desc, supp) in descriptions.items():
+        cnt = dispo_counts.get(code, 0)
+        pct = f"{(cnt / total) * 100:.1f}%"
+        writer.writerow([code, desc, cnt, pct, "YES" if supp else "NO"])
+    
+    writer.writerow([])
+    writer.writerow(["--- INDIVIDUAL PROSPECT DISPOSITION AUDIT LOG ---"])
+    writer.writerow(["Lead ID", "Campaign", "Prospect Name", "Phone", "SA ID", "Lead Gen Disposition", "Closer Disposition", "Junior Consultant", "Senior Consultant", "Date"])
+    for l in leads:
+        writer.writerow([
+            l.id, l.campaign, f"{l.prospect_name} {l.prospect_surname}",
+            l.contact_number, l.id_number or "",
+            l.lead_gen_disposition or "", l.closer_disposition or "",
+            l.lead_gen_user.full_name if l.lead_gen_user else "",
+            l.closer_user.full_name if l.closer_user else "",
+            l.created_at.strftime("%Y-%m-%d %H:%M") if l.created_at else ""
+        ])
+    
+    resp = Response(out.getvalue(), mimetype="text/csv")
+    resp.headers["Content-Disposition"] = "attachment; filename=Lead_Batch_Quality_Report_" + datetime.utcnow().strftime("%Y%m%d_%H%M") + ".csv"
+    return resp
+
+
+@app.route("/api/v1/recording/play/<filename>")
+@require_role("FLOOR_MANAGER", "DIRECTORS", "ROOT")
+def api_recording_play(filename: str) -> Any:
+    from flask import send_from_directory
+    recordings_dir = "/opt/iu_sip_asterisk/recordings"
+    clean_fn = os.path.basename(filename)
+    if not os.path.exists(os.path.join(recordings_dir, clean_fn)):
+        return "Recording not found", 404
+    return send_from_directory(recordings_dir, clean_fn, mimetype="audio/wav")
