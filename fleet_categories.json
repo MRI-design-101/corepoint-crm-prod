@@ -1,0 +1,70 @@
+{
+  "version": "2026.12-FINAL",
+  "last_updated": "2026-12-08T15:10:00+02:00",
+  "server": {
+    "host": "139.84.242.215",
+    "ports": {
+      "nat_test": 21115,
+      "rendezvous": 21116,
+      "relay": 21117,
+      "websocket_hbbs": 21118,
+      "websocket_hbbr": 21119
+    },
+    "public_key": "fb4gDbTrM5VLty4w5Zy3NfdGv2QrKo+7no1PBQVo42c="
+  },
+  "tiers": {
+    "TIER_1_DESKTOPS": {
+      "name": "Agent Desktops",
+      "count": 15,
+      "role": "Target Screens Only",
+      "inbound_password": "IU_Desk_View2026!",
+      "outbound_viewing": "DISABLED",
+      "authorized_viewers": [
+        "FLOOR_MANAGER (Gated)",
+        "DIRECTORS (Direct)",
+        "ROOT (Direct)"
+      ],
+      "search_the_web_visible": false,
+      "view_desktops_visible": false
+    },
+    "TIER_2_OPERATOR_LAPTOPS": {
+      "name": "Operator Laptops & Floor Managers",
+      "count": 8,
+      "role": "Management & Floor Operations",
+      "inbound_password": "IU_Lap_Director2026!",
+      "outbound_scope": "DESKTOPS_ONLY",
+      "approval_gate": "MANDATORY_DIRECTOR_APPROVAL_REQUIRED",
+      "peer_laptop_viewing": "FORBIDDEN_FIREWALLED",
+      "director_viewing": "FORBIDDEN_FIREWALLED",
+      "search_the_web_visible": true,
+      "view_desktops_visible": true
+    },
+    "TIER_2B_FLOOR_AGENTS": {
+      "name": "Lead Generation & Closers (lead_gen / closer)",
+      "role": "Floor Calling Agents",
+      "inbound_password": "IU_Desk_View2026!",
+      "outbound_viewing": "FORBIDDEN",
+      "approval_gate": "ACCESS_DENIED",
+      "search_the_web_visible": false,
+      "view_desktops_visible": false
+    },
+    "TIER_3_DIRECTORS": {
+      "name": "Directors (Tashreeq & Faiyaz)",
+      "role": "Executive Oversight & Authorization Authority",
+      "inbound_password": "IU_Director_Root2026!",
+      "outbound_scope": "ALL_DESKTOPS_AND_ALL_LAPTOPS",
+      "approval_authority": "APPROVE_REJECT_REVOKE",
+      "fleet_inbound_access": "BLOCKED_FIREWALLED",
+      "search_the_web_visible": true,
+      "view_desktops_visible": true
+    },
+    "TIER_4_ROOT": {
+      "name": "Root Controller (A-BEAST / C2 / root_iu)",
+      "role": "Sovereign Administrator",
+      "inbound_password": "NONE_SERVICE_MASKED",
+      "outbound_scope": "OMNIPRESENT_24_7_ALL_DEVICES",
+      "inbound_access": "STRICTLY_BLOCKED_MASKED_TO_DEV_NULL",
+      "firewall_rules": "UFW_RULES_1_AND_2_DROP_21115_TO_21119"
+    }
+  }
+}

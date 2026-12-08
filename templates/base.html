@@ -1,0 +1,1739 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% if active_entity == 'CWS' %}Clearway Solutions — Operational Suite{% else %}CorePoint Solutions — Operational Suite{% endif %}</title>
+  <style>
+    :root {
+      --bg-void: #040711;
+      --bg-panel: #080e1d;
+      --bg-card: #0e172b;
+      --bg-input: #060b17;
+      --border: #1b2c4e;
+      --blue-primary: #2563eb;
+      --blue-glow: #38bdf8;
+      --blue-soft: rgba(56, 189, 248, 0.13);
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Inter, system-ui, sans-serif; }
+    body {
+      background-color: var(--bg-void);
+      background-image: radial-gradient(circle at 85% 0%, rgba(29, 78, 216, 0.16) 0%, transparent 45%);
+      color: var(--text-main);
+      display: flex;
+      min-height: 100vh;
+    }
+
+    .sidebar {
+      width: 274px;
+      background: linear-gradient(180deg, #060b18 0%, #091124 100%);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 0 14px 16px;
+      flex-shrink: 0;
+    }
+    .brand-hero {
+      position: relative;
+      margin: 0 -14px 14px;
+      padding: 18px 16px 14px;
+      background: {% if active_entity == 'CWS' %}linear-gradient(122deg, #03151e 0%, #072f49 56%, #0284c7 125%){% else %}linear-gradient(122deg, #040814 0%, #0a1938 56%, #1d4ed8 125%){% endif %};
+      border-bottom: 2px solid {% if active_entity == 'CWS' %}#0ea5e9{% else %}#2563eb{% endif %};
+      overflow: hidden;
+    }
+    .brand-hero::after {
+      content: "";
+      position: absolute; top: -25%; right: -12px; width: 95px; height: 165%;
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.34), rgba(37, 99, 235, 0.04));
+      border-left: 2px solid #38bdf8;
+      transform: rotate(22deg);
+      pointer-events: none;
+    }
+    .brand-hero img {
+      position: relative; z-index: 2;
+      width: 100%; max-height: 82px; object-fit: contain;
+      filter: drop-shadow(0 0 12px rgba(56, 189, 248, 0.6));
+    }
+    .brand-sub {
+      position: relative; z-index: 2;
+      font-size: 9px; font-weight: 800; letter-spacing: 1.6px;
+      color: var(--blue-glow); text-align: center; margin-top: 6px;
+    }
+
+    .entity-switch {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+      background: #050914; padding: 4px; border-radius: 8px;
+      border: 1px solid var(--border); margin-bottom: 10px;
+    }
+    .ent-btn {
+      text-align: center; text-decoration: none; font-size: 10.5px; font-weight: 800;
+      padding: 6px 4px; border-radius: 6px; color: var(--text-muted); transition: 0.15s;
+    }
+    .ent-btn.active {
+      background: linear-gradient(90deg, #1d4ed8, #2563eb);
+      color: #fff; box-shadow: 0 2px 10px rgba(37, 99, 235, 0.45);
+    }
+
+    .nav-label { font-size: 9.5px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--text-muted); margin: 11px 6px 5px; font-weight: 800; }
+    .nav-link {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 7.5px 10px; border-radius: 7px; color: var(--text-muted);
+      text-decoration: none; font-size: 12px; font-weight: 600; margin-bottom: 2.5px;
+      border: 1px solid transparent; transition: 0.15s ease;
+    }
+    .nav-link:hover, .nav-link.active {
+      background: var(--blue-soft); color: #fff; border-color: rgba(56, 189, 248, 0.38);
+    }
+    .dock-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 5px; }
+    .dock-btn {
+      background: var(--bg-card); border: 1px solid var(--border); color: var(--blue-glow);
+      text-decoration: none; text-align: center; padding: 6.5px 5px; border-radius: 6px;
+      font-size: 10.5px; font-weight: 800; transition: 0.15s; cursor: pointer;
+    }
+    .dock-btn:hover { background: var(--blue-primary); color: #fff; border-color: var(--blue-glow); }
+
+    .user-card {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin-top: 12px;
+    }
+    .user-name { font-size: 12px; font-weight: 700; color: #fff; }
+    .user-role { font-size: 10px; color: var(--blue-glow); font-weight: 800; margin-top: 2px; }
+
+    .main { flex: 1; display: flex; flex-direction: column; overflow-x: hidden; }
+    .topbar {
+      position: relative;
+      background: linear-gradient(95deg, #070d1c 0%, #0b1834 65%, #122959 100%);
+      border-bottom: 1px solid #1e3561;
+      padding: 10px 22px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .motivation-pill {
+      flex: 1; background: rgba(6, 12, 26, 0.72);
+      border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 8px; padding: 7px 12px;
+      font-size: 12px; color: #e2e8f0;
+    }
+    .motivation-pill strong { color: var(--blue-glow); text-transform: uppercase; font-size: 10px; letter-spacing: 0.8px; margin-right: 6px; }
+    .alert-pill {
+      background: rgba(239, 68, 68, 0.2); border: 1px solid #ef4444; color: #fecaca;
+      padding: 7px 11px; border-radius: 8px; font-size: 11px; font-weight: 800;
+      text-decoration: none; white-space: nowrap; animation: pulseRed 1.8s infinite;
+    }
+    @keyframes pulseRed {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45); }
+      50% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); }
+    }
+    .clock-box {
+      background: rgba(6, 11, 23, 0.85); border: 1px solid var(--border); border-radius: 8px;
+      padding: 6px 12px; text-align: right; min-width: 185px;
+    }
+    .clock-time { font-size: 13px; font-weight: 800; color: var(--blue-glow); font-variant-numeric: tabular-nums; }
+    .clock-date { font-size: 10px; color: var(--text-muted); }
+
+    .content { padding: 20px 22px; max-width: 1660px; width: 100%; }
+    .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; gap: 12px; flex-wrap: wrap; }
+    .page-title { font-size: 19px; font-weight: 800; color: #fff; }
+    .page-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+
+    .card {
+      background: linear-gradient(165deg, #0f1930 0%, #0b1325 100%);
+      border: 1px solid var(--border); border-radius: 11px;
+      padding: 15px 17px; margin-bottom: 16px; box-shadow: 0 10px 26px rgba(0,0,0,0.4);
+    }
+    .card-title { font-size: 12.5px; font-weight: 800; color: var(--blue-glow); margin-bottom: 11px; text-transform: uppercase; letter-spacing: 0.6px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 11px; margin-bottom: 16px; }
+    .kpi { background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+    .kpi-val { font-size: 21px; font-weight: 800; color: #fff; }
+    .kpi-lbl { font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.6px; margin-top: 3px; }
+
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; align-items: end; }
+    label { display: block; font-size: 10px; font-weight: 800; color: var(--text-muted); margin-bottom: 4px; text-transform: uppercase; }
+    input, select, textarea {
+      width: 100%; background: var(--bg-input); border: 1px solid var(--border); color: #fff;
+      padding: 7px 9px; border-radius: 7px; font-size: 12.5px;
+    }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--blue-glow); }
+
+    .btn {
+      background: linear-gradient(90deg, #1d4ed8, #2563eb); color: #fff; border: 1px solid rgba(56, 189, 248, 0.35);
+      padding: 7.5px 12px; border-radius: 7px; font-size: 11.5px; font-weight: 700; cursor: pointer; transition: 0.15s;
+      text-decoration: none; display: inline-block; text-align: center;
+    }
+    .btn:hover { background: #1d4ed8; box-shadow: 0 4px 14px rgba(37, 99, 235, 0.4); }
+    .btn-sm { padding: 4.5px 8.5px; font-size: 10.5px; }
+    .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text-muted); }
+    .btn-outline:hover { border-color: var(--blue-glow); color: #fff; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th { text-align: left; padding: 8px 7px; color: var(--text-muted); font-size: 10px; text-transform: uppercase; border-bottom: 1px solid var(--border); }
+    td { padding: 8px 7px; border-bottom: 1px solid rgba(27,44,78,0.55); vertical-align: middle; }
+    tr:hover td { background: rgba(37,99,235,0.07); }
+
+    .badge { display: inline-block; padding: 2.5px 7.5px; border-radius: 999px; font-size: 10px; font-weight: 800; letter-spacing: 0.4px; }
+    .b-blue { background: rgba(56,189,248,0.16); color: var(--blue-glow); border: 1px solid rgba(56,189,248,0.35); }
+    .b-green { background: rgba(16,185,129,0.16); color: var(--green); border: 1px solid rgba(16,185,129,0.35); }
+    .b-amber { background: rgba(245,158,11,0.16); color: var(--amber); border: 1px solid rgba(245,158,11,0.35); }
+    .b-red { background: rgba(239,68,68,0.18); color: var(--red); border: 1px solid rgba(239,68,68,0.4); }
+
+    .flash { padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; font-size: 12.5px; font-weight: 600; }
+    .flash-success { background: rgba(16,185,129,0.16); border: 1px solid var(--green); color: #a7f3d0; }
+    .flash-danger { background: rgba(239,68,68,0.18); border: 1px solid var(--red); color: #fecaca; }
+    .flash-warning { background: rgba(245,158,11,0.18); border: 1px solid var(--amber); color: #fde68a; }
+
+    .drawer-backdrop {
+      display: none; position: fixed; inset: 0; background: rgba(2, 5, 12, 0.72); z-index: 900;
+    }
+    .notes-drawer {
+      position: fixed; top: 0; right: -460px; width: 440px; max-width: 95vw; height: 100vh;
+      background: #0a1224; border-left: 2px solid #2563eb; z-index: 950;
+      padding: 20px; display: flex; flex-direction: column; justify-content: space-between;
+      transition: right 0.22s ease; box-shadow: -14px 0 40px rgba(0,0,0,0.75);
+    }
+    .notes-drawer.open { right: 0; }
+    .modal-box {
+      display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: 560px; max-width: 94vw; background: #0b1428; border: 2px solid #2563eb;
+      border-radius: 14px; padding: 22px; z-index: 980; box-shadow: 0 25px 65px rgba(0,0,0,0.85);
+    }
+    .intercom-toast-stack {
+      position: fixed; bottom: 18px; right: 18px; z-index: 990;
+      display: flex; flex-direction: column; gap: 10px; max-width: 390px;
+    }
+    .intercom-toast {
+      background: #0b152c; border: 2px solid #38bdf8; border-radius: 11px;
+      padding: 13px 15px; box-shadow: 0 14px 36px rgba(0,0,0,0.85);
+    }
+    .intercom-toast.urgent { border-color: #ef4444; background: #1c0a14; }
+  </style>
+</head>
+<body>
+  <!-- IU WORKSPACE INITIALIZATION & TELEMETRY PRELOADER -->
+  <div id="iu-page-preloader" style="position:fixed; inset:0; z-index:9999999; background:radial-gradient(circle at center, #071530 0%, #03060f 100%); display:flex; flex-direction:column; align-items:center; justify-content:center; transition:opacity 0.4s ease, visibility 0.4s ease;">
+    <div style="position:relative; width:72px; height:72px; margin-bottom:22px;">
+      <div style="position:absolute; inset:-4px; border:3px solid transparent; border-top:3px solid #38bdf8; border-right:3px solid #1d4ed8; border-radius:50%; animation:iuSpin 0.85s linear infinite;"></div>
+      <div style="position:absolute; inset:4px; border:2px dashed rgba(56, 189, 248, 0.35); border-radius:50%; animation:iuSpinReverse 1.5s linear infinite;"></div>
+      <img src="/static/img/iu_logo.png" alt="IU" style="position:absolute; inset:14px; width:44px; height:44px; object-fit:contain; filter:drop-shadow(0 0 12px rgba(56, 189, 248, 0.8));" />
+    </div>
+    <div style="color:#f1f5f9; font-weight:800; font-size:13.5px; letter-spacing:2.5px; text-transform:uppercase;">INITIALIZING SECURE WORKSPACE</div>
+    <div style="display:flex; align-items:center; gap:8px; margin-top:8px;">
+      <span style="display:inline-block; width:7px; height:7px; background:#10b981; border-radius:50%; box-shadow:0 0 8px #10b981; animation:iuPulse 1s infinite alternate;"></span>
+      <span style="color:#38bdf8; font-size:11px; letter-spacing:1px; font-weight:600;">CALIBRATING REAL-TIME TELEMETRY...</span>
+    </div>
+  </div>
+  <style>
+    @keyframes iuSpin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    @keyframes iuSpinReverse { 0% { transform: rotate(360deg); } 100% { transform: rotate(0deg); } }
+    @keyframes iuPulse { 0% { opacity: 0.4; transform: scale(0.9); } 100% { opacity: 1; transform: scale(1.2); } }
+  </style>
+  <script>
+    (function() {
+      function dismissPreloader() {
+        var p = document.getElementById("iu-page-preloader");
+        if (p && !p.__dismissed) {
+          p.__dismissed = true;
+          p.style.opacity = "0";
+          p.style.pointerEvents = "none";
+          setTimeout(function() { if (p && p.parentNode) p.parentNode.removeChild(p); }, 450);
+        }
+      }
+      document.addEventListener("DOMContentLoaded", function() { setTimeout(dismissPreloader, 450); });
+      window.addEventListener("load", function() { setTimeout(dismissPreloader, 350); });
+      setTimeout(dismissPreloader, 1800);
+    })();
+  </script>
+  <aside class="sidebar">
+    <div>
+      <div class="brand-hero">
+        {% if active_entity == 'CWS' %}
+          <div style="position:relative; z-index:2; text-align:center; padding:8px 0;">
+            <div style="font-size:19px; font-weight:900; letter-spacing:2px; color:#fff;">CLEAR<span style="color:#38bdf8;">WAY</span></div>
+            <div style="font-size:10px; font-weight:800; letter-spacing:3.2px; color:#94a3b8; margin-top:2px;">SOLUTIONS</div>
+          </div>
+          <div class="brand-sub">CLARITY &middot; FOCUS &middot; SOLUTIONS</div>
+        {% else %}
+          <img src="/static/img/corepoint_logo.png" alt="CorePoint Solutions" />
+          <div class="brand-sub">CONNECT &middot; SOLVE &middot; EMPOWER</div>
+        {% endif %}
+      </div>
+
+      {% if current_user.entity_scope == 'ALL' %}
+      <div class="entity-switch">
+        <a href="{{ url_for('switch_entity', entity='CPS') }}" class="ent-btn {% if active_entity == 'CPS' %}active{% endif %}">CPS · DEBT REVIEW</a>
+        <a href="{{ url_for('switch_entity', entity='CWS') }}" class="ent-btn {% if active_entity == 'CWS' %}active{% endif %}">CWS · CLEARWAY</a>
+      </div>
+      {% else %}
+      <div style="text-align:center; margin-bottom:10px;">
+        <span class="badge b-blue" style="width:100%; padding:6px 10px; font-weight:800; font-size:12px; letter-spacing:0.5px; text-transform:uppercase;">{{ current_user.full_name }}</span>
+      </div>
+      {% endif %}
+
+      {% if current_user.entity_scope in ['CPS', 'ALL'] %}
+        {% if current_user.role in ['LEAD_GEN', 'FLOOR_MANAGER', 'DIRECTORS', 'ROOT'] %}
+          <div class="nav-label">Track A · Sales Floor</div>
+          <a href="{{ url_for('lead_gen_view') }}" class="nav-link {% if request.endpoint == 'lead_gen_view' %}active{% endif %}">
+            <span>Lead Gen</span><span class="badge b-blue">LG</span>
+          </a>
+        {% endif %}
+        {% if current_user.role in ['CLOSER', 'FLOOR_MANAGER', 'DIRECTORS', 'ROOT'] %}
+          <a href="{{ url_for('closer_view') }}" class="nav-link {% if request.endpoint == 'closer_view' %}active{% endif %}">
+            <span>Closer · Pitch &amp; Branch</span><span class="badge b-blue">CL</span>
+          </a>
+        {% endif %}
+        {% if current_user.role in ['FLOOR_MANAGER', 'DIRECTORS', 'ROOT'] %}
+          <a href="{{ url_for('floor_manager_view') }}" class="nav-link {% if request.endpoint == 'floor_manager_view' %}active{% endif %}">
+            <span>Floor Manager · Live</span><span class="badge {% if airtime_low %}b-red{% else %}b-green{% endif %}">FM</span>
+          </a>
+        {% endif %}
+
+        {% if current_user.role in ['CRM1', 'CRM2', 'CRM3', 'CRM_FINAL', 'DIRECTORS', 'ROOT'] %}
+          <div class="nav-label">Track B · CPS Debt Review</div>
+        {% endif %}
+        {% if current_user.role in ['CRM1', 'DIRECTORS', 'ROOT'] %}
+          <a href="{{ url_for('crm1_view') }}" class="nav-link {% if request.endpoint == 'crm1_view' %}active{% endif %}">
+            <span>CRM 1 · Welcome &amp; Flag</span><span class="badge b-blue">01</span>
+          </a>
+        {% endif %}
+        {% if current_user.role in ['CRM2', 'DIRECTORS', 'ROOT'] %}
+          <a href="{{ url_for('crm2_view') }}" class="nav-link {% if request.endpoint == 'crm2_view' %}active{% endif %}">
+            <span>CRM 2 · 17.1 / DOC / COB</span>
+            {% if overdue_cob_count > 0 %}<span class="badge b-red">{{ overdue_cob_count }}</span>{% else %}<span class="badge b-blue">02</span>{% endif %}
+          </a>
+        {% endif %}
+        {% if current_user.role in ['CRM3', 'DIRECTORS', 'ROOT'] %}
+          <a href="{{ url_for('crm3_view') }}" class="nav-link {% if request.endpoint == 'crm3_view' %}active{% endif %}">
+            <span>CRM 3 · 17.2 / DHS / Prop</span><span class="badge b-blue">03</span>
+          </a>
+        {% endif %}
+        {% if current_user.role in ['CRM_FINAL', 'DIRECTORS', 'ROOT'] %}
+          <a href="{{ url_for('crm_final_view') }}" class="nav-link {% if request.endpoint == 'crm_final_view' %}active{% endif %}">
+            <span>CRM-Final · Legal &amp; PDA</span><span class="badge b-blue">04</span>
+          </a>
+        {% endif %}
+      {% endif %}
+
+      <div class="nav-label">Clearway &amp; Floor Comms</div>
+      {% if current_user.entity_scope in ['CWS', 'ALL'] and current_user.role in ['CWS_ADMIN', 'CRM_FINAL', 'FLOOR_MANAGER', 'FINANCE', 'DIRECTORS', 'ROOT'] %}
+        <a href="{{ url_for('clearway_view') }}" class="nav-link {% if request.endpoint == 'clearway_view' %}active{% endif %}">
+          <span>Clearway · 3 Pipelines</span><span class="badge b-blue">CWS</span>
+        </a>
+      {% endif %}
+      <a href="{{ url_for('tickets_view') }}" class="nav-link {% if request.endpoint == 'tickets_view' %}active{% endif %}">
+        <span>Tickets (3-Day SLA)</span>
+        {% if open_tickets_count > 0 %}<span class="badge b-amber">{{ open_tickets_count }}</span>{% else %}<span class="badge b-green">0</span>{% endif %}
+      </a>
+      <button type="button" onclick="openIntercomDrawer()" class="nav-link" style="width:100%; background:rgba(56,189,248,0.08); cursor:pointer;">
+        <span>Floor Intercom Ping</span>
+        <span class="badge {% if unread_intercom_count > 0 %}b-red{% else %}b-blue{% endif %}" id="intercomBadge">{{ unread_intercom_count }}</span>
+      </button>
+
+      {% if current_user.role in ['FINANCE', 'HR', 'DIRECTORS', 'ROOT'] %}
+        <div class="nav-label">Finance, HR &amp; Payroll</div>
+      {% endif %}
+      {% if current_user.role in ['FINANCE', 'DIRECTORS', 'ROOT'] %}
+        <a href="{{ url_for('finance_view') }}" class="nav-link {% if request.endpoint == 'finance_view' %}active{% endif %}">
+          <span>Finance · PDA &amp; Comm</span><span class="badge b-green">FIN</span>
+        </a>
+      {% endif %}
+      {% if current_user.role in ['HR', 'DIRECTORS', 'ROOT'] %}
+        <a href="{{ url_for('hr_view') }}" class="nav-link {% if request.endpoint == 'hr_view' %}active{% endif %}">
+          <span>HR · POPIA Vault</span><span class="badge b-amber">HR</span>
+        </a>
+      {% endif %}
+      {% if current_user.role in ['HR', 'FINANCE', 'DIRECTORS', 'ROOT'] %}
+        <a href="{{ url_for('payroll_view') }}" class="nav-link {% if request.endpoint == 'payroll_view' %}active{% endif %}">
+          <span>Sage Payroll Engine</span><span class="badge b-green">PAY</span>
+        </a>
+      {% endif %}
+            {% if current_user.role == 'ROOT' %}
+        <div class="nav-label" style="color:#00f0ff; letter-spacing:1px; margin-top:14px;">⚡ ROOT OPERATIONS</div>
+        <a href="{{ url_for('root_fleet_view') }}" class="nav-link {% if request.endpoint == 'root_fleet_view' %}active{% endif %}" style="border: 1px solid rgba(0, 240, 255, 0.35); background: rgba(0, 240, 255, 0.08);">
+          <span style="color:#00f0ff; font-weight:800;">◈ Master Fleet Controller</span><span class="badge" style="background:#00f0ff; color:#000; font-weight:900;">ROOT</span>
+        </a>
+      {% endif %}
+
+      {% if current_user.role in ['DIRECTORS', 'ROOT'] %}
+        <a href="{{ url_for('directors_view') }}" class="nav-link {% if request.endpoint == 'directors_view' %}active{% endif %}">
+          <span>Directors &amp; Telemetry</span><span class="badge b-green">SU</span>
+        </a>
+      {% endif %}
+
+      <div class="nav-label">External Gateways ({{ active_entity }})</div>
+      <div class="dock-grid">
+        {% if current_user.role in ['FLOOR_MANAGER', 'DIRECTORS', 'ROOT'] %}
+          <a href="https://www.google.com" target="_blank" class="dock-btn" style="border-color:#38bdf8; color:#38bdf8; font-weight:800; grid-column:span 2;">🔍 WEB SEARCH</a>
+        {% endif %}
+        
+        <a href="{{ config.get('vicidial_url', '#') }}" target="_blank" class="dock-btn">VICIDIAL</a>
+        <a href="{{ config.get('airtime_url', '#') }}" target="_blank" class="dock-btn" style="{% if airtime_low %}border-color:#ef4444; color:#fecaca;{% endif %}">AIRTIME (R{{ '%.0f'|format(airtime_balance) }})</a>
+        {% if active_entity == 'CWS' %}
+          <a href="{{ config.get('pbverify_url', '#') }}" target="_blank" class="dock-btn">PBVERIFY</a>
+          <a href="{{ config.get('nupay_url', '#') }}" target="_blank" class="dock-btn">NUPAY PDA</a>
+          <a href="{{ config.get('payflo_url', '#') }}" target="_blank" class="dock-btn">PAY-FLO</a>
+        {% else %}
+          <a href="{{ config.get('finwise_url', '#') }}" target="_blank" class="dock-btn">FINWISE V2</a>
+          <a href="{{ config.get('idocs_url', '#') }}" target="_blank" class="dock-btn">iDOCS</a>
+        {% endif %}
+        <button type="button" onclick="openCreditorModal()" class="dock-btn">CREDITORS</button>
+        <a href="{{ config.get('gmail_url', '#') }}" target="_blank" class="dock-btn">GMAIL</a>
+        <a href="{{ config.get('whatsapp_url', '#') }}" target="_blank" class="dock-btn">WHATSAPP</a>
+      </div>
+    </div>
+
+      {% if current_user.role in ['FLOOR_MANAGER', 'DIRECTORS', 'ROOT'] %}
+        <div class="nav-label" style="color:#ffd166; margin-top:14px; letter-spacing:1px;">REMOTE SCREEN MONITORS</div>
+        <div style="display:flex; flex-direction:column; gap:6px; margin-top:4px;">
+          <button type="button" onclick="openRemoteScreensModal('DESKTOPS')" class="nav-link" style="width:100%; border:1px solid rgba(255,209,102,0.4); background:rgba(255,209,102,0.08); color:#ffd166; font-weight:800; cursor:pointer;">
+            <span>🖥️ Floor Desktops</span>
+            <span class="badge" style="background:#ffd166; color:#000; font-weight:900;">15 DESKS</span>
+          </button>
+          {% if current_user.role in ['DIRECTORS', 'ROOT'] %}
+            <button type="button" onclick="openRemoteScreensModal('LAPTOPS')" class="nav-link" style="width:100%; border:1px solid rgba(6,214,160,0.4); background:rgba(6,214,160,0.08); color:#06d6a0; font-weight:800; cursor:pointer;">
+              <span>👑 Operator Laptops</span>
+              <span class="badge" style="background:#06d6a0; color:#000; font-weight:900;">8 LAPS</span>
+            </button>
+          {% endif %}
+        </div>
+      {% endif %}
+
+    {% if current_user.role in ['LEAD_GEN', 'CLOSER', 'FLOOR_MANAGER', 'ROOT'] %}
+    <div id="iu-sidebar-override" style="background:#0b132b; border:1px solid #f59e0b; border-radius:8px; padding:10px; margin:10px 0 8px; font-size:11px;">
+      <div style="color:#fbbf24; font-weight:800; margin-bottom:6px; letter-spacing:0.4px;">MANUAL DIAL OVERRIDE</div>
+      <input id="iu-ov-num" type="text" placeholder="Number (e.g. 0821234567)" style="width:100%; box-sizing:border-box; background:#0f172a; color:#fff; border:1px solid #334155; border-radius:5px; padding:5px 7px; margin-bottom:5px; font-size:11px;" />
+      <input id="iu-ov-reason" type="text" placeholder="Mandatory reason..." style="width:100%; box-sizing:border-box; background:#0f172a; color:#fff; border:1px solid #334155; border-radius:5px; padding:5px 7px; margin-bottom:6px; font-size:11px;" />
+      <button type="button" onclick="iuRequestOverride()" style="width:100%; background:#f59e0b; color:#1c1917; border:none; border-radius:5px; padding:6px; font-weight:800; cursor:pointer; font-size:11px;">REQUEST APPROVAL</button>
+      <div id="iu-ov-status" style="margin-top:6px; color:#94a3b8; font-size:11px;"></div>
+      <div id="iu-ov-approvals" style="margin-top:8px;"></div>
+    </div>
+    {% endif %}
+
+    <div id="iu-sidebar-brand" style="margin-top:auto; padding:10px 12px; background:rgba(11,19,43,0.7); border:1px solid #1b2c4e; border-radius:8px; display:flex; align-items:center; gap:8px;">
+      <img src="/static/img/iu_logo.png" alt="IU" style="width:36px; height:36px; object-fit:contain;" />
+      <div style="font-size:9.5px; color:#94a3b8; line-height:1.25;">ENGINEERED BY<br/><strong style="color:#f1f5f9;">INTELLIGENCE UNCENSORED</strong></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="motivation-pill">
+        <strong>Daily Focus:</strong> {{ config.get('motivation_message', '') }}
+      </div>
+
+      {% if overdue_cob_count > 0 and current_user.role in ['CRM2', 'CRM_FINAL', 'FLOOR_MANAGER', 'DIRECTORS', 'ROOT'] %}
+        <a href="{{ url_for('crm2_view') }}" class="alert-pill">COB OVERDUE: {{ overdue_cob_count }}</a>
+      {% endif %}
+
+      {% if airtime_low and current_user.role in ['FLOOR_MANAGER', 'DIRECTORS', 'ROOT'] %}
+        <a href="{{ config.get('airtime_url', '#') }}" target="_blank" class="alert-pill">AIRTIME LOW: R{{ '%.2f'|format(airtime_balance) }} (&lt; R100)</a>
+      {% endif %}
+
+      <button type="button" onclick="openIntercomDrawer()" class="btn btn-sm" style="white-space:nowrap;">INTERCOM PING</button>
+
+      <div class="clock-box">
+        <div class="clock-time" id="sastClock">{{ sast_now.strftime('%H:%M:%S') }} SAST</div>
+        <div class="clock-date"><span id="sastDate">{{ sast_now.strftime('%a, %d %b %Y') }}</span> &middot; <span id="c2Ping" style="color:#10b981;">C2 OK</span></div>
+      </div>
+    </header>
+
+    <div class="content">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, msg in messages %}
+          <div class="flash flash-{{ category }}">{{ msg }}</div>
+        {% endfor %}
+      {% endwith %}
+
+      
+{% if current_user %}
+<div id="iu-live-strip" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; background:#0f172a; border:1px solid #1e293b; border-radius:10px; padding:10px 14px; margin-bottom:14px; font-size:12px;">
+  <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+    <strong style="color:#f8fafc;">{{ current_user.full_name }}</strong>
+    <span style="background:#1e293b; color:#38bdf8; padding:2px 8px; border-radius:6px; font-weight:700;">{{ current_user.role }}</span>
+    {% if my_metrics %}
+      <span style="color:#10b981; font-weight:800;">&#9679; GREEN: {{ my_metrics.passed_green }}</span>
+      <span style="color:#ef4444; font-weight:800;">&#9679; RED: {{ my_metrics.declined_red }}</span>
+      <span style="color:#fbbf24; font-weight:700;">CONV: {{ my_metrics.conv_pct }}%</span>
+      <span style="color:#94a3b8;">HRS: {{ my_metrics.active_hrs }}h</span>
+    {% endif %}
+  </div>
+  <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+    {% if iu_sip.active %}
+      <span style="background:#064e3b; color:#34d399; border:1px solid #10b981; padding:3px 9px; border-radius:6px; font-weight:800; font-size:11px;">
+        IU-SIP {{ iu_sip.license }}{% if iu_sip.license == 'TRIAL' %} &middot; {{ iu_sip.days_left }}D LEFT{% endif %}
+      </span>
+    {% else %}
+      <span style="background:#7f1d1d; color:#fecaca; border:1px solid #ef4444; padding:3px 9px; border-radius:6px; font-weight:800; font-size:11px;">
+        IU-SIP LOCKED &middot; LEGACY VICIDIAL
+      </span>
+    {% endif %}
+    <div id="iu-break-controls" style="display:inline-flex; gap:4px; align-items:center; flex-wrap:wrap;">
+      <span id="iu-work-badge" style="background:#b45309; color:#fff; border-radius:6px; padding:3px 8px; font-weight:800; font-size:10px;">BUSY (WORKING)</span>
+      <button type="button" onclick="iuSetBreak('BATHROOM_BREAK','Bathroom Break')" style="background:#334155; color:#e2e8f0; border:none; border-radius:5px; padding:3px 7px; font-weight:700; cursor:pointer; font-size:10px;">Bathroom Break</button>
+      <button type="button" onclick="iuSetBreak('TEA','Tea')" style="background:#334155; color:#e2e8f0; border:none; border-radius:5px; padding:3px 7px; font-weight:700; cursor:pointer; font-size:10px;">Tea</button>
+      <button type="button" onclick="iuSetBreak('LUNCH','Lunch')" style="background:#334155; color:#e2e8f0; border:none; border-radius:5px; padding:3px 7px; font-weight:700; cursor:pointer; font-size:10px;">Lunch</button>
+      <button type="button" onclick="iuSetBreak('MANAGEMENT_MEETING','Management Meeting')" style="background:#334155; color:#e2e8f0; border:none; border-radius:5px; padding:3px 7px; font-weight:700; cursor:pointer; font-size:10px;">Management Meeting</button>
+      <button type="button" id="iu-back-work" onclick="iuSetBreak('BUSY','BUSY (WORKING)')" style="display:none; background:#10b981; color:#022c22; border:none; border-radius:5px; padding:3px 8px; font-weight:800; cursor:pointer; font-size:10px;">BACK TO WORK</button>
+    </div>
+    <a href="/logout" style="background:#991b1b; color:#fff; text-decoration:none; border-radius:6px; padding:4px 10px; font-weight:700; font-size:11px;">EXIT</a>
+  </div>
+</div>
+{% if my_metrics and my_metrics.approved_tip %}
+<div style="background:linear-gradient(90deg,#1e3a8a,#0f172a); border:1px solid #38bdf8; border-radius:8px; padding:9px 14px; margin-bottom:14px; color:#e0f2fe; font-size:12px;">
+  <strong style="color:#38bdf8;">FLOOR MANAGER COACHING TIP:</strong> {{ my_metrics.approved_tip }}
+</div>
+{% endif %}
+{% if current_user.role == 'LEAD_GEN' %}
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+  const hideKeywords = ["vicidial", "finwise", "creditor", "whatsapp", "airtime", "idocs", "gmail", "sla"];
+  document.querySelectorAll(".sidebar a, .sidebar button").forEach(el => {
+    const txt = (el.textContent || "").toLowerCase();
+    if (hideKeywords.some(k => txt.includes(k))) { el.style.display = "none"; }
+  });
+});
+</script>
+{% endif %}
+{% endif %}
+
+      
+{% if current_user %}
+<!-- Live Internal Voice Intercom & PC Idle Watchdog -->
+<div id="iu-voice-bar" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; background:#0b132b; border:1px solid #334155; border-radius:10px; padding:8px 14px; margin-bottom:14px; font-size:12px;">
+  <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+    <span style="color:#38bdf8; font-weight:800;">INTERNAL VOICE:</span>
+    <select id="iu-call-target" style="background:#0f172a; color:#f8fafc; border:1px solid #334155; border-radius:6px; padding:4px 8px; font-size:12px;">
+      <option value="">Select colleague to call...</option>
+    </select>
+    <button type="button" id="iu-btn-call" onclick="iuStartCall()" style="background:#10b981; color:#022c22; border:none; border-radius:6px; padding:4px 10px; font-weight:800; cursor:pointer; font-size:11px;">CALL</button>
+    <button type="button" id="iu-btn-hangup" onclick="iuHangupCall()" style="display:none; background:#ef4444; color:#fff; border:none; border-radius:6px; padding:4px 10px; font-weight:800; cursor:pointer; font-size:11px;">HANGUP</button>
+    <span id="iu-call-status" style="color:#94a3b8; font-size:11px;">Status: <strong style="color:#f59e0b;">BUSY (Auto on Login)</strong></span>
+  </div>
+  {% if current_user.role in ['FLOOR_MANAGER', 'DIRECTORS', 'ROOT'] %}
+    <div id="iu-fm-idle-banner" style="display:none; background:#7f1d1d; color:#fecaca; border:1px solid #ef4444; border-radius:6px; padding:4px 10px; font-weight:800; font-size:11px;"></div>
+  {% endif %}
+</div>
+
+<!-- Incoming Call Modal -->
+<div id="iu-incoming-modal" style="display:none; position:fixed; bottom:20px; right:20px; z-index:9999; background:#0f172a; border:2px solid #10b981; border-radius:12px; padding:16px; width:300px; box-shadow:0 10px 30px rgba(0,0,0,0.6);">
+  <div style="color:#10b981; font-weight:800; font-size:13px; margin-bottom:6px;">INCOMING INTERNAL VOICE CALL</div>
+  <div id="iu-incoming-caller" style="color:#f8fafc; font-size:14px; font-weight:700; margin-bottom:12px;"></div>
+  <div style="display:flex; gap:8px;">
+    <button type="button" onclick="iuAnswerCall()" style="flex:1; background:#10b981; color:#022c22; border:none; border-radius:6px; padding:7px; font-weight:800; cursor:pointer;">ANSWER</button>
+    <button type="button" onclick="iuDeclineCall()" style="flex:1; background:#ef4444; color:#fff; border:none; border-radius:6px; padding:7px; font-weight:800; cursor:pointer;">DECLINE</button>
+  </div>
+</div>
+<audio id="iu-remote-audio" autoplay></audio>
+
+<script>
+(function() {
+  const IDLE_LIMIT_MINS = {{ idle_timeout_minutes | default(5) }};
+  const USER_ROLE = "{{ current_user.role }}";
+  let lastActivity = Date.now();
+  let idleTriggered = false;
+  let pc = null, localStream = null, activeCallId = null, incomingCall = null;
+
+  // 1. Load authorized call directory (Directors hidden unless HR / Top Management)
+  async function loadDirectory() {
+    try {
+      const res = await fetch('/api/intercom/directory');
+      const data = await res.json();
+      const sel = document.getElementById('iu-call-target');
+      if (!sel || !data.users) return;
+      const cur = sel.value;
+      sel.innerHTML = '<option value="">Select colleague to call...</option>';
+      data.users.forEach(u => {
+        const opt = document.createElement('option');
+        opt.value = u.id;
+        opt.textContent = `${u.username} (${u.role}) [${u.status}]`;
+        sel.appendChild(opt);
+      });
+      if (cur) sel.value = cur;
+    } catch (e) {}
+  }
+  loadDirectory();
+  setInterval(loadDirectory, 20000);
+
+  // 2. WebRTC Peer-to-Peer Voice Calling
+  const rtcCfg = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
+
+  async function initPeer() {
+    pc = new RTCPeerConnection(rtcCfg);
+    localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+    pc.ontrack = ev => { document.getElementById('iu-remote-audio').srcObject = ev.streams[0]; };
+  }
+
+  function waitIceComplete(peer) {
+    return new Promise(resolve => {
+      if (peer.iceGatheringState === 'complete') return resolve();
+      const check = () => { if (peer.iceGatheringState === 'complete') { peer.removeEventListener('icegatheringstatechange', check); resolve(); } };
+      peer.addEventListener('icegatheringstatechange', check);
+      setTimeout(resolve, 1500);
+    });
+  }
+
+  window.iuStartCall = async function() {
+    const calleeId = document.getElementById('iu-call-target').value;
+    if (!calleeId) return alert('Select a colleague first.');
+    try {
+      await initPeer();
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      await waitIceComplete(pc);
+      const res = await fetch('/api/intercom/call', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ callee_id: calleeId, offer_sdp: JSON.stringify(pc.localDescription) })
+      });
+      const data = await res.json();
+      if (!res.ok) { alert(data.error || 'Call blocked.'); iuHangupCall(); return; }
+      activeCallId = data.call_id;
+      document.getElementById('iu-call-status').innerHTML = '<strong style="color:#38bdf8;">RINGING...</strong>';
+      document.getElementById('iu-btn-hangup').style.display = 'inline-block';
+    } catch (e) { alert('Microphone permission required for voice calls.'); }
+  };
+
+  window.iuAnswerCall = async function() {
+    if (!incomingCall) return;
+    document.getElementById('iu-incoming-modal').style.display = 'none';
+    try {
+      await initPeer();
+      await pc.setRemoteDescription(new RTCSessionDescription(JSON.parse(incomingCall.offer_sdp)));
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      await waitIceComplete(pc);
+      activeCallId = incomingCall.call_id;
+      await fetch('/api/intercom/answer', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ call_id: activeCallId, answer_sdp: JSON.stringify(pc.localDescription) })
+      });
+      document.getElementById('iu-call-status').innerHTML = '<strong style="color:#10b981;">IN VOICE CALL</strong>';
+      document.getElementById('iu-btn-hangup').style.display = 'inline-block';
+      incomingCall = null;
+    } catch (e) { alert('Microphone permission required to answer.'); }
+  };
+
+  window.iuDeclineCall = async function() {
+    if (incomingCall) {
+      await fetch('/api/intercom/hangup', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ call_id: incomingCall.call_id }) });
+      incomingCall = null;
+    }
+    document.getElementById('iu-incoming-modal').style.display = 'none';
+  };
+
+  window.iuHangupCall = async function() {
+    if (activeCallId) {
+      await fetch('/api/intercom/hangup', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ call_id: activeCallId }) });
+    }
+    if (pc) { pc.close(); pc = null; }
+    if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+    activeCallId = null;
+    document.getElementById('iu-btn-hangup').style.display = 'none';
+    document.getElementById('iu-call-status').innerHTML = 'Status: <strong style="color:#f59e0b;">BUSY</strong>';
+  };
+
+  // Poll every 3s for incoming calls, WebRTC answer, and FM idle alerts
+  setInterval(async () => {
+    try {
+      const res = await fetch('/api/intercom/poll');
+      const data = await res.json();
+      if (data.incoming && !activeCallId) {
+        incomingCall = data.incoming;
+        document.getElementById('iu-incoming-caller').textContent = `${data.incoming.caller} (${data.incoming.role})`;
+        document.getElementById('iu-incoming-modal').style.display = 'block';
+      }
+      if (data.active && activeCallId && data.active.call_id === activeCallId && data.active.status === 'ANSWERED' && pc && !pc.currentRemoteDescription && data.active.answer_sdp) {
+        await pc.setRemoteDescription(new RTCSessionDescription(JSON.parse(data.active.answer_sdp)));
+        document.getElementById('iu-call-status').innerHTML = '<strong style="color:#10b981;">IN VOICE CALL</strong>';
+      }
+      const fmBanner = document.getElementById('iu-fm-idle-banner');
+      if (fmBanner && data.open_idle_tickets && data.open_idle_tickets.length > 0) {
+        const t = data.open_idle_tickets[0];
+        fmBanner.style.display = 'inline-block';
+        fmBanner.textContent = `IDLE ALERT (${data.open_idle_tickets.length} OPEN): ${t.username} (${t.role}) inactive ${t.idle_minutes}m`;
+      } else if (fmBanner) {
+        fmBanner.style.display = 'none';
+      }
+    } catch (e) {}
+  }, 3000);
+
+  // 3. PC Interaction Watchdog (Alerts FM + Logs Ticket for Top Management & Directors)
+  function markActive() {
+    lastActivity = Date.now();
+    if (idleTriggered) {
+      idleTriggered = false;
+      fetch('/api/presence/status', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ status: 'BUSY' }) });
+    }
+  }
+  ['mousemove', 'keydown', 'mousedown', 'click', 'scroll'].forEach(evt => window.addEventListener(evt, markActive, { passive: true }));
+
+  setInterval(() => {
+    const EXEMPT_USERS = ['root_iu','ghost.floor.mgr','ghost.crm.final','ghost.hr.desk','ghost.fin.desk','ghost.directors','ghost.agent.cw','ghost.closer.cw','ghost.cws.admin','ghost.agent.cp','ghost.closer.cp','ghost.crm1','ghost.crm2','ghost.crm3'];
+    const curUname = (CURRENT_USERNAME || '').toLowerCase();
+    if (USER_ROLE === 'ROOT' || USER_ROLE === 'DIRECTORS' || EXEMPT_USERS.includes(curUname) || curUname.startsWith('ghost.')) return;
+    const idleMins = Math.floor((Date.now() - lastActivity) / 60000);
+    if (idleMins >= IDLE_LIMIT_MINS && !idleTriggered) {
+      idleTriggered = true;
+      fetch('/api/presence/idle-alert', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ idle_minutes: idleMins })
+      });
+      document.getElementById('iu-call-status').innerHTML = '<strong style="color:#ef4444;">IDLE ALERT LOGGED TO FM</strong>';
+    }
+  }, 15000);
+})();
+</script>
+{% endif %}
+
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+
+  <div class="drawer-backdrop" id="uiBackdrop" onclick="closeAllOverlays()"></div>
+
+  <!-- Live Internal Intercom Drawer -->
+  <aside class="notes-drawer" id="intercomDrawer">
+    <div style="overflow-y:auto; flex:1;">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #1b2c4e; padding-bottom:10px; margin-bottom:12px;">
+        <div>
+          <div style="font-size:14px; font-weight:800; color:#38bdf8;">Floor Intercom &amp; Instant Alert System</div>
+          <div style="font-size:11px; color:#94a3b8;">Dispatch live screen pop-ups to colleagues or departments.</div>
+        </div>
+        <button type="button" onclick="closeAllOverlays()" class="btn btn-sm btn-outline">CLOSE</button>
+      </div>
+
+      <form method="POST" action="{{ url_for('intercom_send') }}">
+        <label>Recipient Colleague / Department *</label>
+        <select name="recipient_id" required style="margin-bottom:10px;">
+          <optgroup label="Departments / Roles">
+            <option value="FLOOR_MANAGER">Floor Manager (Sales Ops)</option>
+            <option value="CRM_FINAL">Nazeefah Marney (Admin Manager)</option>
+            <option value="DIRECTORS">Directors (Faiyaz &amp; Tashreeq)</option>
+            <option value="CLOSER">All Closers</option>
+          </optgroup>
+          <optgroup label="Individual Staff">
+            {% for s in intercom_staff %}
+              <option value="{{ s.id }}">{{ s.full_name }} [{{ s.entity_scope }}]</option>
+            {% endfor %}
+          </optgroup>
+        </select>
+
+        <label>Alert Severity *</label>
+        <select name="priority" style="margin-bottom:10px;">
+          <option value="GENERAL">GENERAL — Standard Floor Message</option>
+          <option value="MEDIUM">MEDIUM — Priority Follow-Up</option>
+          <option value="URGENT">URGENT — Immediate Screen Pop-Up &amp; Callback</option>
+        </select>
+
+        <label>Client / Finwise / Case Ref (Optional)</label>
+        <input type="text" name="client_ref" placeholder="e.g. FW-2026-104 or CWS-RM-1002" style="margin-bottom:10px;" />
+
+        <label>Intercom Message *</label>
+        <textarea name="message" rows="4" required placeholder="Type instant floor alert or handover instruction..." style="margin-bottom:12px;"></textarea>
+
+        <button type="submit" class="btn" style="width:100%;">SEND INTERCOM ALERT</button>
+      </form>
+    </div>
+  </aside>
+
+  <!-- Universal Per-Client Notes, Emergency Alert & Call Recording Cutout Drawer -->
+  <aside class="notes-drawer" id="notesDrawer">
+    <div style="overflow-y:auto; flex:1; padding-right:4px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #1b2c4e; padding-bottom:10px; margin-bottom:12px;">
+        <div>
+          <div style="font-size:14px; font-weight:800; color:#38bdf8;" id="ndTitle">Client Audit &amp; Handover Notes</div>
+          <div style="font-size:11px; color:#94a3b8;" id="ndSub">Loading file...</div>
+        </div>
+        <button type="button" onclick="closeAllOverlays()" class="btn btn-sm btn-outline">CLOSE</button>
+      </div>
+
+      <!-- Vicidial Call Recording & Xhosa/Zulu -> English Translation Slot -->
+      <div style="background:#060b17; border:1px solid #1b2c4e; border-radius:8px; padding:10px; margin-bottom:12px;">
+        <div style="font-size:10px; font-weight:800; color:#38bdf8; text-transform:uppercase; margin-bottom:4px;">Vicidial Call Recording &amp; Auto-Translation (isiXhosa / isiZulu &rarr; EN)</div>
+        <div style="font-size:11px; color:#94a3b8;">Awaiting Vicidial recording storage mount/API credentials from CorePoint IT to stream call audio &amp; English transcript directly here.</div>
+      </div>
+
+      <form id="ndForm" method="POST" action="" style="margin-bottom:16px;">
+        <label>Add Handover / Consultant Note</label>
+        <textarea name="note_text" rows="3" placeholder="Log call outcome, creditor update, or handover instruction..."></textarea>
+        <label style="display:flex; align-items:center; gap:8px; margin:8px 0 10px; text-transform:none; color:#fca5a5;">
+          <input type="checkbox" name="urgent_callback" id="ndUrgent" value="1" style="width:auto;" />
+          EMERGENCY CALLBACK ALERT (Fires Urgent Intercom Ping to Admin Manager)
+        </label>
+        <button type="submit" class="btn" style="width:100%;">SAVE CLIENT NOTE</button>
+      </form>
+
+      <div style="font-size:10.5px; font-weight:800; color:#38bdf8; text-transform:uppercase; margin-bottom:6px;">Pinned Consultant Notes</div>
+      <pre id="ndPinned" style="white-space:pre-wrap; font-size:11.5px; background:#060b17; border:1px solid #1b2c4e; padding:10px; border-radius:8px; color:#e2e8f0; margin-bottom:14px;">No notes recorded yet.</pre>
+
+      <div style="font-size:10.5px; font-weight:800; color:#38bdf8; text-transform:uppercase; margin-bottom:6px;">System Audit Trail</div>
+      <div id="ndAudit" style="font-size:11px; color:#94a3b8;"></div>
+    </div>
+  </aside>
+
+  <!-- Creditors Emails Quick-Copy Modal -->
+  <div class="modal-box" id="creditorModal">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+      <div style="font-size:14px; font-weight:800; color:#38bdf8;">SA Credit Providers &amp; PDAs — 1-Click Email Copy</div>
+      <button type="button" onclick="closeAllOverlays()" class="btn btn-sm btn-outline">CLOSE</button>
+    </div>
+    <table>
+      <thead><tr><th>Creditor / Bureau</th><th>Department Email</th><th>Copy</th></tr></thead>
+      <tbody>
+        <tr><td>ABSA Debt Review</td><td>debtreview@absa.co.za</td><td><button type="button" class="btn btn-sm" onclick="copyText('debtreview@absa.co.za', this)">COPY</button></td></tr>
+        <tr><td>Standard Bank DR</td><td>debtreview@standardbank.co.za</td><td><button type="button" class="btn btn-sm" onclick="copyText('debtreview@standardbank.co.za', this)">COPY</button></td></tr>
+        <tr><td>FNB Debt Review</td><td>debtreview@fnb.co.za</td><td><button type="button" class="btn btn-sm" onclick="copyText('debtreview@fnb.co.za', this)">COPY</button></td></tr>
+        <tr><td>WesBank DR</td><td>debtreview@wesbank.co.za</td><td><button type="button" class="btn btn-sm" onclick="copyText('debtreview@wesbank.co.za', this)">COPY</button></td></tr>
+        <tr><td>African Bank</td><td>debtcounselling@africanbank.co.za</td><td><button type="button" class="btn btn-sm" onclick="copyText('debtcounselling@africanbank.co.za', this)">COPY</button></td></tr>
+        <tr><td>Old Mutual Finance</td><td>debtreview@oldmutual.com</td><td><button type="button" class="btn btn-sm" onclick="copyText('debtreview@oldmutual.com', this)">COPY</button></td></tr>
+        <tr><td>Consumer Friend (RCS/Edcon)</td><td>debtreview@consumerfriend.co.za</td><td><button type="button" class="btn btn-sm" onclick="copyText('debtreview@consumerfriend.co.za', this)">COPY</button></td></tr>
+        <tr><td>Tenacity / Pepkor</td><td>debtreview@tenacityinc.co.za</td><td><button type="button" class="btn btn-sm" onclick="copyText('debtreview@tenacityinc.co.za', this)">COPY</button></td></tr>
+        <tr><td>HomeChoice</td><td>debtreview@homechoice.co.za</td><td><button type="button" class="btn btn-sm" onclick="copyText('debtreview@homechoice.co.za', this)">COPY</button></td></tr>
+        <tr><td>Rage / Retail</td><td>debtreview@ragesa.co.za</td><td><button type="button" class="btn btn-sm" onclick="copyText('debtreview@ragesa.co.za', this)">COPY</button></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  {% if airtime_low and current_user.role in ['FLOOR_MANAGER', 'DIRECTORS', 'ROOT'] %}
+  <div class="modal-box" id="airtimeAlertModal" style="display:block; border-color:#ef4444; background:#140912;">
+    <div style="font-size:15px; font-weight:800; color:#fecaca; margin-bottom:8px;">CRITICAL DIALER ALERT: ONE MOBILE AIRTIME BELOW R 100</div>
+    <p style="font-size:12.5px; color:#fda4af; line-height:1.45; margin-bottom:14px;">
+      Current One Mobile Networks balance is <strong>R {{ '%.2f'|format(airtime_balance) }}</strong> (below the mandatory <strong>R {{ '%.2f'|format(airtime_threshold) }}</strong> floor threshold). Top up immediately on Jupiter Billing or update the verified balance below.
+    </p>
+    <div style="display:flex; gap:10px; margin-bottom:12px;">
+      <a href="{{ config.get('airtime_url', '#') }}" target="_blank" class="btn" style="background:#dc2626; border-color:#fca5a5; flex:1;">OPEN ONE MOBILE PORTAL</a>
+      <button type="button" onclick="document.getElementById('airtimeAlertModal').style.display='none'" class="btn btn-outline">SNOOZE</button>
+    </div>
+    <form method="POST" action="{{ url_for('update_airtime_balance') }}" style="display:flex; gap:8px;">
+      <input type="number" step="0.01" name="airtime_balance" placeholder="New Topped-Up Balance (ZAR)" required />
+      <button type="submit" class="btn">UPDATE BALANCE</button>
+    </form>
+  </div>
+  {% endif %}
+
+  <!-- Live Intercom Pop-Up Stack -->
+  <div class="intercom-toast-stack" id="intercomStack"></div>
+
+  <script>
+    function updateSastClock() {
+      const now = new Date();
+      const optsTime = { timeZone: 'Africa/Johannesburg', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false };
+      const optsDate = { timeZone: 'Africa/Johannesburg', weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' };
+      document.getElementById('sastClock').textContent = now.toLocaleTimeString('en-GB', optsTime) + ' SAST';
+      document.getElementById('sastDate').textContent = now.toLocaleDateString('en-GB', optsDate);
+    }
+    setInterval(updateSastClock, 1000);
+
+    async function pingC2() {
+      const t0 = performance.now();
+      try {
+        const r = await fetch('/api/v1/health');
+        const ms = Math.round(performance.now() - t0);
+        const el = document.getElementById('c2Ping');
+        if (r.ok) { el.textContent = ms + 'ms'; el.style.color = ms < 250 ? '#10b981' : '#f59e0b'; }
+      } catch (e) {
+        const el = document.getElementById('c2Ping');
+        el.textContent = 'ISP DROP'; el.style.color = '#ef4444';
+      }
+    }
+    pingC2();
+    setInterval(pingC2, 30000);
+
+    async function toggleAvail() {
+      const res = await fetch('/api/v1/user/availability', { method: 'POST' });
+      const data = await res.json();
+      if (data.status === 'SUCCESS') {
+        document.getElementById('availBtn').textContent = data.is_available ? 'AVAILABLE' : 'BUSY';
+      }
+    }
+
+    function closeAllOverlays() {
+      document.getElementById('uiBackdrop').style.display = 'none';
+      document.getElementById('notesDrawer').classList.remove('open');
+      document.getElementById('intercomDrawer').classList.remove('open');
+      document.getElementById('creditorModal').style.display = 'none';\n      const rsm = document.getElementById('remoteScreensModal'); if (rsm) rsm.style.display = 'none';
+    }
+
+    function openIntercomDrawer() {
+      document.getElementById('uiBackdrop').style.display = 'block';
+      document.getElementById('intercomDrawer').classList.add('open');
+    }
+
+    function openCreditorModal() {
+      document.getElementById('uiBackdrop').style.display = 'block';
+      document.getElementById('creditorModal').style.display = 'block';
+    }
+
+    function copyText(txt, btn) {
+      navigator.clipboard.writeText(txt);
+      const orig = btn.textContent;
+      btn.textContent = 'COPIED';
+      setTimeout(() => { btn.textContent = orig; }, 1200);
+    }
+
+    async function openClientDrawer(accountId) {
+      document.getElementById('uiBackdrop').style.display = 'block';
+      document.getElementById('notesDrawer').classList.add('open');
+      document.getElementById('ndTitle').textContent = 'Loading Client File...';
+      document.getElementById('ndForm').action = '/account/' + accountId + '/note';
+      const res = await fetch('/api/v1/account/' + accountId + '/notes');
+      const d = await res.json();
+      document.getElementById('ndTitle').textContent = d.client_name + ' (#' + d.applicant_number + ')';
+      document.getElementById('ndSub').textContent = 'SA ID: ' + d.id_number + ' · Stage: ' + d.stage + ' · Welcome Call: ' + (d.welcome_call_done ? 'VERIFIED' : 'PENDING');
+      document.getElementById('ndUrgent').checked = d.urgent_callback;
+      document.getElementById('ndPinned').textContent = d.am_notes || 'No handover notes recorded yet.';
+      const auditHtml = (d.audit || []).map(a =>
+        `<div style="padding:6px 0; border-bottom:1px solid #1b2c4e;">
+          <strong style="color:#e2e8f0;">[${a.time}] ${a.stage} · ${a.action}</strong><br/>
+          <span>${a.user}: ${a.details || ''}</span>
+        </div>`
+      ).join('');
+      document.getElementById('ndAudit').innerHTML = auditHtml || 'No audit entries yet.';
+    }
+
+    async function pollIntercom() {
+      try {
+        const res = await fetch('/api/v1/intercom/poll');
+        const data = await res.json();
+        const msgs = data.messages || [];
+        document.getElementById('intercomBadge').textContent = msgs.length;
+        const stack = document.getElementById('intercomStack');
+        stack.innerHTML = msgs.map(m => `
+          <div class="intercom-toast ${m.priority === 'URGENT' ? 'urgent' : ''}">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+              <span class="badge ${m.priority === 'URGENT' ? 'b-red' : 'b-blue'}">INTERCOM · ${m.priority}</span>
+              <span style="font-size:10px; color:#94a3b8;">${m.time}</span>
+            </div>
+            <div style="font-size:11.5px; font-weight:800; color:#fff; margin-bottom:4px;">From: ${m.sender} ${m.client_ref ? '(' + m.client_ref + ')' : ''}</div>
+            <div style="font-size:12px; color:#e2e8f0; margin-bottom:9px;">${m.message}</div>
+            <button type="button" class="btn btn-sm" style="width:100%;" onclick="ackIntercom(${m.id})">ACKNOWLEDGE</button>
+          </div>
+        `).join('');
+      } catch (e) {}
+    }
+
+    async function ackIntercom(id) {
+      await fetch('/api/v1/intercom/ack/' + id, { method: 'POST' });
+      pollIntercom();
+    }
+
+    pollIntercom();
+    setInterval(pollIntercom, 12000);
+  </script>
+
+<style>
+  body.iu-sip-theme { background: #07040a !important; }
+  body.iu-sip-theme .sidebar { background: linear-gradient(180deg, #16050d 0%, #090612 100%) !important; border-right: 1px solid #ef4444 !important; }
+  body.iu-sip-theme #iu-live-strip { background: linear-gradient(90deg, #1f0711, #0b132b) !important; border-color: #ef4444 !important; }
+  body.iu-sip-theme #iu-voice-bar { border-color: #ef4444 !important; }
+</style>
+<script>
+window.iuSetBreak = async function(code, label) {
+  await fetch('/api/presence/status', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ status: code })
+  });
+  const badge = document.getElementById('iu-work-badge');
+  const backBtn = document.getElementById('iu-back-work');
+  if (badge) {
+    badge.textContent = label.toUpperCase();
+    badge.style.background = (code === 'BUSY') ? '#b45309' : '#0284c7';
+  }
+  if (backBtn) backBtn.style.display = (code === 'BUSY') ? 'none' : 'inline-block';
+};
+
+document.addEventListener("DOMContentLoaded", function() {
+  const role = "{{ current_user.role if current_user else '' }}";
+  // 1. Hide duplicate BUSY button inside sidebar
+  document.querySelectorAll('.sidebar button, .sidebar a').forEach(el => {
+    if ((el.textContent || '').trim().toUpperCase() === 'BUSY') el.style.display = 'none';
+  });
+  // 2. Lead Gen: Receive-Only on Internal Voice
+  if (role === 'LEAD_GEN') {
+    const sel = document.getElementById('iu-call-target');
+    const btn = document.getElementById('iu-btn-call');
+    if (sel) sel.style.display = 'none';
+    if (btn) btn.style.display = 'none';
+    const st = document.getElementById('iu-call-status');
+    const vbar = document.getElementById('iu-voice-bar'); if (vbar) vbar.style.display = 'none';
+  }
+  // 3. Apply IU-SIP theme if active
+  if ((localStorage.getItem('dialer_pref') || 'IU_SIP') === 'IU_SIP') {
+    document.body.classList.add('iu-sip-theme');
+  }
+});
+</script>
+
+<!-- IU_UNIFIED_NATIVE_AND_OVERRIDE -->
+<script>
+(function() {
+  if (window.__iuUnifiedLoaded) return;
+  window.__iuUnifiedLoaded = true;
+
+  // 1. Mount Manual Number Override Bar right under #iu-webphone-bar on Lead Gen & Closer
+  function mountOverrideBar() {}
+
+  window.iuRequestOverride = async function() {
+    const num = (document.getElementById("iu-ov-num")?.value || "").trim();
+    const reason = (document.getElementById("iu-ov-reason")?.value || "").trim();
+    const res = await fetch("/api/iusip/override/request", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ target_number: num, reason: reason })
+    });
+    const data = await res.json();
+    if (!res.ok) return alert(data.error || "Request failed.");
+    document.getElementById("iu-ov-num").value = "";
+    document.getElementById("iu-ov-reason").value = "";
+    iuPollMyOverrides();
+  };
+
+  window.iuDialApprovedOverride = async function(oid, num) {
+    const res = await fetch("/api/iusip/override/" + oid + "/consume", { method: "POST" });
+    const data = await res.json();
+    if (!res.ok) return alert(data.error || "Override expired or already used.");
+    if (typeof window.iuSipDialNumber === "function") {
+      window.iuSipDialNumber(num);
+    }
+    iuPollMyOverrides();
+  };
+
+  window.iuPollMyOverrides = async function() {
+    const box = document.getElementById("iu-ov-status");
+    if (!box) return;
+    try {
+      const res = await fetch("/api/iusip/override/list", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      const list = data.overrides || [];
+      const approved = list.find(x => x.status === "APPROVED");
+      const pending = list.find(x => x.status === "PENDING");
+      if (approved) {
+        box.innerHTML = `<button type="button" onclick="iuDialApprovedOverride(${approved.id}, '${approved.target_number}')" style="background:#10b981; color:#022c22; border:none; border-radius:5px; padding:5px 12px; font-weight:800; cursor:pointer; font-size:11px;">APPROVED: DIAL ${approved.target_number}</button>`;
+      } else if (pending) {
+        box.innerHTML = `<span style="color:#fbbf24; font-weight:700;">PENDING FM APPROVAL: ${pending.target_number}</span>`;
+      } else {
+        box.innerHTML = "";
+      }
+    } catch (e) {}
+  };
+
+  // 2. Native Baresip Local Daemon Bridge (http://127.0.0.1:8765)
+  let nativeOnline = false, lastState = "";
+
+  async function pollNative() {
+    mountOverrideBar();
+    try {
+      const r = await fetch("http://127.0.0.1:8765/status", { cache: "no-store" });
+      if (!r.ok) throw 0;
+      const st = await r.json();
+      nativeOnline = Boolean(st.registered);
+      const sEl = document.getElementById("wp-status");
+      const mEl = document.getElementById("wp-btn-mute");
+      const hEl = document.getElementById("wp-btn-hangup");
+      if (!sEl) return;
+      if (st.call_state && st.call_state !== "IDLE") {
+        sEl.innerHTML = `<strong style="color:#38bdf8;">${st.call_state} ${st.active_number || ""}</strong>`;
+        if (mEl) { mEl.style.display = "inline-block"; mEl.textContent = st.muted ? "UNMUTE" : "MUTE"; }
+        if (hEl) hEl.style.display = "inline-block";
+      } else if (nativeOnline) {
+        if (lastState !== "READY") {
+          sEl.innerHTML = "<strong style=\"color:#10b981;\">NATIVE AGENT READY (PCMA)</strong>";
+        }
+        if (mEl) mEl.style.display = "none";
+        if (hEl) hEl.style.display = "none";
+      }
+      lastState = (st.call_state === "IDLE" && nativeOnline) ? "READY" : st.call_state;
+    } catch (e) {
+      nativeOnline = false;
+    }
+  }
+
+  function hookDialers() {
+    if (window.iuSipDialNumber && !window.iuSipDialNumber.__nativeWrapped) {
+      const origDial = window.iuSipDialNumber;
+      const wrapped = async function(raw) {
+        if (!nativeOnline) return origDial(raw);
+        const cRes = await fetch("/api/iusip/next-callerid", { method: "POST" });
+        const cData = await cRes.json();
+        const num = String(raw).replace(/[^0-9]/g, "");
+        const cEl = document.getElementById("wp-cid");
+        if (cEl) cEl.textContent = `CID: ${cData.did} (${cData.used || 1}/${cData.cap || 90})`;
+        await fetch("http://127.0.0.1:8765/dial", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ number: num })
+        });
+        pollNative();
+      };
+      wrapped.__nativeWrapped = true;
+      window.iuSipDialNumber = wrapped;
+    }
+    if (window.iuSipToggleMute && !window.iuSipToggleMute.__nativeWrapped) {
+      const origMute = window.iuSipToggleMute;
+      const wrappedMute = async function() {
+        if (!nativeOnline) return origMute();
+        await fetch("http://127.0.0.1:8765/mute", { method: "POST" });
+        pollNative();
+      };
+      wrappedMute.__nativeWrapped = true;
+      window.iuSipToggleMute = wrappedMute;
+    }
+    if (window.iuSipHangup && !window.iuSipHangup.__nativeWrapped) {
+      const origHang = window.iuSipHangup;
+      const wrappedHang = async function() {
+        if (!nativeOnline) return origHang();
+        await fetch("http://127.0.0.1:8765/hangup", { method: "POST" });
+        pollNative();
+      };
+      wrappedHang.__nativeWrapped = true;
+      window.iuSipHangup = wrappedHang;
+    }
+  }
+
+  setInterval(() => { hookDialers(); pollNative(); }, 1000);
+  setInterval(iuPollMyOverrides, 4000);
+  document.addEventListener("DOMContentLoaded", () => { mountOverrideBar(); hookDialers(); pollNative(); });
+  setTimeout(() => { mountOverrideBar(); hookDialers(); pollNative(); }, 250);
+})();
+</script>
+<!-- IU_SIDEBAR_OVERRIDE_AND_APPROVALS -->
+<script>
+(function() {
+  if (window.__iuSidebarOverrideMounted) return;
+  window.__iuSidebarOverrideMounted = true;
+
+  function findSidebarContainer() {
+    const navs = document.querySelectorAll("aside, nav, .sidebar, #sidebar");
+    for (const n of navs) {
+      if (n.offsetHeight > 200) return n;
+    }
+    return document.body;
+  }
+
+  function mountSidebarOverride() {
+    const oldBar = document.getElementById("iu-override-bar");
+    if (oldBar) oldBar.remove();
+    if (document.getElementById("iu-sidebar-override")) {
+      iuPollMyOverrides();
+      return;
+    }
+
+    const host = findSidebarContainer();
+    const box = document.createElement("div");
+    box.id = "iu-sidebar-override";
+    box.style.cssText = "background:#0b132b; border:1px solid #f59e0b; border-radius:8px; padding:10px; margin:12px 8px; font-size:11px;";
+    box.innerHTML = `
+      <div style="color:#fbbf24; font-weight:800; margin-bottom:6px; letter-spacing:0.4px;">MANUAL DIAL OVERRIDE</div>
+      <input id="iu-ov-num" type="text" placeholder="Number (e.g. 0821234567)" style="width:100%; box-sizing:border-box; background:#0f172a; color:#fff; border:1px solid #334155; border-radius:5px; padding:5px 7px; margin-bottom:5px; font-size:11px;" />
+      <input id="iu-ov-reason" type="text" placeholder="Mandatory reason..." style="width:100%; box-sizing:border-box; background:#0f172a; color:#fff; border:1px solid #334155; border-radius:5px; padding:5px 7px; margin-bottom:6px; font-size:11px;" />
+      <button type="button" onclick="iuRequestOverride()" style="width:100%; background:#f59e0b; color:#1c1917; border:none; border-radius:5px; padding:6px; font-weight:800; cursor:pointer; font-size:11px;">REQUEST APPROVAL</button>
+      <div id="iu-ov-status" style="margin-top:6px; color:#94a3b8; font-size:11px;"></div>
+      <div id="iu-ov-approvals" style="margin-top:8px;"></div>
+    `;
+    const extHeader = Array.from(host.querySelectorAll("*")).find(el => /external links/i.test(el.textContent || "") && el.children.length === 0);
+    if (extHeader && extHeader.parentElement) {
+      extHeader.parentElement.insertAdjacentElement("afterend", box);
+    } else {
+      host.appendChild(box);
+    }
+    iuPollMyOverrides();
+  }
+
+  window.iuRequestOverride = async function() {
+    const num = (document.getElementById("iu-ov-num")?.value || "").trim();
+    const reason = (document.getElementById("iu-ov-reason")?.value || "").trim();
+    const res = await fetch("/api/iusip/override/request", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ target_number: num, reason: reason })
+    });
+    const data = await res.json();
+    if (!res.ok) return alert(data.error || "Request failed.");
+    document.getElementById("iu-ov-num").value = "";
+    document.getElementById("iu-ov-reason").value = "";
+    iuPollMyOverrides();
+  };
+
+  window.iuDecideOverride = async function(oid, decision) {
+    const res = await fetch("/api/iusip/override/" + oid + "/decide", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ decision })
+    });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      return alert(d.error || "Failed to update override.");
+    }
+    iuPollMyOverrides();
+  };
+
+  window.iuDialApprovedOverride = async function(oid, num) {
+    const res = await fetch("/api/iusip/override/" + oid + "/consume", { method: "POST" });
+    const data = await res.json();
+    if (!res.ok) return alert(data.error || "Override expired or already used.");
+    if (typeof window.iuSipDialNumber === "function") {
+      window.iuSipDialNumber(num);
+    } else {
+      await fetch("http://127.0.0.1:8765/dial", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ number: num })
+      });
+    }
+    iuPollMyOverrides();
+  };
+
+  window.iuPollMyOverrides = async function() {
+    const box = document.getElementById("iu-ov-status");
+    const appBox = document.getElementById("iu-ov-approvals");
+    if (!box) return;
+    try {
+      const res = await fetch("/api/iusip/override/list", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      const list = data.overrides || [];
+      const approved = list.find(x => x.status === "APPROVED");
+      const pending = list.find(x => x.status === "PENDING");
+      if (approved) {
+        box.innerHTML = `<button type="button" onclick="iuDialApprovedOverride(${approved.id}, '${approved.target_number}')" style="width:100%; background:#10b981; color:#022c22; border:none; border-radius:5px; padding:6px; font-weight:800; cursor:pointer; font-size:11px;">APPROVED: DIAL ${approved.target_number}</button>`;
+      } else if (pending) {
+        box.innerHTML = `<span style="color:#fbbf24; font-weight:700;">PENDING ${pending.approver_role}: ${pending.target_number}</span>`;
+      } else {
+        box.innerHTML = "";
+      }
+
+      const pendApprovals = data.pending_approvals || [];
+      if (appBox) {
+        if (!pendApprovals.length) {
+          appBox.innerHTML = "";
+        } else {
+          appBox.innerHTML = `<div style="border-top:1px solid #334155; padding-top:6px; color:#38bdf8; font-weight:800; margin-bottom:4px;">APPROVAL QUEUE (${pendApprovals.length})</div>` +
+            pendApprovals.map(p => `
+              <div style="background:#0f172a; border:1px solid #334155; border-radius:5px; padding:6px; margin-bottom:5px;">
+                <div style="color:#f8fafc; font-weight:700;">${p.requester} (${p.requester_role})</div>
+                <div style="color:#fbbf24;">${p.target_number} · ${p.time}</div>
+                <div style="color:#cbd5e1; margin:3px 0;">${p.reason}</div>
+                <div style="display:flex; gap:4px;">
+                  <button type="button" onclick="iuDecideOverride(${p.id}, 'APPROVED')" style="flex:1; background:#10b981; color:#022c22; border:none; border-radius:4px; padding:4px; font-weight:800; cursor:pointer; font-size:10px;">APPROVE</button>
+                  <button type="button" onclick="iuDecideOverride(${p.id}, 'REJECTED')" style="flex:1; background:#ef4444; color:#fff; border:none; border-radius:4px; padding:4px; font-weight:800; cursor:pointer; font-size:10px;">REJECT</button>
+                </div>
+              </div>
+            `).join("");
+        }
+      }
+    } catch (e) {}
+  };
+
+  setInterval(iuPollMyOverrides, 4000);
+  document.addEventListener("DOMContentLoaded", mountSidebarOverride);
+  setTimeout(mountSidebarOverride, 300);
+})();
+</script>
+<!-- IU_GLOBAL_DAILY_FOCUS_AND_WEBPHONE -->
+<script>
+(function() {
+  if (window.__iuGlobalFocusLoaded) return;
+  window.__iuGlobalFocusLoaded = true;
+
+  // Global Error Reporter -> immediately logs to Root Console
+  window.iuReportError = function(source, message, details) {
+    try {
+      fetch("/api/root/log-error", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          source: source || "FRONTEND",
+          message: String(message || "Unknown error"),
+          details: String(details || ""),
+          url: window.location.pathname
+        })
+      }).catch(() => {});
+    } catch (e) {}
+  };
+
+  window.addEventListener("error", (ev) => {
+    window.iuReportError("JS_ERROR", ev.message || "Script error", `${ev.filename || ""}:${ev.lineno || ""}`);
+  });
+  window.addEventListener("unhandledrejection", (ev) => {
+    window.iuReportError("PROMISE_REJECTION", String(ev.reason || "Unhandled rejection"), "");
+  });
+
+  // A. Daily Focus sync & forced daily update for HR Desk / Directors on 1st sign-in
+  async function syncDailyFocus() {
+    try {
+      const r = await fetch("/api/daily-focus", { cache: "no-store" });
+      if (!r.ok) return;
+      const d = await r.json();
+      document.querySelectorAll("div, span, p").forEach(el => {
+        if (el.textContent && el.textContent.includes("DAILY FOCUS:") && el.children.length <= 2) {
+          el.innerHTML = `<strong style="color:#38bdf8;">DAILY FOCUS:</strong> ${d.message}`;
+        }
+      });
+      if (d.can_edit && !d.is_set_today && !document.getElementById("iu-daily-focus-modal")) {
+        const modal = document.createElement("div");
+        modal.id = "iu-daily-focus-modal";
+        modal.style.cssText = "position:fixed; inset:0; background:rgba(2,6,23,0.88); z-index:99999; display:flex; align-items:center; justify-content:center;";
+        modal.innerHTML = `
+          <div style="background:#0f172a; border:2px solid #f59e0b; border-radius:12px; padding:22px; width:480px; max-width:92vw; color:#f8fafc;">
+            <div style="color:#fbbf24; font-weight:800; font-size:15px; margin-bottom:6px;">MANDATORY DAILY FOCUS UPDATE</div>
+            <div style="color:#cbd5e1; font-size:12px; margin-bottom:12px;">First HR Desk / Director sign-in of the day detected. Set today's floor-wide Daily Focus to unlock the workspace:</div>
+            <textarea id="iu-df-input" rows="3" style="width:100%; box-sizing:border-box; background:#020617; color:#fff; border:1px solid #38bdf8; border-radius:6px; padding:10px; font-size:13px; margin-bottom:12px;">${d.message}</textarea>
+            <button type="button" id="iu-df-save" style="width:100%; background:#10b981; color:#022c22; border:none; border-radius:6px; padding:10px; font-weight:800; cursor:pointer; font-size:13px;">PUBLISH TODAY'S DAILY FOCUS</button>
+          </div>
+        `;
+        document.body.appendChild(modal);
+        document.getElementById("iu-df-save").onclick = async () => {
+          const msg = (document.getElementById("iu-df-input").value || "").trim();
+          const res = await fetch("/api/daily-focus", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ message: msg })
+          });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            window.iuReportError("DAILY_FOCUS", err.error || "Failed to save Daily Focus", "");
+            return alert(err.error || "Failed to save Daily Focus.");
+          }
+          modal.remove();
+          syncDailyFocus();
+        };
+      }
+    } catch (e) {}
+  }
+
+  // B. Dock WebPhone in Left Sidebar with original dark theme & exact stacked layout
+  function dockWebphoneToSidebar() {
+    const wp = document.getElementById("iu-webphone-bar");
+    if (!wp || wp.dataset.dockedV2 === "1") return;
+    const sidebar = document.querySelector("aside, nav, .sidebar, #sidebar");
+    if (!sidebar) return;
+    wp.dataset.dockedV2 = "1";
+    wp.style.cssText = "background:#0b132b; border:1px solid #10b981; border-radius:8px; padding:10px; margin:8px; font-size:11px; display:flex; flex-direction:column; gap:5px;";
+
+    const existingCid = document.getElementById("wp-cid")?.textContent?.trim() || "CID: Standby";
+    const existingStatus = document.getElementById("wp-status")?.textContent?.trim() || "READY (SIP/38215)";
+
+    wp.innerHTML = `
+      <div style="color:#10b981; font-weight:800; font-size:12px; letter-spacing:0.4px;">I - SIP - U WebPHONE</div>
+      <div id="wp-status" style="color:#34d399; font-weight:700; font-size:11px;">${existingStatus}</div>
+      <div id="wp-cid" style="color:#38bdf8; font-size:11px; font-weight:600;">${existingCid}</div>
+      <div style="display:flex; gap:6px; margin-top:4px;">
+        <button id="wp-btn-mute" type="button" onclick="iuSipToggleMute()" style="flex:1; background:#1e293b; color:#f8fafc; border:1px solid #475569; border-radius:5px; padding:5px 6px; font-weight:700; cursor:pointer; font-size:11px;">Mute</button>
+        <button id="wp-btn-hangup" type="button" onclick="iuSipHangup()" style="flex:1; background:#dc2626; color:#fff; border:none; border-radius:5px; padding:5px 6px; font-weight:700; cursor:pointer; font-size:11px;">Hang up</button>
+      </div>
+    `;
+
+    const trackEl = Array.from(sidebar.querySelectorAll("*")).find(el => /TRACK A|SALES FLOOR/i.test(el.textContent || "") && el.children.length === 0);
+    if (trackEl && trackEl.parentElement) {
+      trackEl.parentElement.insertBefore(wp, trackEl);
+    } else {
+      sidebar.prepend(wp);
+    }
+  }
+
+  // C. Preflight-free Native Baresip Dial / Mute / Hangup (text/plain avoids HTTPS->localhost CORS preflight block)
+  function lockNativeDial() {
+    if (!window.iuSipDialNumber || !window.iuSipDialNumber.__iuNativeV2) {
+      const wrapped = async function(raw) {
+        const num = String(raw || "").replace(/[^0-9]/g, "");
+        if (!num) return;
+        try {
+          const cRes = await fetch("/api/iusip/next-callerid", { method: "POST" });
+          const cData = await cRes.json().catch(() => ({}));
+          const cEl = document.getElementById("wp-cid");
+          if (cEl && cData.did) cEl.textContent = `CID: ${cData.did} (${cData.used || 1}/${cData.cap || 90})`;
+          const dRes = await fetch("http://127.0.0.1:8765/dial", {
+            method: "POST",
+            headers: { "Content-Type": "text/plain" },
+            body: JSON.stringify({ number: num })
+          });
+          if (!dRes.ok) {
+            const msg = `Native Agent HTTP ${dRes.status} dialing ${num}`;
+            window.iuReportError("IU_SIP_AGENT", msg, "");
+            alert("Native Softphone Agent is not registered. Logged to Root Console.");
+          }
+        } catch (e) {
+          window.iuReportError("IU_SIP_AGENT", "Cannot reach local IU-SIP Native Agent (127.0.0.1:8765)", String(e));
+          alert("Cannot reach local IU-SIP Native Agent (127.0.0.1:8765). Error logged to Root Console.");
+        }
+      };
+      wrapped.__iuNativeV2 = true;
+      window.iuSipDialNumber = wrapped;
+    }
+
+    window.iuSipToggleMute = async function() {
+      try {
+        await fetch("http://127.0.0.1:8765/mute", { method: "POST", headers: { "Content-Type": "text/plain" }, body: "{}" });
+      } catch (e) { window.iuReportError("IU_SIP_AGENT", "Mute failed", String(e)); }
+    };
+
+    window.iuSipHangup = async function() {
+      try {
+        await fetch("http://127.0.0.1:8765/hangup", { method: "POST", headers: { "Content-Type": "text/plain" }, body: "{}" });
+      } catch (e) { window.iuReportError("IU_SIP_AGENT", "Hangup failed", String(e)); }
+    };
+  }
+
+  document.addEventListener("DOMContentLoaded", () => { syncDailyFocus(); dockWebphoneToSidebar(); lockNativeDial(); });
+  setTimeout(() => { syncDailyFocus(); dockWebphoneToSidebar(); lockNativeDial(); }, 300);
+  setInterval(lockNativeDial, 1500);
+})();
+</script>
+<!-- IU_GLOBAL_WORKSPACE_THEME -->
+<script>
+(function() {
+  if (window.__iuGlobalThemeLoaded) return;
+  window.__iuGlobalThemeLoaded = true;
+
+  function applyGlobalWorkspacePolish() {
+    // A. Standardize Employee Status Banner to CorePoint navy/blue theme on every workspace
+    const bathBtn = Array.from(document.querySelectorAll("button, a")).find(el => /Bathroom Break/i.test(el.textContent || ""));
+    if (bathBtn) {
+      let bar = bathBtn.parentElement;
+      while (bar && bar !== document.body && !/HRS:|BUSY|EXIT/i.test(bar.textContent || "")) {
+        bar = bar.parentElement;
+      }
+      if (bar && bar !== document.body) {
+        bar.style.setProperty("background", "#0b132b", "important");
+        bar.style.setProperty("border", "1px solid #1d4ed8", "important");
+      }
+    }
+
+    // B. Auto-inject Client Note Trail on Closer & downstream workspaces whenever a client phone number is present
+    if (!window.location.pathname.includes("lead-gen") && !document.getElementById("iu-client-note-trail")) {
+      const phoneEl = document.querySelector("input[name*='phone'], input[name*='mobile'], input[readonly][value^='0'], input[readonly][value^='27']");
+      const phoneVal = (phoneEl?.value || "").replace(/[^0-9]/g, "");
+      if (phoneVal.length >= 9) {
+        fetch("/api/client-notes/" + encodeURIComponent(phoneVal), { cache: "no-store" })
+          .then(r => r.ok ? r.json() : null)
+          .then(data => {
+            const notes = data?.notes || [];
+            if (!notes.length) return;
+            const hostCard = phoneEl.closest("form, .card, section, div[style*='border']") || phoneEl.parentElement;
+            if (!hostCard || document.getElementById("iu-client-note-trail")) return;
+            const trail = document.createElement("div");
+            trail.id = "iu-client-note-trail";
+            trail.style.cssText = "margin-top:12px; background:#0f172a; border:1px solid #f59e0b; border-radius:8px; padding:10px 12px; font-size:12px;";
+            trail.innerHTML = `<div style="color:#fbbf24; font-weight:800; font-size:11px; margin-bottom:6px; letter-spacing:0.4px;">CLIENT NOTE TRAIL (STARTED AT LEAD GEN)</div>` +
+              notes.map(n => `
+                <div style="padding:6px 8px; background:#020617; border-left:3px solid #38bdf8; border-radius:4px; margin-bottom:5px;">
+                  <div style="color:#94a3b8; font-size:10px;"><strong>${n.author}</strong> (${n.role}) · ${n.ts} ${n.callback_at ? `<span style="color:#38bdf8; font-weight:700;">· CALLBACK: ${n.callback_at}</span>` : ""}</div>
+                  <div style="color:#f8fafc; margin-top:2px;">${n.notes}</div>
+                </div>
+              `).join("");
+            hostCard.appendChild(trail);
+          })
+          .catch(() => {});
+      }
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => setTimeout(applyGlobalWorkspacePolish, 450));
+  setTimeout(applyGlobalWorkspacePolish, 500);
+})();
+</script>
+
+  <!-- REMOTE SCREENS MODAL (USER-BOUND ACCESS CONTROL) -->
+  <div id="remoteScreensModal" class="modal" style="display:none; max-width:860px; width:94%; max-height:88vh; overflow-y:auto; background:#0b132b; border:1px solid #1e3a8a; border-radius:12px; box-shadow:0 0 60px rgba(0,0,0,0.85); padding:22px; z-index:10001; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%);">
+    <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #1e293b; padding-bottom:14px; margin-bottom:16px;">
+      <div>
+        <h3 id="remoteModalTitle" style="color:#f1f5f9; font-size:18px; font-weight:900; margin:0; display:flex; align-items:center; gap:8px;">
+          🖥️ Remote Screen Monitors
+        </h3>
+        <p id="remoteModalSubtitle" style="color:#94a3b8; font-size:12px; margin:4px 0 0;">Authorized Live Screen Viewing via Internal RustDesk</p>
+      </div>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <div id="remoteModalTabs" style="display:none; gap:6px;">
+          <button type="button" id="tabDesktops" onclick="switchRemoteTab('DESKTOPS')" class="btn btn-sm btn-outline" style="border-color:#ffd166; color:#ffd166;">Desktops</button>
+          <button type="button" id="tabLaptops" onclick="switchRemoteTab('LAPTOPS')" class="btn btn-sm btn-outline" style="border-color:#06d6a0; color:#06d6a0;">Laptops</button>
+        </div>
+        <button type="button" onclick="closeAllOverlays()" class="btn btn-sm btn-outline">CLOSE</button>
+      </div>
+    </div>
+
+    <!-- PENDING APPROVALS QUEUE FOR DIRECTORS & ROOT -->
+    <div id="directorApprovalQueue" style="display:none; background:rgba(245,158,11,0.08); border:1px solid #f59e0b; border-radius:8px; padding:14px; margin-bottom:16px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <strong style="color:#fbbf24; font-size:12px; letter-spacing:0.5px;">⚡ PENDING ACCESS REQUESTS FROM FLOOR MANAGERS</strong>
+        <span id="queueBadge" class="badge b-amber">0 PENDING</span>
+      </div>
+      <div id="queueItems" style="display:flex; flex-direction:column; gap:8px;"></div>
+    </div>
+
+    <!-- APPROVAL GATE BANNER FOR FLOOR MANAGERS -->
+    <div id="approvalBanner" style="display:none; margin-bottom:16px;"></div>
+
+    <div id="remoteScreensLoading" style="text-align:center; padding:30px; color:#94a3b8;">
+      <div style="font-size:14px; font-weight:700;">Loading secure endpoint mapping...</div>
+    </div>
+
+    <!-- SCREENS GRID -->
+    <div id="remoteScreensGrid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(240px, 1fr)); gap:12px;"></div>
+  </div>
+
+  <script>
+    let remoteScreensData = null;
+    let currentRemoteTab = 'DESKTOPS';
+    let pollInterval = null;
+
+    async function openRemoteScreensModal(preferredTab) {
+      if (preferredTab) currentRemoteTab = preferredTab;
+      document.getElementById('uiBackdrop').style.display = 'block';
+      const modal = document.getElementById('remoteScreensModal');
+      modal.style.display = 'block';
+
+      loadRemoteScreens();
+      if (!pollInterval) {
+        pollInterval = setInterval(loadRemoteScreens, 5000);
+      }
+    }
+
+    async function loadRemoteScreens() {
+      const modal = document.getElementById('remoteScreensModal');
+      if (modal.style.display === 'none') {
+        if (pollInterval) { clearInterval(pollInterval); pollInterval = null; }
+        return;
+      }
+
+      try {
+        const res = await fetch('/api/v1/remote_screens');
+        if (res.status === 403) {
+          alert('Access Denied: Leadgens and Closers are strictly prohibited from RustDesk remote viewing.');
+          closeAllOverlays();
+          return;
+        }
+        if (!res.ok) throw new Error('Authorization required');
+        remoteScreensData = await res.json();
+
+        document.getElementById('remoteScreensLoading').style.display = 'none';
+
+        // 1. Render Director/Root Queue if any
+        renderDirectorQueue();
+
+        // 2. Render Approval Gate for Floor Managers
+        renderApprovalGate();
+
+        // 3. Render Screens Grid
+        renderRemoteScreens();
+      } catch (err) {
+        document.getElementById('remoteScreensLoading').innerHTML = '<div style="color:#ef4444; font-weight:700;">' + err.message + '</div>';
+      }
+    }
+
+    function renderDirectorQueue() {
+      const qBox = document.getElementById('directorApprovalQueue');
+      const qItems = document.getElementById('queueItems');
+      const qBadge = document.getElementById('queueBadge');
+      
+      if (!remoteScreensData || !remoteScreensData.pending_queue || remoteScreensData.pending_queue.length === 0) {
+        qBox.style.display = 'none';
+        return;
+      }
+
+      qBox.style.display = 'block';
+      qBadge.textContent = remoteScreensData.pending_queue.length + ' PENDING';
+      qItems.innerHTML = '';
+
+      remoteScreensData.pending_queue.forEach(req => {
+        const row = document.createElement('div');
+        row.style.cssText = 'background:#0f172a; border:1px solid #334155; border-radius:6px; padding:10px; display:flex; justify-content:space-between; align-items:center; gap:10px; font-size:11.5px;';
+        row.innerHTML = `
+          <div>
+            <strong style="color:#f8fafc;">${req.full_name} (${req.username})</strong> <span style="color:#64748b; font-size:10px;">@ ${req.time}</span>
+            <div style="color:#94a3b8; font-style:italic; margin-top:2px;">Reason: "${req.reason}"</div>
+          </div>
+          <div style="display:flex; gap:6px;">
+            <button type="button" onclick="decideScreenRequest(${req.id}, 'APPROVE', 4)" style="background:#10b981; color:#000; border:none; border-radius:4px; padding:5px 9px; font-weight:800; cursor:pointer;">
+              ✓ APPROVE (4h)
+            </button>
+            <button type="button" onclick="decideScreenRequest(${req.id}, 'APPROVE', 12)" style="background:#059669; color:#fff; border:none; border-radius:4px; padding:5px 9px; font-weight:800; cursor:pointer;">
+              ✓ ALL DAY
+            </button>
+            <button type="button" onclick="decideScreenRequest(${req.id}, 'REJECT', 0)" style="background:#ef4444; color:#fff; border:none; border-radius:4px; padding:5px 9px; font-weight:800; cursor:pointer;">
+              ✕ REJECT
+            </button>
+          </div>
+        `;
+        qItems.appendChild(row);
+      });
+    }
+
+    async function decideScreenRequest(reqId, decision, hours) {
+      try {
+        const res = await fetch('/api/v1/remote_screens/decide', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ request_id: reqId, decision: decision, duration_hours: hours })
+        });
+        const d = await res.json();
+        if (d.success) {
+          loadRemoteScreens();
+        } else {
+          alert('Decision failed: ' + (d.error || 'Server error'));
+        }
+      } catch (e) {
+        alert('Failed to submit decision: ' + e);
+      }
+    }
+
+    function renderApprovalGate() {
+      const banner = document.getElementById('approvalBanner');
+      if (!remoteScreensData) return;
+
+      const st = remoteScreensData.approval_status;
+
+      if (st === 'REQUIRED') {
+        banner.style.display = 'block';
+        banner.innerHTML = `
+          <div style="background:rgba(239,68,68,0.08); border:1px solid #ef4444; border-radius:8px; padding:16px; text-align:center;">
+            <div style="color:#ef4444; font-size:14px; font-weight:900; margin-bottom:6px;">🔒 DIRECTOR APPROVAL REQUIRED TO VIEW SCREENS</div>
+            <p style="color:#cbd5e1; font-size:12px; margin:0 0 12px; line-height:1.4;">
+              In accordance with security governance, Floor Managers and Laptop operators must obtain explicit authorization from the <strong>Directors (Tashreeq & Faiyaz)</strong> before remote access credentials are released.
+            </p>
+            <div style="max-width:520px; margin:0 auto; display:flex; flex-direction:column; gap:8px;">
+              <input id="screenAccessReason" type="text" placeholder="State operational reason (e.g. Assisting Agent on Desk-CZC54025T1)..." style="width:100%; box-sizing:border-box; background:#0f172a; color:#fff; border:1px solid #334155; border-radius:6px; padding:8px 10px; font-size:12px;" />
+              <button type="button" onclick="submitScreenAccessRequest()" style="background:#f59e0b; color:#000; border:none; border-radius:6px; padding:9px; font-weight:900; font-size:12px; cursor:pointer;">
+                📩 SUBMIT AUTHORIZATION REQUEST TO DIRECTORS
+              </button>
+            </div>
+          </div>
+        `;
+      } else if (st === 'PENDING') {
+        banner.style.display = 'block';
+        banner.innerHTML = `
+          <div style="background:rgba(245,158,11,0.08); border:1px solid #f59e0b; border-radius:8px; padding:14px; text-align:center;">
+            <div style="color:#fbbf24; font-size:13px; font-weight:900; margin-bottom:4px;">⏳ AUTHORIZATION REQUEST PENDING DIRECTOR APPROVAL</div>
+            <div style="color:#94a3b8; font-size:11.5px;">
+              Submitted at <strong>${remoteScreensData.pending_request?.time || ''}</strong>: <em>"${remoteScreensData.pending_request?.reason || ''}"</em>
+            </div>
+            <div style="color:#64748b; font-size:11px; margin-top:6px;">
+              Awaiting Tashreeq or Faiyaz review. This dialog will unlock automatically once approved.
+            </div>
+          </div>
+        `;
+      } else if (st === 'APPROVED' && remoteScreensData.active_approval) {
+        banner.style.display = 'block';
+        banner.innerHTML = `
+          <div style="background:rgba(16,185,129,0.08); border:1px solid #10b981; border-radius:8px; padding:10px 14px; display:flex; justify-content:space-between; align-items:center;">
+            <div style="display:flex; align-items:center; gap:8px;">
+              <span style="color:#10b981; font-weight:900; font-size:12px;">✓ DIRECTOR AUTHORIZATION ACTIVE</span>
+              <span style="color:#94a3b8; font-size:11px;">(Authorized by: <strong>${remoteScreensData.active_approval.reviewed_by}</strong>)</span>
+            </div>
+            <span class="badge b-green" style="font-size:11px;">Expires: ${remoteScreensData.active_approval.expires_at}</span>
+          </div>
+        `;
+      } else {
+        banner.style.display = 'none';
+      }
+    }
+
+    async function submitScreenAccessRequest() {
+      const reason = (document.getElementById('screenAccessReason')?.value || '').trim();
+      if (reason.length < 4) {
+        alert('Please provide a specific operational reason (at least 4 characters).');
+        return;
+      }
+
+      try {
+        const res = await fetch('/api/v1/remote_screens/request', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reason: reason })
+        });
+        const d = await res.json();
+        if (d.success) {
+          loadRemoteScreens();
+        } else {
+          alert('Request failed: ' + (d.error || 'Server error'));
+        }
+      } catch (e) {
+        alert('Failed to submit request: ' + e);
+      }
+    }
+
+    function switchRemoteTab(tab) {
+      currentRemoteTab = tab;
+      renderRemoteScreens();
+    }
+
+    function renderRemoteScreens() {
+      if (!remoteScreensData) return;
+      const grid = document.getElementById('remoteScreensGrid');
+      grid.innerHTML = '';
+
+      const tabBox = document.getElementById('remoteModalTabs');
+      if (remoteScreensData.can_view_laptops) {
+        tabBox.style.display = 'flex';
+        const tabDesk = document.getElementById('tabDesktops');
+        const tabLap = document.getElementById('tabLaptops');
+        if (currentRemoteTab === 'DESKTOPS') {
+          tabDesk.style.background = 'rgba(255,209,102,0.2)';
+          tabLap.style.background = 'transparent';
+        } else {
+          tabLap.style.background = 'rgba(6,214,160,0.2)';
+          tabDesk.style.background = 'transparent';
+        }
+      } else {
+        tabBox.style.display = 'none';
+        currentRemoteTab = 'DESKTOPS';
+      }
+
+      if (!remoteScreensData.can_connect) {
+        grid.innerHTML = '';
+        return;
+      }
+
+      const items = (currentRemoteTab === 'DESKTOPS') ? remoteScreensData.desktops : remoteScreensData.laptops;
+
+      if (!items || items.length === 0) {
+        grid.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:20px; color:#64748b;">No authorized endpoints found for this tier.</div>';
+        return;
+      }
+
+      items.forEach(item => {
+        const card = document.createElement('div');
+        card.style.cssText = 'background:#0f172a; border:1px solid #1e293b; border-radius:8px; padding:12px; display:flex; flex-direction:column; justify-content:space-between; gap:10px; transition:border-color 0.2s;';
+        card.onmouseenter = () => card.style.borderColor = '#38bdf8';
+        card.onmouseleave = () => card.style.borderColor = '#1e293b';
+
+        const isOnline = item.online;
+        const statusBadge = isOnline 
+          ? '<span style="color:#10b981; font-weight:800; font-size:10px;">🟢 ONLINE</span>'
+          : '<span style="color:#ef4444; font-weight:800; font-size:10px;">🔴 OFFLINE</span>';
+
+        card.innerHTML = `
+          <div>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+              <strong style="color:#f8fafc; font-size:13px;">${item.clean_name}</strong>
+              ${statusBadge}
+            </div>
+            ${item.assigned_user ? '<div style="font-size:11.5px; color:#06d6a0; font-weight:800; margin-bottom:4px;">👤 ' + item.assigned_user + '</div>' : ''}
+            <div style="font-size:11px; color:#64748b; font-family:monospace;">ID: <span style="color:#38bdf8; font-weight:700;">${item.rustdesk_id}</span></div>
+            <div style="font-size:10.5px; color:#64748b; font-family:monospace;">IP: ${item.ip}</div>
+          </div>
+          <div style="display:flex; gap:6px; margin-top:4px;">
+            <button type="button" onclick="connectRustDesk('${item.rustdesk_id}', '${item.password}', this)" style="flex:2; background:#2563eb; color:#fff; border:none; border-radius:5px; padding:6px 8px; font-weight:800; font-size:11px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px;">
+              ▶ VIEW SCREEN
+            </button>
+            <button type="button" onclick="copyText('${item.password}', this)" style="flex:1; background:#1e293b; color:#94a3b8; border:1px solid #334155; border-radius:5px; padding:6px 4px; font-size:10px; font-weight:700; cursor:pointer;" title="Copy Access Password">
+              COPY PWD
+            </button>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    function connectRustDesk(id, pwd, btn) {
+      navigator.clipboard.writeText(pwd).catch(() => {});
+      if (btn) {
+        const orig = btn.innerHTML;
+        btn.innerHTML = 'CONNECTING...';
+        setTimeout(() => { btn.innerHTML = orig; }, 1500);
+      }
+      window.location.href = 'rustdesk://' + id;
+    }
+  </script>
+
+</body>

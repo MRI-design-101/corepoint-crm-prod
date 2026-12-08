@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title">CRM-Final &middot; Final Proposal, Legal Order &amp; PDA Activation</div>
+    <div class="page-sub">Completing Final Proposal, Legal (Magistrate/NCT), and PDA (YES) locks the account into Finance &amp; Directors.</div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-title">Active CRM-Final Queue ({{ accounts|length }})</div>
+  <table>
+    <thead>
+      <tr><th>App #</th><th>Client</th><th>Final Proposal</th><th>Legal Order Status</th><th>PDA Active</th><th>DC Installment (R)</th><th>Notes</th><th>Finalize</th></tr>
+    </thead>
+    <tbody>
+      {% for a in accounts %}
+      <tr>
+        <td><strong>{{ a.applicant_number }}</strong> {% if a.urgent_callback %}<span class="badge b-red">URGENT</span>{% endif %}</td>
+        <td>{{ a.client_name }} {{ a.client_surname }}</td>
+        <form method="POST" action="{{ url_for('crm_final_update', account_id=a.id) }}">
+          <input type="hidden" name="row_version" value="{{ a.row_version }}" />
+          <td>
+            <select name="status_final_proposal">
+              <option value="PENDING" {% if a.status_final_proposal == 'PENDING' %}selected{% endif %}>PENDING</option>
+              <option value="COMPLETED" {% if a.status_final_proposal == 'COMPLETED' %}selected{% endif %}>COMPLETED</option>
+            </select>
+          </td>
+          <td>
+            <select name="status_legal">
+              <option value="PENDING" {% if a.status_legal == 'PENDING' %}selected{% endif %}>PENDING</option>
+              <option value="COMPLETED_MAGISTRATE" {% if a.status_legal == 'COMPLETED_MAGISTRATE' %}selected{% endif %}>COMPLETED &middot; MAGISTRATE</option>
+              <option value="COMPLETED_NCT" {% if a.status_legal == 'COMPLETED_NCT' %}selected{% endif %}>COMPLETED &middot; NCT</option>
+            </select>
+          </td>
+          <td>
+            <select name="status_pda">
+              <option value="NO" {% if a.status_pda == 'NO' %}selected{% endif %}>NO</option>
+              <option value="YES" {% if a.status_pda == 'YES' %}selected{% endif %}>YES</option>
+            </select>
+          </td>
+          <td><input type="number" step="0.01" name="dc_amount" value="{{ '%.2f'|format(a.dc_amount) }}" style="width:110px;" /></td>
+          <td><button type="button" class="btn btn-sm btn-outline" onclick="openClientDrawer({{ a.id }})">NOTES</button></td>
+          <td><button type="submit" class="btn btn-sm">COMMIT</button></td>
+        </form>
+      </tr>
+      {% else %}
+      <tr><td colspan="8" style="text-align:center; color:#64748b;">No files currently waiting in CRM-Final.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<!-- IU_GLOBAL_WORKSPACE_THEME -->
+<script>
+(function() {
+  if (window.__iuGlobalThemeLoaded) return;
+  window.__iuGlobalThemeLoaded = true;
+
+  function applyGlobalWorkspacePolish() {
+    // A. Standardize Employee Status Banner to CorePoint navy/blue theme on every workspace
+    const bathBtn = Array.from(document.querySelectorAll("button, a")).find(el => /Bathroom Break/i.test(el.textContent || ""));
+    if (bathBtn) {
+      let bar = bathBtn.parentElement;
+      while (bar && bar !== document.body && !/HRS:|BUSY|EXIT/i.test(bar.textContent || "")) {
+        bar = bar.parentElement;
+      }
+      if (bar && bar !== document.body) {
+        bar.style.setProperty("background", "#0b132b", "important");
+        bar.style.setProperty("border", "1px solid #1d4ed8", "important");
+      }
+    }
+
+    // B. Auto-inject Client Note Trail on Closer & downstream workspaces whenever a client phone number is present
+    if (!window.location.pathname.includes("lead-gen") && !document.getElementById("iu-client-note-trail")) {
+      const phoneEl = document.querySelector("input[name*='phone'], input[name*='mobile'], input[readonly][value^='0'], input[readonly][value^='27']");
+      const phoneVal = (phoneEl?.value || "").replace(/[^0-9]/g, "");
+      if (phoneVal.length >= 9) {
+        fetch("/api/client-notes/" + encodeURIComponent(phoneVal), { cache: "no-store" })
+          .then(r => r.ok ? r.json() : null)
+          .then(data => {
+            const notes = data?.notes || [];
+            if (!notes.length) return;
+            const hostCard = phoneEl.closest("form, .card, section, div[style*='border']") || phoneEl.parentElement;
+            if (!hostCard || document.getElementById("iu-client-note-trail")) return;
+            const trail = document.createElement("div");
+            trail.id = "iu-client-note-trail";
+            trail.style.cssText = "margin-top:12px; background:#0f172a; border:1px solid #f59e0b; border-radius:8px; padding:10px 12px; font-size:12px;";
+            trail.innerHTML = `<div style="color:#fbbf24; font-weight:800; font-size:11px; margin-bottom:6px; letter-spacing:0.4px;">CLIENT NOTE TRAIL (STARTED AT LEAD GEN)</div>` +
+              notes.map(n => `
+                <div style="padding:6px 8px; background:#020617; border-left:3px solid #38bdf8; border-radius:4px; margin-bottom:5px;">
+                  <div style="color:#94a3b8; font-size:10px;"><strong>${n.author}</strong> (${n.role}) · ${n.ts} ${n.callback_at ? `<span style="color:#38bdf8; font-weight:700;">· CALLBACK: ${n.callback_at}</span>` : ""}</div>
+                  <div style="color:#f8fafc; margin-top:2px;">${n.notes}</div>
+                </div>
+              `).join("");
+            hostCard.appendChild(trail);
+          })
+          .catch(() => {});
+      }
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => setTimeout(applyGlobalWorkspacePolish, 450));
+  setTimeout(applyGlobalWorkspacePolish, 500);
+})();
+</script>
+{% endblock %}

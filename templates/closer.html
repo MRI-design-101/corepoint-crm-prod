@@ -1,0 +1,348 @@
+{% extends "base.html" %}
+{% block content %}
+
+<script src="/static/js/jssip.min.js"></script>
+<div id="iu-webphone-bar" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; background:#090d16; border:1px solid #10b981; border-radius:10px; padding:8px 12px; margin-bottom:8px; font-size:12px;">
+  <div style="display:flex; align-items:center; gap:10px;">
+    <span style="color:#10b981; font-weight:800;">IU-SIP WEBPHONE:</span>
+    <span id="wp-status" style="color:#94a3b8;">Connecting...</span>
+    <span id="wp-cid" style="color:#38bdf8; font-weight:700;"></span>
+  </div>
+  <div style="display:flex; gap:8px;">
+    <button type="button" id="wp-btn-mute" onclick="iuSipToggleMute()" style="display:none; background:#334155; color:#fff; border:none; border-radius:6px; padding:5px 10px; font-weight:700; cursor:pointer;">MUTE</button>
+    <button type="button" id="wp-btn-hangup" onclick="iuSipHangup()" style="display:none; background:#ef4444; color:#fff; border:none; border-radius:6px; padding:5px 12px; font-weight:800; cursor:pointer;">HANGUP</button>
+  </div>
+</div>
+<!-- Manual dial override active in sidebar -->
+
+
+<audio id="wp-remote-audio" autoplay></audio>
+<script>
+(function() {
+  let ua = null, session = null, muted = false;
+  async function bootWebPhone() {
+    try {
+      const res = await fetch('/api/iusip/webphone-config');
+      if (!res.ok) { document.getElementById('wp-status').textContent = 'Locked (Legacy Vicidial)'; return; }
+      const cfg = await res.json();
+      const socket = new JsSIP.WebSocketInterface(cfg.ws_uri);
+      ua = new JsSIP.UA({
+        sockets: [socket], uri: cfg.sip_uri, password: cfg.password,
+        register: true, register_expires: 120, session_timers: false,
+        connection_recovery_min_interval: 2, connection_recovery_max_interval: 10
+      });
+      ua.on('registered', () => { document.getElementById('wp-status').innerHTML = '<strong style="color:#10b981;">READY (SIP/38215)</strong>'; });
+      ua.on('disconnected', () => { document.getElementById('wp-status').innerHTML = '<strong style="color:#f59e0b;">WS DISCONNECTED</strong>'; });
+      ua.on('registrationFailed', (e) => { document.getElementById('wp-status').innerHTML = '<strong style="color:#ef4444;">REG FAILED: ' + (e.cause || '') + '</strong>'; });
+      ua.start();
+    } catch (e) { document.getElementById('wp-status').innerHTML = '<strong style="color:#ef4444;">ERR: ' + (e.message || e) + '</strong>'; }
+  }
+  bootWebPhone();
+
+  function iuBindAudio(pc) {
+    if (!pc) return;
+    pc.addEventListener('track', ev => {
+      const a = document.getElementById('wp-remote-audio');
+      a.srcObject = (ev.streams && ev.streams[0]) ? ev.streams[0] : new MediaStream([ev.track]);
+      a.muted = false; a.volume = 1.0; a.play().catch(() => {});
+    });
+  }
+
+  window.iuSipDialNumber = async function(rawNum) {
+    if (!ua) return alert('WebPhone not registered yet.');
+    const cidRes = await fetch('/api/iusip/next-callerid', { method: 'POST' });
+    const cidData = await cidRes.json();
+    const cleanNum = String(rawNum).replace(/[^0-9]/g, '');
+    document.getElementById('wp-cid').textContent = `CID: ${cidData.did} (${cidData.used || 1}/${cidData.cap || 90})`;
+    document.getElementById('wp-status').innerHTML = `<strong style="color:#38bdf8;">DIALING ${cleanNum}...</strong>`;
+    session = ua.call('sip:' + cleanNum + '@cps-cws.intellisored.com', {
+      mediaConstraints: { audio: true, video: false },
+      extraHeaders: ['X-IU-CallerID: ' + cidData.did],
+      pcConfig: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] }
+    });
+    if (session.connection) iuBindAudio(session.connection);
+    session.on('peerconnection', e => iuBindAudio(e.peerconnection));
+    session.on('progress', () => { document.getElementById('wp-status').innerHTML = `<strong style="color:#38bdf8;">RINGING ${cleanNum}...</strong>`; });
+    session.on('confirmed', () => { document.getElementById('wp-status').innerHTML = '<strong style="color:#10b981;">CONNECTED</strong>'; });
+    session.on('ended', () => { iuResetWp(); });
+    session.on('failed', (e) => {
+      iuResetWp();
+      const code = e.message ? (e.message.status_code + ' ' + e.message.reason_phrase) : (e.cause || 'Unknown');
+      document.getElementById('wp-status').innerHTML = '<strong style="color:#ef4444;">CALL FAILED: ' + code + '</strong>';
+    });
+    document.getElementById('wp-btn-mute').style.display = 'inline-block';
+    document.getElementById('wp-btn-hangup').style.display = 'inline-block';
+  };
+
+  window.iuSipToggleMute = function() {
+    if (!session) return;
+    muted ? session.unmute({ audio: true }) : session.mute({ audio: true });
+    muted = !muted;
+    document.getElementById('wp-btn-mute').textContent = muted ? 'UNMUTE' : 'MUTE';
+  };
+  window.iuSipHangup = function() { if (session) session.terminate(); iuResetWp(); };
+  function iuResetWp() {
+    session = null; muted = false;
+    document.getElementById('wp-btn-mute').style.display = 'none';
+    document.getElementById('wp-btn-hangup').style.display = 'none';
+    document.getElementById('wp-status').innerHTML = '<strong style="color:#10b981;">READY (SIP/38215)</strong>';
+  }
+
+  document.addEventListener("DOMContentLoaded", function() {
+    document.querySelectorAll('a[href^="tel:"]').forEach(a => {
+      const rawNum = a.getAttribute('href').replace(/^tel:/i, '').replace(/[^0-9]/g, '');
+      if (!rawNum || a.dataset.dualWired) return;
+      a.dataset.dualWired = '1';
+      const wrap = document.createElement('span');
+      wrap.style.cssText = 'display:inline-flex; gap:5px; align-items:center;';
+      const iuBtn = document.createElement('button');
+      iuBtn.type = 'button'; iuBtn.textContent = 'IU-Dial';
+      iuBtn.style.cssText = 'background:#10b981; color:#022c22; border:none; border-radius:5px; padding:5px 10px; font-weight:800; cursor:pointer; font-size:11px;';
+      iuBtn.onclick = () => window.iuSipDialNumber(rawNum);
+      const viciBtn = document.createElement('button');
+      viciBtn.type = 'button'; viciBtn.textContent = 'Vici Dial';
+      viciBtn.style.cssText = 'background:#2563eb; color:#fff; border:none; border-radius:5px; padding:5px 10px; font-weight:800; cursor:pointer; font-size:11px;';
+      viciBtn.onclick = () => { navigator.clipboard.writeText(rawNum).catch(() => {}); window.open('https://corepointsolutions.dialer.co.za/agc/vicidial.php', '_blank'); };
+      wrap.appendChild(iuBtn); wrap.appendChild(viciBtn);
+      a.replaceWith(wrap);
+    });
+  });
+})();
+</script>
+
+<div class="page-header">
+  <div>
+    <div class="page-title">Closer &middot; Warm Transfers (Highlighted Yellow)</div>
+    <div class="page-sub">Yellow rows are active transfers from Lead Gen. ACCEPT turns the client GREEN and pushes to Admin; DECLINED locks them RED permanently.</div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-title">Active Closer Queue ({{ leads|length }} Yellow Warm Transfers)</div>
+  <table>
+    <thead>
+      <tr><th>Time</th><th>Campaign</th><th>Client &amp; Mobile</th><th>13-Digit SA ID</th><th>Lead Gen</th><th>Preliminary App #</th><th>Closer Decision</th><th>Commit</th></tr>
+    </thead>
+    <tbody>
+      {% for l in leads %}
+      <tr style="background: rgba(245, 158, 11, 0.16);">
+        <td>{{ l.updated_at.strftime('%d %b %H:%M') }}</td>
+        <td><span class="badge {% if l.campaign == 'CWS' %}b-amber{% else %}b-blue{% endif %}">{{ l.campaign or 'CPS' }}</span></td>
+        <td>
+          <strong>{{ l.prospect_name }} {{ l.prospect_surname }}</strong><br/>
+          <a href="tel:{{ l.contact_number }}" style="color:#38bdf8; font-weight:800; font-size:11.5px; text-decoration:none;">{{ l.contact_number }} (CLICK TO DIAL)</a>
+        </td>
+        <form method="POST" action="{{ url_for('closer_update', lead_id=l.id) }}">
+          <td>
+            <input type="text" name="id_number" value="{{ l.id_number or '' }}" maxlength="13" placeholder="13-digit SA ID" style="width:130px; font-family:monospace; font-weight:700;" required />
+          </td>
+          <td>{{ l.lead_gen_user.full_name if l.lead_gen_user else '—' }}</td>
+          <td>
+            <input type="text" name="prelim_app_number" value="{{ l.prelim_app_number }}" placeholder="Ref / App #" style="width:115px;" />
+            <select name="campaign" style="margin-top:4px; font-size:10.5px; padding:2px 5px; width:100%;">
+              <option value="CPS" {% if (l.campaign or 'CPS') == 'CPS' %}selected{% endif %}>Target: CorePoint (CPS)</option>
+              <option value="CWS" {% if l.campaign == 'CWS' %}selected{% endif %}>Target: Clearway (CWS)</option>
+            </select>
+          </td>
+          <td>
+            <select name="closer_disposition" style="font-weight:700;">
+              <option value="PROCEED" {% if l.closer_disposition == 'PROCEED' %}selected{% endif %}>🟡 KEEP IN FOLLOW-UP</option>
+              <option value="ACCEPT" style="color:#10b981;">🟢 ACCEPT → ROUTE SALE</option>
+              <option value="DECLINED" style="color:#ef4444;">🔴 DECLINED (PERMANENT DNC)</option>
+            </select>
+          </td>
+          <td><button type="submit" class="btn btn-sm" style="font-weight:800; background:#0284c7; color:#fff;">COMMIT</button></td>
+        </form>
+      </tr>
+      {% else %}
+      <tr><td colspan="8" style="text-align:center; color:#64748b;">No yellow warm transfers waiting in Closer queue.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<!-- IU_NATIVE_SIP_BRIDGE -->
+<script>
+(function() {
+  let nativeOnline = false, lastState = "";
+
+  async function pollNative() {
+    try {
+      const r = await fetch("http://127.0.0.1:8765/status", { cache: "no-store" });
+      if (!r.ok) throw 0;
+      const st = await r.json();
+      nativeOnline = Boolean(st.registered);
+      const sEl = document.getElementById("wp-status");
+      const mEl = document.getElementById("wp-btn-mute");
+      const hEl = document.getElementById("wp-btn-hangup");
+      if (!sEl) return;
+      if (st.call_state && st.call_state !== "IDLE") {
+        sEl.innerHTML = `<strong style="color:#38bdf8;">${st.call_state} ${st.active_number || ""}</strong>`;
+        if (mEl) { mEl.style.display = "inline-block"; mEl.textContent = st.muted ? "UNMUTE" : "MUTE"; }
+        if (hEl) hEl.style.display = "inline-block";
+      } else if (nativeOnline) {
+        if (lastState !== "READY") {
+          sEl.innerHTML = "<strong style=\"color:#10b981;\">NATIVE AGENT READY (PCMA)</strong>";
+        }
+        if (mEl) mEl.style.display = "none";
+        if (hEl) hEl.style.display = "none";
+      }
+      lastState = (st.call_state === "IDLE" && nativeOnline) ? "READY" : st.call_state;
+    } catch (e) {
+      nativeOnline = false;
+    }
+  }
+  setInterval(pollNative, 1000);
+  window.addEventListener("load", pollNative);
+  setTimeout(pollNative, 300);
+
+  const origDial = window.iuSipDialNumber;
+  window.iuSipDialNumber = async function(raw) {
+    if (!nativeOnline && typeof origDial === "function") return origDial(raw);
+    const cRes = await fetch("/api/iusip/next-callerid", { method: "POST" });
+    const cData = await cRes.json();
+    const num = String(raw).replace(/[^0-9]/g, "");
+    const cEl = document.getElementById("wp-cid");
+    if (cEl) cEl.textContent = `CID: ${cData.did} (${cData.used || 1}/${cData.cap || 90})`;
+    await fetch("http://127.0.0.1:8765/dial", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ number: num })
+    });
+    pollNative();
+  };
+
+  const origMute = window.iuSipToggleMute;
+  window.iuSipToggleMute = async function() {
+    if (!nativeOnline && typeof origMute === "function") return origMute();
+    await fetch("http://127.0.0.1:8765/mute", { method: "POST" });
+    pollNative();
+  };
+
+  const origHang = window.iuSipHangup;
+  window.iuSipHangup = async function() {
+    if (!nativeOnline && typeof origHang === "function") return origHang();
+    await fetch("http://127.0.0.1:8765/hangup", { method: "POST" });
+    pollNative();
+  };
+})();
+</script>
+<!-- IU_GLOBAL_WORKSPACE_THEME -->
+<script>
+(function() {
+  if (window.__iuGlobalThemeLoaded) return;
+  window.__iuGlobalThemeLoaded = true;
+
+  function applyGlobalWorkspacePolish() {
+    // A. Standardize Employee Status Banner to CorePoint navy/blue theme on every workspace
+    const bathBtn = Array.from(document.querySelectorAll("button, a")).find(el => /Bathroom Break/i.test(el.textContent || ""));
+    if (bathBtn) {
+      let bar = bathBtn.parentElement;
+      while (bar && bar !== document.body && !/HRS:|BUSY|EXIT/i.test(bar.textContent || "")) {
+        bar = bar.parentElement;
+      }
+      if (bar && bar !== document.body) {
+        bar.style.setProperty("background", "#0b132b", "important");
+        bar.style.setProperty("border", "1px solid #1d4ed8", "important");
+      }
+    }
+
+    // B. Auto-inject Client Note Trail on Closer & downstream workspaces whenever a client phone number is present
+    if (!window.location.pathname.includes("lead-gen") && !document.getElementById("iu-client-note-trail")) {
+      const phoneEl = document.querySelector("input[name*='phone'], input[name*='mobile'], input[readonly][value^='0'], input[readonly][value^='27']");
+      const phoneVal = (phoneEl?.value || "").replace(/[^0-9]/g, "");
+      if (phoneVal.length >= 9) {
+        fetch("/api/client-notes/" + encodeURIComponent(phoneVal), { cache: "no-store" })
+          .then(r => r.ok ? r.json() : null)
+          .then(data => {
+            const notes = data?.notes || [];
+            if (!notes.length) return;
+            const hostCard = phoneEl.closest("form, .card, section, div[style*='border']") || phoneEl.parentElement;
+            if (!hostCard || document.getElementById("iu-client-note-trail")) return;
+            const trail = document.createElement("div");
+            trail.id = "iu-client-note-trail";
+            trail.style.cssText = "margin-top:12px; background:#0f172a; border:1px solid #f59e0b; border-radius:8px; padding:10px 12px; font-size:12px;";
+            trail.innerHTML = `<div style="color:#fbbf24; font-weight:800; font-size:11px; margin-bottom:6px; letter-spacing:0.4px;">CLIENT NOTE TRAIL (STARTED AT LEAD GEN)</div>` +
+              notes.map(n => `
+                <div style="padding:6px 8px; background:#020617; border-left:3px solid #38bdf8; border-radius:4px; margin-bottom:5px;">
+                  <div style="color:#94a3b8; font-size:10px;"><strong>${n.author}</strong> (${n.role}) · ${n.ts} ${n.callback_at ? `<span style="color:#38bdf8; font-weight:700;">· CALLBACK: ${n.callback_at}</span>` : ""}</div>
+                  <div style="color:#f8fafc; margin-top:2px;">${n.notes}</div>
+                </div>
+              `).join("");
+            hostCard.appendChild(trail);
+          })
+          .catch(() => {});
+      }
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => setTimeout(applyGlobalWorkspacePolish, 450));
+  setTimeout(applyGlobalWorkspacePolish, 500);
+})();
+</script>
+<!-- IU_CLOSER_MODE_PARITY -->
+<script>
+(function() {
+  if (window.__iuCloserParityLoaded) return;
+  window.__iuCloserParityLoaded = true;
+
+  function initCloserParity() {
+    const iuModeBtn = Array.from(document.querySelectorAll("button, a")).find(el => /IU-SIP Mode/i.test(el.textContent || ""));
+    const viciModeBtn = Array.from(document.querySelectorAll("button, a")).find(el => /Legacy Vicidial/i.test(el.textContent || ""));
+    const iuDialBtns = Array.from(document.querySelectorAll("button, a")).filter(el => /^\s*IU[\s-]*Dial\s*$/i.test((el.textContent || "").replace(/\s+/g, " ")));
+    const viciDialBtns = Array.from(document.querySelectorAll("button, a")).filter(el => /^\s*Vici\s*Dial\s*$/i.test((el.textContent || "").replace(/\s+/g, " ")));
+
+    function applyCloserMode(isLegacy) {
+      [iuModeBtn, viciModeBtn].forEach(b => {
+        if (!b) return;
+        b.disabled = false;
+        b.style.pointerEvents = "auto";
+        b.style.cursor = "pointer";
+      });
+      if (iuModeBtn) {
+        iuModeBtn.style.background = isLegacy ? "#1e293b" : "#0284c7";
+        iuModeBtn.style.color = isLegacy ? "#94a3b8" : "#ffffff";
+      }
+      if (viciModeBtn) {
+        viciModeBtn.style.background = isLegacy ? "#dc2626" : "#1e293b";
+        viciModeBtn.style.color = isLegacy ? "#ffffff" : "#cbd5e1";
+      }
+      iuDialBtns.forEach(b => {
+        b.disabled = isLegacy;
+        b.style.opacity = isLegacy ? "0.28" : "1";
+        b.style.pointerEvents = isLegacy ? "none" : "auto";
+      });
+      viciDialBtns.forEach(b => {
+        b.disabled = !isLegacy;
+        b.style.opacity = !isLegacy ? "0.28" : "1";
+        b.style.pointerEvents = !isLegacy ? "none" : "auto";
+      });
+      const wp = document.getElementById("iu-webphone-bar");
+      if (wp) {
+        let ov = document.getElementById("iu-wp-legacy-lockout");
+        if (isLegacy) {
+          wp.style.position = "relative";
+          if (!ov) {
+            ov = document.createElement("div");
+            ov.id = "iu-wp-legacy-lockout";
+            ov.style.cssText = "position:absolute; inset:0; background:rgba(15,23,42,0.9); border:2px dashed #ef4444; border-radius:8px; z-index:50; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:6px;";
+            ov.innerHTML = `<div style="font-size:18px;">⛔</div><div style="color:#f87171; font-weight:800; font-size:10px;">VICIDIAL MODE ACTIVE</div>`;
+            wp.appendChild(ov);
+          }
+        } else if (ov) {
+          ov.remove();
+        }
+      }
+    }
+
+    if (iuModeBtn && viciModeBtn) {
+      applyCloserMode(false);
+      iuModeBtn.onclick = (e) => { e.preventDefault(); applyCloserMode(false); };
+      viciModeBtn.onclick = (e) => { e.preventDefault(); applyCloserMode(true); };
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => setTimeout(initCloserParity, 450));
+  setTimeout(initCloserParity, 500);
+})();
+</script>
+{% endblock %}

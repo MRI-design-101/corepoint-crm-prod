@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title">CRM 1 &middot; Welcome Call Gate, Finwise Capture &amp; ID Flagging</div>
+    <div class="page-sub">Mandatory Welcome Call, 13-digit SA ID, Finwise App #, and ID Flagging Date are required before routing to CRM 2.</div>
+  </div>
+</div>
+
+{% if staging_leads %}
+<div class="card" style="border-color: var(--amber);">
+  <div class="card-title" style="color: var(--amber);">Closer-Accepted Staging Buffer ({{ staging_leads|length }} Awaiting Welcome Call, Finwise App # &amp; ID Flag)</div>
+  <table>
+    <thead>
+      <tr><th>Closed At</th><th>Client</th><th>SA ID (13-Digit)</th><th>Closer</th><th>Finwise App # *</th><th>ID Flagging Date *</th><th>Welcome Call *</th><th>Promote</th></tr>
+    </thead>
+    <tbody>
+      {% for l in staging_leads %}
+      <tr>
+        <td>{{ l.updated_at.strftime('%d %b %H:%M') }}</td>
+        <td><strong>{{ l.prospect_name }} {{ l.prospect_surname }}</strong></td>
+        <form method="POST" action="{{ url_for('crm1_promote_lead', lead_id=l.id) }}">
+          <td><input type="text" name="id_number" value="{{ l.id_number or '' }}" maxlength="13" placeholder="13-digit SA ID" style="width:130px;" /></td>
+          <td>{{ l.closer_user.full_name if l.closer_user else '—' }}</td>
+          <td><input type="text" name="applicant_number" value="{{ l.prelim_app_number }}" placeholder="Finwise App #" required style="width:130px;" /></td>
+          <td><input type="date" name="flagging_date" value="{{ sast_now.strftime('%Y-%m-%d') }}" required style="width:130px;" /></td>
+          <td>
+            <label style="display:flex; align-items:center; gap:5px; text-transform:none; color:#a7f3d0; margin:0;">
+              <input type="checkbox" name="welcome_call_done" value="1" required style="width:auto;" /> Verified
+            </label>
+          </td>
+          <td><button type="submit" class="btn btn-sm">VERIFY &amp; PUSH</button></td>
+        </form>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<div class="card">
+  <div class="card-title">Direct Finwise Application Capture</div>
+  <form method="POST" class="form-grid">
+    <div><label>Sale Date *</label><input type="date" name="sale_date" value="{{ sast_now.strftime('%Y-%m-%d') }}" required /></div>
+    <div><label>Client Name *</label><input type="text" name="client_name" placeholder="First Name" required /></div>
+    <div><label>Client Surname *</label><input type="text" name="client_surname" placeholder="Surname" required /></div>
+    <div><label>SA ID Number (13 Digits)</label><input type="text" name="id_number" maxlength="13" placeholder="8607215134085" /></div>
+    <div><label>Finwise App # *</label><input type="text" name="applicant_number" placeholder="FW-2026-XXXX" required /></div>
+    <div>
+      <label>Assigned Closer</label>
+      <select name="assigned_closer_id">
+        <option value="">-- Select Closer --</option>
+        {% for c in closers %}
+          <option value="{{ c.id }}">{{ c.full_name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label>Disposition</label>
+      <select name="lead_disposition">
+        <option value="PROCEED">PROCEED</option>
+        <option value="ANSWER">ANSWER</option>
+        <option value="DECLINED">DECLINED</option>
+      </select>
+    </div>
+    <div><label>ID Flagging Date</label><input type="date" name="flagging_date" value="{{ sast_now.strftime('%Y-%m-%d') }}" /></div>
+    <div>
+      <label style="display:flex; align-items:center; gap:6px; text-transform:none; color:#38bdf8; padding-bottom:6px;">
+        <input type="checkbox" name="welcome_call_done" value="1" style="width:auto;" /> Welcome Call Done
+      </label>
+    </div>
+    <div><button type="submit" class="btn" style="width:100%;">CAPTURE &amp; ROUTE</button></div>
+  </form>
+</div>
+
+<div class="card">
+  <div class="card-title">Captured Accounts Ledger</div>
+  <table>
+    <thead>
+      <tr><th>Sale Date</th><th>App #</th><th>Client</th><th>SA ID</th><th>Welcome Call</th><th>Flagging Date</th><th>Stage</th><th>Notes</th><th>Action</th></tr>
+    </thead>
+    <tbody>
+      {% for a in accounts %}
+      <tr>
+        <td>{{ a.sale_date.strftime('%d %b %Y') }}</td>
+        <td><strong>{{ a.applicant_number }}</strong> {% if a.urgent_callback %}<span class="badge b-red">URGENT</span>{% endif %}</td>
+        <td>{{ a.client_name }} {{ a.client_surname }}</td>
+        <td>{{ a.id_number or '—' }}</td>
+        <td>
+          {% if a.welcome_call_done %}
+            <span class="badge b-green">VERIFIED</span>
+          {% else %}
+            <form method="POST" action="{{ url_for('log_welcome_call', account_id=a.id) }}" style="display:inline;">
+              <button type="submit" class="btn btn-sm" style="background:#d97706;">LOG CALL</button>
+            </form>
+          {% endif %}
+        </td>
+        <td>{{ a.flagging_date.strftime('%d %b %Y') if a.flagging_date else 'UNFLAGGED' }}</td>
+        <td><span class="badge b-blue">{{ a.current_stage }}</span></td>
+        <td><button type="button" class="btn btn-sm btn-outline" onclick="openClientDrawer({{ a.id }})">NOTES</button></td>
+        <td>
+          {% if a.current_stage == 'CRM1' %}
+          <form method="POST" action="{{ url_for('crm1_flag_advance', account_id=a.id) }}" style="display:flex; gap:5px;">
+            <input type="date" name="flagging_date" value="{{ sast_now.strftime('%Y-%m-%d') }}" style="width:125px; padding:4px;" />
+            <select name="lead_disposition" style="width:100px; padding:4px;">
+              <option value="PROCEED">PROCEED</option>
+              <option value="ANSWER">ANSWER</option>
+              <option value="DECLINED">DECLINED</option>
+            </select>
+            <button type="submit" class="btn btn-sm">FLAG &amp; PUSH</button>
+          </form>
+          {% else %}
+            <span style="color:#64748b; font-size:11px;">Active in {{ a.current_stage }}</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<!-- IU_GLOBAL_WORKSPACE_THEME -->
+<script>
+(function() {
+  if (window.__iuGlobalThemeLoaded) return;
+  window.__iuGlobalThemeLoaded = true;
+
+  function applyGlobalWorkspacePolish() {
+    // A. Standardize Employee Status Banner to CorePoint navy/blue theme on every workspace
+    const bathBtn = Array.from(document.querySelectorAll("button, a")).find(el => /Bathroom Break/i.test(el.textContent || ""));
+    if (bathBtn) {
+      let bar = bathBtn.parentElement;
+      while (bar && bar !== document.body && !/HRS:|BUSY|EXIT/i.test(bar.textContent || "")) {
+        bar = bar.parentElement;
+      }
+      if (bar && bar !== document.body) {
+        bar.style.setProperty("background", "#0b132b", "important");
+        bar.style.setProperty("border", "1px solid #1d4ed8", "important");
+      }
+    }
+
+    // B. Auto-inject Client Note Trail on Closer & downstream workspaces whenever a client phone number is present
+    if (!window.location.pathname.includes("lead-gen") && !document.getElementById("iu-client-note-trail")) {
+      const phoneEl = document.querySelector("input[name*='phone'], input[name*='mobile'], input[readonly][value^='0'], input[readonly][value^='27']");
+      const phoneVal = (phoneEl?.value || "").replace(/[^0-9]/g, "");
+      if (phoneVal.length >= 9) {
+        fetch("/api/client-notes/" + encodeURIComponent(phoneVal), { cache: "no-store" })
+          .then(r => r.ok ? r.json() : null)
+          .then(data => {
+            const notes = data?.notes || [];
+            if (!notes.length) return;
+            const hostCard = phoneEl.closest("form, .card, section, div[style*='border']") || phoneEl.parentElement;
+            if (!hostCard || document.getElementById("iu-client-note-trail")) return;
+            const trail = document.createElement("div");
+            trail.id = "iu-client-note-trail";
+            trail.style.cssText = "margin-top:12px; background:#0f172a; border:1px solid #f59e0b; border-radius:8px; padding:10px 12px; font-size:12px;";
+            trail.innerHTML = `<div style="color:#fbbf24; font-weight:800; font-size:11px; margin-bottom:6px; letter-spacing:0.4px;">CLIENT NOTE TRAIL (STARTED AT LEAD GEN)</div>` +
+              notes.map(n => `
+                <div style="padding:6px 8px; background:#020617; border-left:3px solid #38bdf8; border-radius:4px; margin-bottom:5px;">
+                  <div style="color:#94a3b8; font-size:10px;"><strong>${n.author}</strong> (${n.role}) · ${n.ts} ${n.callback_at ? `<span style="color:#38bdf8; font-weight:700;">· CALLBACK: ${n.callback_at}</span>` : ""}</div>
+                  <div style="color:#f8fafc; margin-top:2px;">${n.notes}</div>
+                </div>
+              `).join("");
+            hostCard.appendChild(trail);
+          })
+          .catch(() => {});
+      }
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => setTimeout(applyGlobalWorkspacePolish, 450));
+  setTimeout(applyGlobalWorkspacePolish, 500);
+})();
+</script>
+{% endblock %}

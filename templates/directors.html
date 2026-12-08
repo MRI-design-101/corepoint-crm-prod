@@ -1,0 +1,282 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title">Directors Executive Suite · Full Pipeline, Ledger &amp; Hardware Telemetry</div>
+    <div class="page-sub">Unified Supervisory User visibility across Sales, Admin/Legal, Finance, HR, and Linux endpoints.</div>
+  </div>
+  <a href="{{ url_for('finance_export_csv') }}" class="btn">EXPORT FINANCE CSV</a>
+</div>
+
+<div class="kpi-grid">
+  <div class="kpi"><div class="kpi-val">{{ all_accounts|length }}</div><div class="kpi-lbl">Total Admin Files</div></div>
+  <div class="kpi"><div class="kpi-val" style="color:var(--amber);">{{ stage_counts['SALES_ACTIVE'] }} / {{ stage_counts['STAGING_ID'] }}</div><div class="kpi-lbl">Active Sales / Staging ID</div></div>
+  <div class="kpi"><div class="kpi-val" style="color:var(--blue-glow);">{{ stage_counts['CRM1'] }}·{{ stage_counts['CRM2'] }}·{{ stage_counts['CRM3'] }}·{{ stage_counts['CRM_FINAL'] }}</div><div class="kpi-lbl">CRM1 · CRM2 · CRM3 · Final</div></div>
+  <div class="kpi"><div class="kpi-val" style="color:var(--green);">{{ stage_counts['COMPLETED'] }}</div><div class="kpi-lbl">Closed &amp; PDA Active</div></div>
+  <div class="kpi"><div class="kpi-val" style="color:var(--red);">{{ overdue_accounts|length }}</div><div class="kpi-lbl">Overdue COB SLAs (&gt;6d)</div></div>
+  <div class="kpi"><div class="kpi-val" style="color:var(--green);">R {{ '{:,.2f}'.format(collected_zar) }}</div><div class="kpi-lbl">Collected ({{ collection_pct }}% of R {{ '{:,.2f}'.format(expected_zar) }})</div></div>
+</div>
+
+{% if overdue_accounts %}
+<div class="card" style="border-color: var(--red);">
+  <div class="card-title" style="color: var(--red);">Overdue Certificate of Balance (COB) Alerts</div>
+  <table>
+    <thead><tr><th>App #</th><th>Client</th><th>Stage</th><th>Days Overdue</th><th>Last Operator</th></tr></thead>
+    <tbody>
+      {% for acc, days_over in overdue_accounts %}
+      <tr>
+        <td><strong>{{ acc.applicant_number }}</strong></td>
+        <td>{{ acc.client_name }} {{ acc.client_surname }}</td>
+        <td><span class="badge b-blue">{{ acc.current_stage }}</span></td>
+        <td><span class="badge b-red">{{ days_over }} BIZ DAYS OVERDUE</span></td>
+        <td>{{ acc.last_modified_by.full_name if acc.last_modified_by else 'System' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<div class="card">
+  <div class="card-title">Staff Productivity &amp; Promotion Readiness Ranking</div>
+  <table>
+    <thead>
+      <tr><th>Operator</th><th>Role</th><th>Status</th><th>Hours Today</th><th>Milestones (Today/Total)</th><th>Avg Turnaround</th><th>SLA Breaches</th><th>Promotion Score</th><th>Verdict</th></tr>
+    </thead>
+    <tbody>
+      {% for s in staff_board %}
+      <tr>
+        <td><strong>{{ s.user.full_name }}</strong></td>
+        <td><span class="badge b-blue">{{ s.user.role }}</span></td>
+        <td><span class="badge {% if s.online_status == 'ONLINE' %}b-green{% elif s.online_status == 'IDLE' %}b-amber{% else %}b-red{% endif %}">{{ s.online_status }}</span></td>
+        <td>{{ s.active_hours }} hrs</td>
+        <td><strong>{{ s.milestones_today }}</strong> / {{ s.milestones_total }}</td>
+        <td>{{ s.avg_tat }} mins</td>
+        <td>{% if s.overdue_count > 0 %}<span class="badge b-red">{{ s.overdue_count }}</span>{% else %}<span class="badge b-green">0</span>{% endif %}</td>
+        <td><strong style="color:var(--blue-glow);">{{ s.promo_score }} / 100</strong></td>
+        <td><span class="badge {% if s.recommendation == 'PROMOTION READY' %}b-green{% elif 'REVIEW' in s.recommendation %}b-red{% else %}b-amber{% endif %}">{{ s.recommendation }}</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div style="display:grid; grid-template-columns: 1.15fr 0.85fr; gap: 18px;">
+  <div class="card">
+    <div class="card-title">Workstation &amp; Switch Link Telemetry (MSA Sec 1.2 &amp; 5.2)</div>
+    <table>
+      <thead><tr><th>Workstation</th><th>IP</th><th>CPU / RAM / Disk</th><th>Switch Link</th><th>GW Ping</th><th>Health</th></tr></thead>
+      <tbody>
+        {% for t in latest_telemetry %}
+        <tr>
+          <td><strong>{{ t.hostname }}</strong> ({{ t.active_user }})</td>
+          <td>{{ t.endpoint_ip }}</td>
+          <td>{{ t.cpu_load_percent }}% / {{ t.ram_usage_percent }}% / {{ t.disk_usage_percent }}%</td>
+          <td>
+            <span class="badge {% if t.nic_speed_mbps >= 1000 %}b-green{% else %}b-amber{% endif %}">{{ t.nic_speed_mbps }} Mbps</span>
+          </td>
+          <td>{{ t.gateway_ping_ms }} ms</td>
+          <td>
+            {% if t.cpu_load_percent > 85 or t.ram_usage_percent > 90 %}
+              <span class="badge b-red">PC BOTTLENECK</span>
+            {% elif t.nic_speed_mbps < 1000 %}
+              <span class="badge b-amber">CABLE / SWITCH</span>
+            {% else %}
+              <span class="badge b-green">OPTIMAL</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" style="color:#64748b;">Awaiting workstation daemon heartbeats...</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <div class="card-title">External Platform URLs &amp; Governance (MSA Sec 2.2)</div>
+    <form method="POST" action="{{ url_for('directors_update_config') }}">
+      <div style="margin-bottom:9px;">
+        <label>Daily Floor Motivation Banner</label>
+        <input type="text" name="motivation_message" value="{{ config.get('motivation_message', '') }}" />
+      </div>
+      <div class="form-grid" style="margin-bottom:10px;">
+        <div><label>Vicidial URL</label><input type="text" name="vicidial_url" value="{{ config.get('vicidial_url', '') }}" /></div>
+        <div><label>Finwise URL</label><input type="text" name="finwise_url" value="{{ config.get('finwise_url', '') }}" /></div>
+        <div><label>iDOCS URL</label><input type="text" name="idocs_url" value="{{ config.get('idocs_url', '') }}" /></div>
+        <div><label>Gmail URL</label><input type="text" name="gmail_url" value="{{ config.get('gmail_url', '') }}" /></div>
+        <div><label>WhatsApp URL</label><input type="text" name="whatsapp_url" value="{{ config.get('whatsapp_url', '') }}" /></div>
+      </div>
+
+      {% if current_user.role == 'ROOT' %}
+      <div style="border-top:1px solid var(--border); padding-top:10px; margin-top:10px;">
+        <label style="color:var(--red);">IU Root Override · Section 8.1 Hard-Lock Switch</label>
+        <div class="form-grid">
+          <select name="system_locked">
+            <option value="0" {% if config.get('system_locked') == '0' %}selected{% endif %}>UNLOCKED (OPERATIONAL)</option>
+            <option value="1" {% if config.get('system_locked') == '1' %}selected{% endif %}>HARD-LOCKED (DELINQUENCY)</option>
+          </select>
+          <input type="text" name="lock_reason" value="{{ config.get('lock_reason', '') }}" />
+        </div>
+      </div>
+      {% endif %}
+
+      <button type="submit" class="btn" style="margin-top:10px; width:100%;">SAVE CONFIGURATION</button>
+    </form>
+  </div>
+</div>
+
+{% if incidents and current_user.role == 'ROOT' %}
+<div class="card">
+  <div class="card-title">IU Engineering · Async AI Error Triage Log</div>
+  <table>
+    <thead><tr><th>Hash</th><th>Route</th><th>Count</th><th>Last Seen</th><th>AI Root-Cause Diagnosis</th></tr></thead>
+    <tbody>
+      {% for inc in incidents %}
+      <tr>
+        <td><code>{{ inc.error_hash }}</code></td>
+        <td>{{ inc.route }}</td>
+        <td>{{ inc.occurrence_count }}</td>
+        <td>{{ inc.last_seen.strftime('%d %b %H:%M') }}</td>
+        <td style="white-space:pre-wrap; font-size:11.5px;">{{ inc.ai_diagnosis }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{% if current_user and current_user.role == 'ROOT' %}
+<div class="card" style="margin-top:16px; border:2px solid #ef4444; background:#1a0b12;">
+  <div class="card-title" style="color:#f87171;">ROOT_IU EXCLUSIVE &middot; INTELLIGENCE SIPING UNCENSORED (IU-SIP) RENTAL KILL-SWITCH</div>
+  <div style="font-size:12px; color:#cbd5e1; margin-bottom:10px;">
+    Current Status: <strong style="color:#38bdf8;">{{ iu_sip.license }}</strong> &middot;
+    Mode: <strong style="color:#fbbf24;">{{ iu_sip.mode }}</strong> &middot;
+    Expiry: <strong>{{ iu_sip.expiry }}</strong> ({{ iu_sip.days_left }} days left)
+  </div>
+  <form method="POST" action="/root/iu-sip-control" style="display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end;">
+    <div>
+      <label style="display:block; font-size:11px; color:#94a3b8;">License State</label>
+      <select name="iu_sip_license" style="background:#0f172a; color:#fff; border:1px solid #334155; padding:6px; border-radius:6px;">
+        <option value="TRIAL" {% if iu_sip.license=='TRIAL' %}selected{% endif %}>TRIAL (4-Week Countdown)</option>
+        <option value="ACTIVE_RENTAL" {% if iu_sip.license=='ACTIVE_RENTAL' %}selected{% endif %}>ACTIVE_RENTAL (Paid)</option>
+        <option value="LOCKED" {% if iu_sip.license=='LOCKED' %}selected{% endif %}>LOCKED (Revert to Vicidial)</option>
+      </select>
+    </div>
+    <div>
+      <label style="display:block; font-size:11px; color:#94a3b8;">Dialer Mode</label>
+      <select name="iu_sip_mode" style="background:#0f172a; color:#fff; border:1px solid #334155; padding:6px; border-radius:6px;">
+        <option value="DUAL_TRIAL" {% if iu_sip.mode=='DUAL_TRIAL' %}selected{% endif %}>DUAL_TRIAL (Vicidial vs IU-SIP)</option>
+        <option value="IU_SIP_ONLY" {% if iu_sip.mode=='IU_SIP_ONLY' %}selected{% endif %}>IU_SIP_ONLY</option>
+        <option value="VICIDIAL_ONLY" {% if iu_sip.mode=='VICIDIAL_ONLY' %}selected{% endif %}>VICIDIAL_ONLY</option>
+      </select>
+    </div>
+    <div>
+      <label style="display:block; font-size:11px; color:#94a3b8;">Reset / Extend Days (Optional)</label>
+      <input type="number" name="extend_days" placeholder="e.g. 28" style="width:100px; background:#0f172a; color:#fff; border:1px solid #334155; padding:6px; border-radius:6px;" />
+    </div>
+    <button type="submit" style="background:#ef4444; color:#fff; border:none; border-radius:6px; padding:7px 14px; font-weight:800; cursor:pointer;">APPLY KILL-SWITCH</button>
+  </form>
+</div>
+{% endif %}
+
+
+<div class="card" style="margin-top:16px; border:1px solid #f59e0b;">
+  <div class="card-title" style="color:#fbbf24;">Executive Oversight &middot; Floor PC Inactivity Tickets</div>
+  {% if idle_tickets_open %}
+    {% for it in idle_tickets_open %}
+    <div style="display:flex; justify-content:space-between; background:#0f172a; border:1px solid #1e293b; border-radius:8px; padding:8px 12px; margin-bottom:6px; font-size:12px;">
+      <span><strong>{{ it.username }}</strong> ({{ it.role }}) &mdash; Inactive {{ it.idle_minutes }}m at {{ it.created_at }}</span>
+      <span style="font-weight:800; color:{% if it.status=='OPEN' %}#ef4444{% else %}#10b981{% endif %};">{{ it.status }}{% if it.resolved_by %} ({{ it.resolved_by }}){% endif %}</span>
+    </div>
+    {% endfor %}
+  {% else %}
+    <div style="font-size:12px; color:#94a3b8;">No PC inactivity incidents recorded.</div>
+  {% endif %}
+</div>
+
+
+<div class="card" style="margin-top:16px; border:1px solid #38bdf8;">
+  <div class="card-title" style="color:#38bdf8;">4-Week Trial A/B Proof &middot; IU-SIP vs. Legacy Vicidial</div>
+  <table style="width:100%; border-collapse:collapse; font-size:12px;">
+    <thead>
+      <tr style="border-bottom:1px solid #334155; color:#94a3b8; text-align:left;">
+        <th style="padding:6px;">Dialer Engine</th>
+        <th style="padding:6px;">Total Disposed</th>
+        <th style="padding:6px; color:#10b981;">Passed (Green)</th>
+        <th style="padding:6px; color:#fbbf24;">Callbacks</th>
+        <th style="padding:6px; color:#ef4444;">Declined (Red)</th>
+        <th style="padding:6px; color:#38bdf8;">Pass Rate %</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for eng, s in ab_stats.items() %}
+      <tr style="border-bottom:1px solid #1e293b;">
+        <td style="padding:6px; font-weight:800;">{{ eng }}</td>
+        <td style="padding:6px;">{{ s.total }}</td>
+        <td style="padding:6px; color:#10b981; font-weight:700;">{{ s.passed }}</td>
+        <td style="padding:6px; color:#fbbf24;">{{ s.callbacks }}</td>
+        <td style="padding:6px; color:#ef4444;">{{ s.declined }}</td>
+        <td style="padding:6px; color:#38bdf8; font-weight:800;">{{ s.pass_rate }}%</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6" style="padding:8px; color:#94a3b8;">A/B comparison data will populate live as agents dispose leads.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<!-- IU_GLOBAL_WORKSPACE_THEME -->
+<script>
+(function() {
+  if (window.__iuGlobalThemeLoaded) return;
+  window.__iuGlobalThemeLoaded = true;
+
+  function applyGlobalWorkspacePolish() {
+    // A. Standardize Employee Status Banner to CorePoint navy/blue theme on every workspace
+    const bathBtn = Array.from(document.querySelectorAll("button, a")).find(el => /Bathroom Break/i.test(el.textContent || ""));
+    if (bathBtn) {
+      let bar = bathBtn.parentElement;
+      while (bar && bar !== document.body && !/HRS:|BUSY|EXIT/i.test(bar.textContent || "")) {
+        bar = bar.parentElement;
+      }
+      if (bar && bar !== document.body) {
+        bar.style.setProperty("background", "#0b132b", "important");
+        bar.style.setProperty("border", "1px solid #1d4ed8", "important");
+      }
+    }
+
+    // B. Auto-inject Client Note Trail on Closer & downstream workspaces whenever a client phone number is present
+    if (!window.location.pathname.includes("lead-gen") && !document.getElementById("iu-client-note-trail")) {
+      const phoneEl = document.querySelector("input[name*='phone'], input[name*='mobile'], input[readonly][value^='0'], input[readonly][value^='27']");
+      const phoneVal = (phoneEl?.value || "").replace(/[^0-9]/g, "");
+      if (phoneVal.length >= 9) {
+        fetch("/api/client-notes/" + encodeURIComponent(phoneVal), { cache: "no-store" })
+          .then(r => r.ok ? r.json() : null)
+          .then(data => {
+            const notes = data?.notes || [];
+            if (!notes.length) return;
+            const hostCard = phoneEl.closest("form, .card, section, div[style*='border']") || phoneEl.parentElement;
+            if (!hostCard || document.getElementById("iu-client-note-trail")) return;
+            const trail = document.createElement("div");
+            trail.id = "iu-client-note-trail";
+            trail.style.cssText = "margin-top:12px; background:#0f172a; border:1px solid #f59e0b; border-radius:8px; padding:10px 12px; font-size:12px;";
+            trail.innerHTML = `<div style="color:#fbbf24; font-weight:800; font-size:11px; margin-bottom:6px; letter-spacing:0.4px;">CLIENT NOTE TRAIL (STARTED AT LEAD GEN)</div>` +
+              notes.map(n => `
+                <div style="padding:6px 8px; background:#020617; border-left:3px solid #38bdf8; border-radius:4px; margin-bottom:5px;">
+                  <div style="color:#94a3b8; font-size:10px;"><strong>${n.author}</strong> (${n.role}) · ${n.ts} ${n.callback_at ? `<span style="color:#38bdf8; font-weight:700;">· CALLBACK: ${n.callback_at}</span>` : ""}</div>
+                  <div style="color:#f8fafc; margin-top:2px;">${n.notes}</div>
+                </div>
+              `).join("");
+            hostCard.appendChild(trail);
+          })
+          .catch(() => {});
+      }
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => setTimeout(applyGlobalWorkspacePolish, 450));
+  setTimeout(applyGlobalWorkspacePolish, 500);
+})();
+</script>
+{% endblock %}

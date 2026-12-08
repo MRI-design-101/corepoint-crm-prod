@@ -1,0 +1,1055 @@
+{% extends "base.html" %}
+{% block content %}
+
+<style>
+  #wp-btn-dial, #iu-single-card { display: none !important; }
+  #iu-webphone-bar { padding: 6px 12px !important; margin-bottom: 8px !important; }
+</style>
+
+
+
+
+<div class="page-header">
+  <div>
+    <div class="page-title">INTELLIGENCE SIPing UNCENSORED</div>
+    <div class="page-sub">Click CLAIM &amp; CALL to lock a client exclusively to your seat. Red = Permanently Blocked &middot; Yellow = With Closer &middot; Green = Accepted.</div>
+  </div>
+</div>
+
+{% if active_claim %}
+<div class="card" style="border: 2px solid var(--blue-glow); background: linear-gradient(145deg, #0b1c3d, #091226);">
+  <div class="card-title">ACTIVE LOCKED CLIENT (EXCLUSIVELY YOURS — NO OTHER AGENT CAN SELECT)</div>
+  <form method="POST" action="{{ url_for('lead_gen_view') }}" class="form-grid">
+    <input type="hidden" name="queued_lead_id" value="{{ active_claim.id }}" />
+    <div>
+      <label>Client Full Name</label>
+      <input type="text" value="{{ active_claim.prospect_name }} {{ active_claim.prospect_surname }}" readonly />
+    </div>
+    <div>
+      <label>Mobile Number (Click to Dial)</label>
+      <div style="display:flex; gap:6px;">
+        <input type="text" value="{{ active_claim.contact_number }}" readonly style="font-weight:800; color:#38bdf8;" />
+        <a href="tel:{{ active_claim.contact_number }}" class="btn btn-sm">DIAL</a>
+      </div>
+    </div>
+    <div>
+      <label>13-Digit SA ID</label>
+      <input type="text" value="{{ active_claim.id_number or 'Not on list' }}" readonly />
+    </div>
+    <div>
+      <label>Call Outcome *</label>
+      <select name="lead_gen_disposition" required>
+        <option value="PROCEED">PROCEED &rarr; Push to Closer (Turns YELLOW)</option>
+        <option value="DECLINED">DECLINED &rarr; Mark RED (Permanent Do Not Call)</option>
+      </select>
+    </div>
+    <div>
+      <label>Assign Available Closer</label>
+      <select name="closer_id">
+        <option value="">-- Any Available Closer --</option>
+        {% for c in available_closers %}
+          <option value="{{ c.id }}">{{ c.full_name }} ({{ 'AVAILABLE' if c.is_available else 'BUSY' }})</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <button type="submit" class="btn" style="width:100%;">SUBMIT DISPOSITION</button>
+    </div>
+  </form>
+</div>
+{% endif %}
+
+<div class="card">
+  <div class="card-title">Available Lead List ({{ queued_leads|length }} Uncalled Prospects)</div>
+  <table>
+    <thead>
+      <tr><th>Campaign</th><th>Client Name</th><th>Mobile</th><th>SA ID</th><th>Lock Status</th><th>Action</th></tr>
+    </thead>
+    <tbody>
+      {% for q in queued_leads %}
+      <tr style="{% if q.locked_by_id %}background: rgba(56, 189, 248, 0.12);{% endif %}">
+        <td><span class="badge {% if q.campaign == 'CWS' %}b-amber{% else %}b-blue{% endif %}">{{ q.campaign or 'CPS' }}</span></td>
+        <td><strong>{{ q.prospect_name }} {{ q.prospect_surname }}</strong></td>
+        <td>{{ q.contact_number }}</td>
+        <td>{{ q.id_number or '—' }}</td>
+        <td>
+          {% if q.locked_by_id == current_user.id %}
+            <span class="badge b-blue">LOCKED TO YOU</span>
+          {% elif q.locked_by_id %}
+            <span class="badge b-amber">LOCKED BY {{ q.locked_by_user.full_name if q.locked_by_user else 'ANOTHER AGENT' }}</span>
+          {% else %}
+            <span class="badge b-green">OPEN TO CLAIM</span>
+          {% endif %}
+        </td>
+        <td>
+          {% if not q.locked_by_id or q.locked_by_id == current_user.id %}
+          <form method="POST" action="{{ url_for('lead_gen_claim', lead_id=q.id) }}">
+            <button type="submit" class="btn btn-sm">CLAIM &amp; CALL</button>
+          </form>
+          {% else %}
+            <button type="button" class="btn btn-sm btn-outline" disabled style="opacity:0.45; cursor:not-allowed;">IN USE</button>
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6" style="text-align:center; color:#64748b;">No uncalled leads in queue. Ask Floor Manager to upload an XLSX/CSV batch.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <div class="card-title">Processed Floor Pipeline (Color-Coded Status Lockout)</div>
+  <table>
+    <thead>
+      <tr><th>Updated</th><th>Campaign</th><th>Client</th><th>Mobile</th><th>Stage &amp; Color Status</th><th>Closer</th></tr>
+    </thead>
+    <tbody>
+      {% for l in leads %}
+      {% set is_red = (l.lead_gen_disposition == 'DECLINED' or l.closer_disposition == 'DECLINED' or l.staging_status == 'CLOSED_LOST') %}
+      {% set is_green = (l.closer_disposition == 'ACCEPT') %}
+      {% set is_yellow = (l.staging_status == 'SALES_ACTIVE' and not is_red and not is_green) %}
+      <tr style="{% if is_red %}background: rgba(239, 68, 68, 0.22);{% elif is_green %}background: rgba(16, 185, 129, 0.20);{% elif is_yellow %}background: rgba(245, 158, 11, 0.20);{% endif %}">
+        <td>{{ l.updated_at.strftime('%d %b %H:%M') }}</td>
+        <td><span class="badge b-blue">{{ l.campaign or 'CPS' }}</span></td>
+        <td><strong>{{ l.prospect_name }} {{ l.prospect_surname }}</strong></td>
+        <td>{{ l.contact_number }}</td>
+        <td>
+          {% if is_red %}
+            <span class="badge b-red">RED &middot; DECLINED (DO NOT CALL AGAIN)</span>
+          {% elif is_green %}
+            <span class="badge b-green">GREEN &middot; ACCEPTED ({{ l.staging_status }})</span>
+          {% else %}
+            <span class="badge b-amber">YELLOW &middot; WITH CLOSER</span>
+          {% endif %}
+        </td>
+        <td>{{ l.closer_user.full_name if l.closer_user else 'Unassigned' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+
+<!-- IU-SIP Embedded WebRTC Softphone Bar -->
+<script src="/static/js/jssip.min.js"></script>
+<div id="iu-webphone-bar" style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; background:#090d16; border:1px solid #10b981; border-radius:10px; padding:10px 14px; margin-bottom:14px; font-size:12px;">
+  <div style="display:flex; align-items:center; gap:10px;">
+    <span style="color:#10b981; font-weight:800;">IU-SIP WEBPHONE:</span>
+    <span id="wp-status" style="color:#94a3b8;">Connecting...</span>
+    <span id="wp-cid" style="color:#38bdf8; font-weight:700;"></span>
+  </div>
+  <div style="display:flex; gap:8px;">
+    <button type="button" id="wp-btn-dial" onclick="iuSipDialCurrent()" style="background:#10b981; color:#022c22; border:none; border-radius:6px; padding:6px 12px; font-weight:800; cursor:pointer;">DIAL CLIENT</button>
+    <button type="button" id="wp-btn-mute" onclick="iuSipToggleMute()" style="display:none; background:#334155; color:#fff; border:none; border-radius:6px; padding:6px 10px; font-weight:700; cursor:pointer;">MUTE</button>
+    <button type="button" id="wp-btn-hangup" onclick="iuSipHangup()" style="display:none; background:#ef4444; color:#fff; border:none; border-radius:6px; padding:6px 12px; font-weight:800; cursor:pointer;">HANGUP</button>
+  </div>
+</div>
+<!-- IU_MANUAL_OVERRIDE_BAR -->
+<div id="iu-override-bar" style="background:#0b132b; border:1px solid #f59e0b; border-radius:8px; padding:8px 12px; margin-bottom:10px; font-size:12px;">
+  <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
+    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+      <strong style="color:#fbbf24;">MANUAL DIAL OVERRIDE:</strong>
+      <input id="iu-ov-num" type="text" placeholder="Number (e.g. 0821234567)" style="background:#0f172a; color:#fff; border:1px solid #334155; border-radius:5px; padding:5px 8px; width:170px; font-size:12px;" />
+      <input id="iu-ov-reason" type="text" placeholder="Mandatory reason for Floor Manager..." style="background:#0f172a; color:#fff; border:1px solid #334155; border-radius:5px; padding:5px 8px; width:270px; font-size:12px;" />
+      <button type="button" onclick="iuRequestOverride()" style="background:#f59e0b; color:#1c1917; border:none; border-radius:5px; padding:5px 12px; font-weight:800; cursor:pointer; font-size:11px;">REQUEST FM APPROVAL</button>
+    </div>
+    <div id="iu-ov-status" style="color:#94a3b8; font-size:11px;"></div>
+  </div>
+</div>
+<script>
+window.iuRequestOverride = async function() {
+  const num = (document.getElementById("iu-ov-num")?.value || "").trim();
+  const reason = (document.getElementById("iu-ov-reason")?.value || "").trim();
+  const res = await fetch("/api/iusip/override/request", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ target_number: num, reason: reason })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || "Request failed.");
+  document.getElementById("iu-ov-num").value = "";
+  document.getElementById("iu-ov-reason").value = "";
+  iuPollMyOverrides();
+};
+
+window.iuDialApprovedOverride = async function(oid, num) {
+  const res = await fetch("/api/iusip/override/" + oid + "/consume", { method: "POST" });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || "Override expired or already used.");
+  if (typeof window.iuSipDialNumber === "function") {
+    window.iuSipDialNumber(num);
+  } else {
+    alert("Softphone not ready yet.");
+  }
+  iuPollMyOverrides();
+};
+
+window.iuPollMyOverrides = async function() {
+  const box = document.getElementById("iu-ov-status");
+  if (!box) return;
+  try {
+    const res = await fetch("/api/iusip/override/list", { cache: "no-store" });
+    if (!res.ok) return;
+    const data = await res.json();
+    const list = data.overrides || [];
+    const approved = list.find(x => x.status === "APPROVED");
+    const pending = list.find(x => x.status === "PENDING");
+    if (approved) {
+      box.innerHTML = `<button type="button" onclick="iuDialApprovedOverride(${approved.id}, '${approved.target_number}')" style="background:#10b981; color:#022c22; border:none; border-radius:5px; padding:5px 12px; font-weight:800; cursor:pointer; font-size:11px;">APPROVED: DIAL ${approved.target_number}</button>`;
+    } else if (pending) {
+      box.innerHTML = `<span style="color:#fbbf24; font-weight:700;">PENDING FM APPROVAL: ${pending.target_number}</span>`;
+    } else {
+      box.innerHTML = "";
+    }
+  } catch (e) {}
+};
+setInterval(iuPollMyOverrides, 4000);
+window.addEventListener("load", iuPollMyOverrides);
+setTimeout(iuPollMyOverrides, 300);
+</script>
+
+
+<audio id="wp-remote-audio" autoplay></audio>
+<script>
+(function() {
+  let ua = null, session = null, muted = false;
+
+  async function bootWebPhone() {
+    try {
+      const res = await fetch('/api/iusip/webphone-config');
+      if (!res.ok) { document.getElementById('wp-status').textContent = 'Locked (Legacy Vicidial)'; return; }
+      const cfg = await res.json();
+      const socket = new JsSIP.WebSocketInterface(cfg.ws_uri);
+      ua = new JsSIP.UA({
+        sockets: [socket],
+        uri: cfg.sip_uri,
+        password: cfg.password,
+        register: true,
+        register_expires: 120,
+        session_timers: false,
+        connection_recovery_min_interval: 2,
+        connection_recovery_max_interval: 10
+      });
+      ua.on('registered', () => {
+        document.getElementById('wp-status').innerHTML = '<strong style="color:#10b981;">READY (SIP/38215)</strong>';
+      });
+      ua.on('disconnected', () => {
+        document.getElementById('wp-status').innerHTML = '<strong style="color:#f59e0b;">WS DISCONNECTED</strong>';
+      });
+      ua.on('registrationFailed', (e) => {
+        document.getElementById('wp-status').innerHTML = '<strong style="color:#ef4444;">REG FAILED: ' + (e.cause || '') + '</strong>';
+      });
+      ua.start();
+    } catch (e) {
+      document.getElementById('wp-status').innerHTML = '<strong style="color:#ef4444;">ERR: ' + (e.message || e) + '</strong>';
+    }
+  }
+  bootWebPhone();
+
+  function iuBindAudio(pc) {
+    if (!pc) return;
+    pc.addEventListener('track', ev => {
+      const a = document.getElementById('wp-remote-audio');
+      a.srcObject = (ev.streams && ev.streams[0]) ? ev.streams[0] : new MediaStream([ev.track]);
+      a.muted = false;
+      a.volume = 1.0;
+      a.play().catch(() => {});
+    });
+  }
+
+  window.iuSipDialNumber = async function(rawNum) {
+    if (!ua) return alert('WebPhone not registered yet. Wait for READY (SIP/38215).');
+    const cidRes = await fetch('/api/iusip/next-callerid', { method: 'POST' });
+    const cidData = await cidRes.json();
+    const cleanNum = String(rawNum).replace(/[^0-9]/g, '');
+    document.getElementById('wp-cid').textContent = `CID: ${cidData.did} (${cidData.used || 1}/${cidData.cap || 90})`;
+    document.getElementById('wp-status').innerHTML = `<strong style="color:#38bdf8;">DIALING ${cleanNum}...</strong>`;
+
+    session = ua.call('sip:' + cleanNum + '@cps-cws.intellisored.com', {
+      mediaConstraints: { audio: true, video: false },
+      extraHeaders: ['X-IU-CallerID: ' + cidData.did],
+      pcConfig: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] }
+    });
+
+    if (session.connection) iuBindAudio(session.connection);
+    session.on('peerconnection', e => iuBindAudio(e.peerconnection));
+    session.on('progress', () => {
+      document.getElementById('wp-status').innerHTML = `<strong style="color:#38bdf8;">RINGING ${cleanNum}...</strong>`;
+    });
+    session.on('confirmed', () => {
+      document.getElementById('wp-status').innerHTML = '<strong style="color:#10b981;">CONNECTED</strong>';
+    });
+    session.on('ended', () => { iuResetWp(); });
+    session.on('failed', (e) => {
+      iuResetWp();
+      const code = e.message ? (e.message.status_code + ' ' + e.message.reason_phrase) : (e.cause || 'Unknown');
+      document.getElementById('wp-status').innerHTML = '<strong style="color:#ef4444;">CALL FAILED: ' + code + '</strong>';
+    });
+    document.getElementById('wp-btn-mute').style.display = 'inline-block';
+    document.getElementById('wp-btn-hangup').style.display = 'inline-block';
+  };
+
+  window.iuSipDialCurrent = async function() {
+    if (!iuCurrentCard || !iuCurrentCard.phone) return alert('Load a client card first.');
+    return window.iuSipDialNumber(iuCurrentCard.phone);
+  };
+
+  window.iuSipToggleMute = function() {
+    if (!session) return;
+    muted ? session.unmute({ audio: true }) : session.mute({ audio: true });
+    muted = !muted;
+    document.getElementById('wp-btn-mute').textContent = muted ? 'UNMUTE' : 'MUTE';
+  };
+
+  window.iuSipHangup = function() { if (session) session.terminate(); iuResetWp(); };
+
+  function iuResetWp() {
+    session = null; muted = false;
+    document.getElementById('wp-btn-mute').style.display = 'none';
+    document.getElementById('wp-btn-hangup').style.display = 'none';
+    document.getElementById('wp-status').innerHTML = '<strong style="color:#10b981;">READY (SIP/38215)</strong>';
+  }
+})();
+</script>
+
+<!-- IU-SIP Single-Card Auto-Next Dialer -->
+<div id="iu-single-card" class="card" style="border:2px solid #38bdf8; background:#0b132b; margin-bottom:16px; padding:16px;">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+    <div style="font-weight:800; color:#38bdf8; font-size:14px;">CURRENTLY DIALING &middot; AUTO-NEXT QUEUE</div>
+    <button type="button" onclick="iuLoadNextCard()" style="background:#1e293b; color:#38bdf8; border:1px solid #38bdf8; border-radius:6px; padding:4px 10px; font-size:11px; font-weight:700; cursor:pointer;">LOAD NEXT CLIENT</button>
+  </div>
+  <div id="iu-card-body" style="color:#94a3b8; font-size:13px;">Click <strong>LOAD NEXT CLIENT</strong> to lock your highest-probability prospect.</div>
+</div>
+<script>
+let iuCurrentCard = null;
+
+window.iuLoadNextCard = async function() {
+  const mode = '{{ iu_sip.floor_mode or "IU_SIP" }}';
+  const body = document.getElementById('iu-card-body');
+  body.innerHTML = '<span style="color:#38bdf8;">Locking highest-probability client...</span>';
+  const res = await fetch('/api/iusip/next-card?mode=' + encodeURIComponent(mode));
+  const data = await res.json();
+  if (!data.card) {
+    iuCurrentCard = null;
+    body.innerHTML = '<span style="color:#fbbf24;">' + (data.message || 'No leads queued.') + '</span>';
+    return;
+  }
+  const c = data.card;
+  iuCurrentCard = c;
+  const cbBadge = c.is_callback
+    ? `<span style="background:#b45309; color:#fff; padding:2px 8px; border-radius:5px; font-weight:800; font-size:11px; margin-left:8px;">CALLBACK #${c.callback_count}${c.is_overflow ? ' (OVERFLOW)' : ''}</span>`
+    : `<span style="background:#064e3b; color:#34d399; padding:2px 8px; border-radius:5px; font-weight:800; font-size:11px; margin-left:8px;">PROB SCORE: ${c.prob}/100</span>`;
+  const prevNote = c.callback_note
+    ? `<div style="background:#1e293b; border-left:3px solid #f59e0b; padding:6px 10px; margin:8px 0; color:#fde68a; font-size:12px;"><strong>Previous Note:</strong> ${c.callback_note}</div>`
+    : '';
+  body.innerHTML = `
+    <div style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:10px; margin-bottom:10px;">
+      <div>
+        <div style="font-size:18px; font-weight:800; color:#f8fafc;">${c.name || 'Unnamed Prospect'} ${cbBadge}</div>
+        <div style="font-size:13px; color:#cbd5e1; margin-top:4px;">Phone: <strong style="color:#38bdf8;">${c.phone}</strong> &middot; SA ID: <strong>${c.id_number || 'N/A'}</strong></div>
+      </div>
+    </div>
+    ${prevNote}
+    <div style="margin:10px 0;">
+      <input id="iu-dispo-note" type="text" placeholder="Note (mandatory for Callback or Proceed with Note)..." style="width:100%; background:#0f172a; color:#fff; border:1px solid #334155; border-radius:6px; padding:7px 10px; font-size:12px;" />
+    </div>
+    <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+      <button type="button" onclick="iuDispose('PROCEED')" style="background:#10b981; color:#022c22; border:none; border-radius:6px; padding:8px 14px; font-weight:800; cursor:pointer;">PROCEED (GREEN)</button>
+      <button type="button" onclick="iuDispose('PROCEED_NOTE')" style="background:#059669; color:#fff; border:none; border-radius:6px; padding:8px 14px; font-weight:800; cursor:pointer;">PROCEED WITH NOTE</button>
+      <select id="iu-cb-mins" style="background:#0f172a; color:#fbbf24; border:1px solid #f59e0b; border-radius:6px; padding:7px; font-size:12px; font-weight:700;">
+        <option value="30">Callback +30m</option>
+        <option value="60" selected>Callback +1h</option>
+        <option value="120">Callback +2h</option>
+        <option value="240">Callback +4h</option>
+      </select>
+      <button type="button" onclick="iuDispose('CALLBACK')" style="background:#f59e0b; color:#1c1917; border:none; border-radius:6px; padding:8px 14px; font-weight:800; cursor:pointer;">LOG CALLBACK</button>
+      <button type="button" onclick="iuDispose('DECLINED')" style="background:#ef4444; color:#fff; border:none; border-radius:6px; padding:8px 14px; font-weight:800; cursor:pointer;">DECLINED (RED)</button>
+    </div>
+  `;
+};
+
+window.iuDispose = async function(outcome) {
+  if (!iuCurrentCard) return;
+  const note = (document.getElementById('iu-dispo-note')?.value || '').trim();
+  const cbMins = parseInt(document.getElementById('iu-cb-mins')?.value || '60', 10);
+  if ((outcome === 'CALLBACK' || outcome === 'PROCEED_NOTE') && !note) {
+    return alert('Please enter a note before logging ' + outcome + '.');
+  }
+  const mode = '{{ iu_sip.floor_mode or "IU_SIP" }}';
+  const res = await fetch('/api/iusip/dispose', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ lead_id: iuCurrentCard.id, outcome, note, callback_minutes: cbMins, dialer_engine: mode })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error || 'Disposition failed.');
+  iuLoadNextCard();
+};
+</script>
+
+
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+  // Move WebPhone bar to the very top of the Lead Gen content area
+  const wpBar = document.getElementById('iu-webphone-bar');
+  const firstCard = document.querySelector('main, .content, .main-content') || document.body;
+  const lgBanner = document.querySelector('#iu-single-card');
+  if (wpBar && wpBar.parentElement) {
+    wpBar.parentElement.insertBefore(wpBar, wpBar.parentElement.firstChild);
+  }
+
+  // Intercept every tel: link (the blue DIAL button) -> route through IU-SIP WebPhone instead of KDE Connect
+  document.addEventListener('click', async function(e) {
+    const a = e.target.closest('a[href^="tel:"]');
+    if (!a) return;
+    e.preventDefault();
+    const rawNum = a.getAttribute('href').replace(/^tel:/i, '').replace(/[^0-9]/g, '');
+    if (!rawNum) return;
+    if (typeof window.iuSipDialNumber === 'function') {
+      window.iuSipDialNumber(rawNum);
+    } else {
+      alert('IU-SIP WebPhone is still connecting. Wait for READY (SIP/38215) in the green bar.');
+    }
+  }, true);
+});
+</script>
+
+
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+  document.querySelectorAll('a[href^="tel:"]').forEach(a => {
+    const rawNum = a.getAttribute('href').replace(/^tel:/i, '').replace(/[^0-9]/g, '');
+    if (!rawNum || a.dataset.dualWired) return;
+    a.dataset.dualWired = '1';
+
+    const wrap = document.createElement('span');
+    wrap.style.cssText = 'display:inline-flex; gap:6px; align-items:center;';
+
+    const iuBtn = document.createElement('button');
+    iuBtn.type = 'button';
+    iuBtn.textContent = 'IU-Dial';
+    iuBtn.style.cssText = 'background:#10b981; color:#022c22; border:none; border-radius:6px; padding:7px 12px; font-weight:800; cursor:pointer; font-size:12px;';
+    iuBtn.onclick = () => {
+      if (typeof window.iuSipDialNumber === 'function') {
+        window.iuSipDialNumber(rawNum);
+      } else {
+        alert('IU-SIP WebPhone not ready yet.');
+      }
+    };
+
+    const viciBtn = document.createElement('button');
+    viciBtn.type = 'button';
+    viciBtn.textContent = 'Vici Dial';
+    viciBtn.style.cssText = 'background:#2563eb; color:#fff; border:none; border-radius:6px; padding:7px 12px; font-weight:800; cursor:pointer; font-size:12px;';
+    viciBtn.onclick = () => {
+      navigator.clipboard.writeText(rawNum).catch(() => {});
+      window.open('https://corepointsolutions.dialer.co.za/agc/vicidial.php', '_blank');
+    };
+
+    wrap.appendChild(iuBtn);
+    wrap.appendChild(viciBtn);
+    a.replaceWith(wrap);
+  });
+});
+</script>
+
+<!-- IU_NATIVE_SIP_BRIDGE -->
+<script>
+(function() {
+  let nativeOnline = false, lastState = "";
+
+  async function pollNative() {
+    try {
+      const r = await fetch("http://127.0.0.1:8765/status", { cache: "no-store" });
+      if (!r.ok) throw 0;
+      const st = await r.json();
+      nativeOnline = Boolean(st.registered);
+      const sEl = document.getElementById("wp-status");
+      const mEl = document.getElementById("wp-btn-mute");
+      const hEl = document.getElementById("wp-btn-hangup");
+      if (!sEl) return;
+      if (st.call_state && st.call_state !== "IDLE") {
+        sEl.innerHTML = `<strong style="color:#38bdf8;">${st.call_state} ${st.active_number || ""}</strong>`;
+        if (mEl) { mEl.style.display = "inline-block"; mEl.textContent = st.muted ? "UNMUTE" : "MUTE"; }
+        if (hEl) hEl.style.display = "inline-block";
+      } else if (nativeOnline) {
+        if (lastState !== "READY") {
+          sEl.innerHTML = "<strong style=\"color:#10b981;\">NATIVE AGENT READY (PCMA)</strong>";
+        }
+        if (mEl) mEl.style.display = "none";
+        if (hEl) hEl.style.display = "none";
+      }
+      lastState = (st.call_state === "IDLE" && nativeOnline) ? "READY" : st.call_state;
+    } catch (e) {
+      nativeOnline = false;
+    }
+  }
+  setInterval(pollNative, 1000);
+  window.addEventListener("load", pollNative);
+  setTimeout(pollNative, 300);
+
+  const origDial = window.iuSipDialNumber;
+  window.iuSipDialNumber = async function(raw) {
+    if (!nativeOnline && typeof origDial === "function") return origDial(raw);
+    const cRes = await fetch("/api/iusip/next-callerid", { method: "POST" });
+    const cData = await cRes.json();
+    const num = String(raw).replace(/[^0-9]/g, "");
+    const cEl = document.getElementById("wp-cid");
+    if (cEl) cEl.textContent = `CID: ${cData.did} (${cData.used || 1}/${cData.cap || 90})`;
+    await fetch("http://127.0.0.1:8765/dial", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ number: num })
+    });
+    pollNative();
+  };
+
+  const origMute = window.iuSipToggleMute;
+  window.iuSipToggleMute = async function() {
+    if (!nativeOnline && typeof origMute === "function") return origMute();
+    await fetch("http://127.0.0.1:8765/mute", { method: "POST" });
+    pollNative();
+  };
+
+  const origHang = window.iuSipHangup;
+  window.iuSipHangup = async function() {
+    if (!nativeOnline && typeof origHang === "function") return origHang();
+    await fetch("http://127.0.0.1:8765/hangup", { method: "POST" });
+    pollNative();
+  };
+})();
+</script>
+<!-- IU_LEADGEN_BUTTON_FLOW -->
+<script>
+(function() {
+  if (window.__iuLeadGenFlowLoaded) return;
+  window.__iuLeadGenFlowLoaded = true;
+
+  function initLeadGenFlow() {
+    // 1. Update heading & subtitle
+    document.querySelectorAll("h1, h2, h3, h4, p, div").forEach(el => {
+      if (el.children.length === 0) {
+        const txt = (el.textContent || "").trim();
+        if (txt.includes("Click-to-Lock Dialing & Disposition Board") || txt.includes("Automated Probability Dialer")) {
+          el.textContent = "INTELLIGENCE SIPing UNCENSORED";
+        } else if (txt.includes("Click CLAIM & CALL") || txt.includes("Next highest-probability")) {
+          el.textContent = "Highest-probability prospect auto-locks you to your seat. Enter mandatory Lead Gen notes and click an outcome button. Red = Permanently Blocked, Green = Accepted push to Closer, Yellow = Call back - select date and time for call back";
+        }
+      }
+    });
+
+    // 2. Hide "PROCESSED FLOOR PIPELINE" and "AVAILABLE LEAD LIST" completely from Lead Gen
+    document.querySelectorAll("h1, h2, h3, h4, div, span, p").forEach(el => {
+      if (el.children.length === 0) {
+        const t = (el.textContent || "").trim();
+        if (/PROCESSED FLOOR PIPELINE|AVAILABLE LEAD LIST/i.test(t)) {
+          let node = el;
+          while (node && node.parentElement && node.parentElement !== document.body && !node.parentElement.matches("main, .main-content, #main, .container, .content")) {
+            if (node.querySelector("table")) break;
+            node = node.parentElement;
+          }
+          if (node) node.style.display = "none";
+        }
+      }
+    });
+
+    // 3. Locate active locked client form, outcome select, and closer select
+    const outcomeSel = Array.from(document.querySelectorAll("select")).find(sel => {
+      const txt = (sel.previousElementSibling?.textContent || sel.name || sel.id || "").toLowerCase();
+      return txt.includes("outcome") || txt.includes("disposition") || txt.includes("status");
+    });
+
+    const closerSel = Array.from(document.querySelectorAll("select")).find(sel => {
+      const txt = (sel.previousElementSibling?.textContent || sel.name || sel.id || "").toLowerCase();
+      return txt.includes("closer");
+    });
+
+    if (outcomeSel && !document.getElementById("iu-lg-grid-layout")) {
+      const form = outcomeSel.closest("form") || outcomeSel.parentElement;
+      const submitBtn = form ? form.querySelector("button[type='submit'], input[type='submit']") : null;
+
+      // Determine next available closer from closerSel options
+      let nextCloserName = "";
+      let nextCloserVal = "";
+      if (closerSel) {
+        const availOpts = Array.from(closerSel.options).filter(o => o.value && !/any available/i.test(o.textContent));
+        if (availOpts.length > 0) {
+          nextCloserVal = availOpts[0].value;
+          nextCloserName = availOpts[0].textContent.trim();
+          closerSel.value = nextCloserVal;
+        } else {
+          closerSel.value = "";
+        }
+        if (closerSel.parentElement) closerSel.parentElement.style.display = "none";
+      }
+
+      if (outcomeSel.parentElement) outcomeSel.parentElement.style.display = "none";
+      if (submitBtn) submitBtn.style.display = "none";
+
+      // Capture existing visible client-detail field wrappers (Name, Mobile + Dial buttons, SA ID)
+      const clientFields = Array.from(form.children).filter(ch => {
+        if (ch.style.display === "none") return false;
+        if (ch.tagName === "INPUT" && ch.type === "hidden") return false;
+        if (ch === submitBtn || ch.contains(outcomeSel) || (closerSel && ch.contains(closerSel))) return false;
+        return true;
+      });
+
+      // Build 2-column layout matching markup: Left (Client Details + Closer Window + Outcome Buttons), Right (Large Notes)
+      const grid = document.createElement("div");
+      grid.id = "iu-lg-grid-layout";
+      grid.style.cssText = "display:grid; grid-template-columns: 1.45fr 1fr; gap:16px; width:100%; align-items:stretch;";
+
+      const leftCol = document.createElement("div");
+      leftCol.style.cssText = "display:flex; flex-direction:column; justify-content:space-between; gap:12px;";
+
+      // Top-left: Client details row
+      const detailsRow = document.createElement("div");
+      detailsRow.style.cssText = "display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px;";
+      clientFields.forEach(f => detailsRow.appendChild(f));
+      leftCol.appendChild(detailsRow);
+
+      // Middle-left: Next Available Closer auto-assign window
+      const closerBox = document.createElement("div");
+      closerBox.id = "iu-next-closer-box";
+      if (nextCloserName) {
+        closerBox.style.cssText = "background:#064e3b; border:1px solid #10b981; border-radius:6px; padding:8px 12px; font-size:12px; color:#ecfdf5; display:flex; align-items:center; justify-content:space-between;";
+        closerBox.innerHTML = `<span><strong style="color:#34d399;">NEXT AVAILABLE CLOSER (AUTO-ASSIGNED):</strong> ${nextCloserName}</span><span style="font-size:11px; color:#a7f3d0;">Tell client ${nextCloserName} will call them</span>`;
+      } else {
+        closerBox.style.cssText = "background:#451a03; border:1px solid #f59e0b; border-radius:6px; padding:8px 12px; font-size:12px; color:#fef3c7; display:flex; align-items:center; justify-content:space-between;";
+        closerBox.innerHTML = `<span><strong style="color:#fbbf24;">ALL CLOSERS CURRENTLY BUSY:</strong> Auto-queued for Floor Manager manual assignment</span>`;
+      }
+      leftCol.appendChild(closerBox);
+
+      // Bottom-left: Call Outcome Buttons + Light Blue Callback button + Date/Time Picker
+      const outcomeWrap = document.createElement("div");
+      outcomeWrap.innerHTML = `
+        <div style="color:#94a3b8; font-size:11px; font-weight:700; margin-bottom:6px; letter-spacing:0.4px;">SELECT CALL OUTCOME:</div>
+        <div id="iu-btn-grid" style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;"></div>
+        <div id="iu-cb-picker-wrap" style="display:none; margin-top:8px; background:#0f172a; border:1px solid #38bdf8; border-radius:6px; padding:8px 10px;">
+          <label style="color:#38bdf8; font-size:11px; font-weight:800; margin-right:8px;">CLIENT CALLBACK DATE &amp; TIME:</label>
+          <input id="iu-cb-datetime" type="datetime-local" style="background:#1e293b; color:#fff; border:1px solid #38bdf8; border-radius:4px; padding:4px 8px; font-size:12px;" />
+          <button type="button" id="iu-cb-confirm" style="margin-left:8px; background:#38bdf8; color:#020617; border:none; border-radius:5px; padding:6px 12px; font-weight:800; cursor:pointer; font-size:11px;">CONFIRM CALLBACK</button>
+        </div>
+      `;
+      leftCol.appendChild(outcomeWrap);
+
+      // Right column: Large Lead Gen Client Notes box
+      const rightCol = document.createElement("div");
+      rightCol.style.cssText = "display:flex; flex-direction:column; height:100%;";
+      rightCol.innerHTML = `
+        <label style="display:block; color:#fbbf24; font-size:11px; font-weight:800; margin-bottom:6px; letter-spacing:0.4px;">LEAD GEN CLIENT NOTES (MANDATORY — STARTS CLIENT NOTE TRAIL FOR CLOSER) *</label>
+        <textarea id="iu-lg-notes" placeholder="Enter detailed client notes (employment, interest, callback context, affordability) before selecting an outcome..." style="flex:1; min-height:175px; width:100%; box-sizing:border-box; background:#0f172a; color:#fff; border:1px solid #f59e0b; border-radius:6px; padding:10px 12px; font-size:13px; resize:vertical;"></textarea>
+      `;
+
+      grid.appendChild(leftCol);
+      grid.appendChild(rightCol);
+      form.appendChild(grid);
+
+      const btnGrid = outcomeWrap.querySelector("#iu-btn-grid");
+      const opts = Array.from(outcomeSel.options).filter(o => o.value);
+      let hasCallbackOpt = false;
+
+      async function commitOutcome(val, cbTime) {
+        const notes = (document.getElementById("iu-lg-notes")?.value || "").trim();
+        if (notes.length < 3) {
+          alert("Mandatory: Enter Lead Gen client notes before completing the call outcome.");
+          document.getElementById("iu-lg-notes")?.focus();
+          return;
+        }
+        const phoneEl = document.querySelector("input[name*='phone'], input[name*='mobile'], input[readonly][value^='0'], input[readonly][value^='27']");
+        const phoneVal = phoneEl ? phoneEl.value : "";
+        await fetch("/api/lead-gen/save-note-callback", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ phone: phoneVal, notes: notes, callback_at: cbTime || null })
+        });
+        const existingNote = form ? form.querySelector("textarea[name*='note'], input[name*='note']") : null;
+        if (existingNote) existingNote.value = notes;
+
+        if (closerSel && nextCloserVal) {
+          closerSel.value = nextCloserVal;
+        }
+        outcomeSel.value = val;
+        outcomeSel.dispatchEvent(new Event("change", { bubbles: true }));
+        if (submitBtn) {
+          submitBtn.click();
+        } else if (form && typeof form.submit === "function") {
+          form.submit();
+        }
+      }
+
+      opts.forEach(opt => {
+        const label = opt.textContent.trim();
+        const isCallback = /callback|call back|reschedule/i.test(label);
+        const isProceed = /proceed|closer|accept|green/i.test(label);
+        const isBlock = /declined|not interested|dnc|wrong|invalid|dead|red|block/i.test(label);
+        if (isCallback) hasCallbackOpt = true;
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = label;
+        btn.style.cssText = `border:none; border-radius:6px; padding:9px 14px; font-weight:800; cursor:pointer; font-size:12px; color:${isCallback ? "#020617" : "#fff"}; background:${isProceed ? "#10b981" : isCallback ? "#38bdf8" : isBlock ? "#dc2626" : "#334155"};`;
+        btn.onclick = () => {
+          if (isCallback) {
+            const cbWrap = document.getElementById("iu-cb-picker-wrap");
+            cbWrap.style.display = "block";
+            document.getElementById("iu-cb-confirm").onclick = () => {
+              const dt = document.getElementById("iu-cb-datetime").value;
+              if (!dt) return alert("Select a client callback date and time.");
+              commitOutcome(opt.value, dt.replace("T", " "));
+            };
+          } else {
+            commitOutcome(opt.value, null);
+          }
+        };
+        btnGrid.appendChild(btn);
+      });
+
+      // Always include the Light Blue Call Back button even if the legacy dropdown didn't have one
+      if (!hasCallbackOpt) {
+        const cbBtn = document.createElement("button");
+        cbBtn.type = "button";
+        cbBtn.textContent = "CALL BACK — Schedule Date & Time";
+        cbBtn.style.cssText = "border:none; border-radius:6px; padding:9px 14px; font-weight:800; cursor:pointer; font-size:12px; color:#020617; background:#38bdf8;";
+        cbBtn.onclick = () => {
+          const cbWrap = document.getElementById("iu-cb-picker-wrap");
+          cbWrap.style.display = "block";
+          document.getElementById("iu-cb-confirm").onclick = () => {
+            const dt = document.getElementById("iu-cb-datetime").value;
+            if (!dt) return alert("Select a client callback date and time.");
+            // Use callback option if present, else fall back to first non-decline option
+            const fallbackVal = (opts.find(o => /proceed|callback/i.test(o.textContent)) || opts[0])?.value || "";
+            commitOutcome(fallbackVal, dt.replace("T", " "));
+          };
+        };
+        btnGrid.appendChild(cbBtn);
+      }
+    }
+
+    // 4. Auto-claim next calculated lead if none is currently locked
+    const claimBtns = Array.from(document.querySelectorAll("button, a")).filter(el => /claim\s*(&|and)?\s*call/i.test(el.textContent || ""));
+    const hasLockedClient = Boolean(document.querySelector("#iu-lg-grid-layout"));
+    if (!hasLockedClient && claimBtns.length > 0) {
+      claimBtns[0].click();
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", initLeadGenFlow);
+  setTimeout(initLeadGenFlow, 250);
+})();
+</script>
+<!-- IU_LEADGEN_POLISH_V2 -->
+<script>
+(function() {
+  if (window.__iuLgPolishV2) return;
+  window.__iuLgPolishV2 = true;
+
+  async function applyLeadGenAmendments() {
+    // 1. Hide LOCKED TO YOU banners
+    document.querySelectorAll("div, p").forEach(el => {
+      if (el.children.length <= 2 && /LOCKED TO YOU:/i.test(el.textContent || "")) {
+        el.style.display = "none";
+      }
+    });
+
+    // 2. Rename headings & outcome buttons
+    document.querySelectorAll("h1, h2, h3, h4, div, span").forEach(el => {
+      if (el.children.length === 0) {
+        const txt = (el.textContent || "").trim();
+        if (/INTELLIGENCE SIPing UNCENSORED/i.test(txt)) {
+          el.textContent = "INTELLIGENCE SIPing UNCENSORED";
+        } else if (/ACTIVE LOCKED CLIENT/i.test(txt)) {
+          el.textContent = "CLIENT AWAITING TO BE LOCKED IN";
+        }
+      }
+    });
+
+    document.querySelectorAll("#iu-btn-grid button").forEach(btn => {
+      const t = (btn.textContent || "").trim();
+      if (/^PROCEED/i.test(t)) {
+        btn.textContent = "PROCEED → Push to Closer";
+      } else if (/^DECLINED/i.test(t)) {
+        btn.textContent = "DECLINED → Flagged Do Not Call";
+      }
+    });
+
+    // 3. Fetch callback count
+    let cbCount = 0;
+    try {
+      const r = await fetch("/api/lead-gen/callback-count", { cache: "no-store" });
+      if (r.ok) cbCount = (await r.json()).callback_count || 0;
+    } catch (e) {}
+
+// Floor mode is managed by Floor Manager
+
+    // 4. Find the exact Status Bar row by walking up from the "Bathroom Break" button
+    const bathBtn = Array.from(document.querySelectorAll("button, a")).find(el => /Bathroom Break/i.test(el.textContent || ""));
+    let statusBar = bathBtn ? bathBtn.parentElement : null;
+    while (statusBar && statusBar !== document.body && !/GREEN:|SENT TO CLOSER:/i.test(statusBar.textContent || "")) {
+      statusBar = statusBar.parentElement;
+    }
+
+    if (statusBar && statusBar !== document.body) {
+      const walker = document.createTreeWalker(statusBar, NodeFilter.SHOW_TEXT, null);
+      const textNodes = [];
+      let n;
+      while ((n = walker.nextNode())) textNodes.push(n);
+      textNodes.forEach(node => {
+        if (/\bGREEN:/i.test(node.nodeValue)) {
+          node.nodeValue = node.nodeValue.replace(/\bGREEN:/i, "SENT TO CLOSER:");
+        }
+        if (/\bRED:/i.test(node.nodeValue)) {
+          node.nodeValue = node.nodeValue.replace(/\bRED:/i, "DECLINED:");
+        }
+        if (/\bCONV:/i.test(node.nodeValue)) {
+          const span = document.createElement("span");
+          span.innerHTML = `<span style="color:#38bdf8; font-weight:800; margin:0 6px;">CALL BACK: ${cbCount}</span> · EMPLOYEE PERFORMANCE:` + node.nodeValue.replace(/.*\bCONV:/i, "");
+          node.parentNode.replaceChild(span, node);
+        }
+      });
+
+      function updateStatusShade(activeLabel) {
+        statusBar.style.setProperty("background", "#0b132b", "important");
+        statusBar.style.setProperty("border", "1px solid #1d4ed8", "important");
+      }
+      updateStatusShade("busy");
+      statusBar.querySelectorAll("button, a").forEach(btn => {
+        if (/BUSY|Bathroom|Tea|Lunch|Management/i.test(btn.textContent || "")) {
+          btn.addEventListener("click", () => updateStatusShade(btn.textContent));
+        }
+      });
+    }
+
+    // 5. Align Client Details row & Outcome buttons neatly against Lead Gen Client Notes
+    const grid = document.getElementById("iu-lg-grid-layout");
+    if (grid) {
+      const leftCol = grid.children[0];
+      if (leftCol) {
+        const detailsRow = leftCol.children[0];
+        if (detailsRow) {
+          detailsRow.style.display = "grid";
+          detailsRow.style.gridTemplateColumns = "1.2fr 1.2fr 1fr";
+          detailsRow.style.gap = "10px";
+          detailsRow.style.width = "100%";
+        }
+        const btnGrid = document.getElementById("iu-btn-grid");
+        if (btnGrid) {
+          btnGrid.style.display = "grid";
+          btnGrid.style.gridTemplateColumns = "repeat(3, 1fr)";
+          btnGrid.style.gap = "8px";
+          btnGrid.style.width = "100%";
+          btnGrid.querySelectorAll("button").forEach(b => { b.style.width = "100%"; b.style.textAlign = "center"; });
+        }
+      }
+    }
+
+    // 6. Mode lockouts handled cleanly by V4
+  }
+
+  document.addEventListener("DOMContentLoaded", () => setTimeout(applyLeadGenAmendments, 400));
+  setTimeout(applyLeadGenAmendments, 450);
+})();
+</script>
+<!-- IU_LEADGEN_LAYOUT_V4 -->
+<script>
+(function() {
+  if (window.__iuLgLayoutV4) return;
+  window.__iuLgLayoutV4 = true;
+
+  function applyV4Layout() {
+    const grid = document.getElementById("iu-lg-grid-layout");
+    const closerBox = document.getElementById("iu-next-closer-box");
+    if (!grid || !closerBox) return;
+
+    // 1. Scope dial buttons strictly inside the locked client card
+    const cardBtns = Array.from(grid.querySelectorAll("button, a, input[type='button']"));
+    const iuDialBtn = cardBtns.find(el => /iu[\s-]*dial/i.test((el.textContent || el.value || "").replace(/\s+/g, " ")));
+    const viciDialBtn = cardBtns.find(el => /vici/i.test((el.textContent || el.value || "").replace(/\s+/g, " ")) && !/legacy/i.test(el.textContent || ""));
+
+    // 2. Ensure #iu-dial-action-row holds both IU-Dial and Vici Dial side-by-side
+    let dialRow = document.getElementById("iu-dial-action-row");
+    if (!dialRow) {
+      dialRow = document.createElement("div");
+      dialRow.id = "iu-dial-action-row";
+      dialRow.style.cssText = "display:grid; grid-template-columns: 1fr 1fr; gap:10px; width:100%; margin:2px 0;";
+      closerBox.insertAdjacentElement("afterend", dialRow);
+    }
+
+    [iuDialBtn, viciDialBtn].forEach(btn => {
+      if (!btn) return;
+      btn.style.width = "100%";
+      btn.style.minHeight = "36px";
+      btn.style.padding = "9px 14px";
+      btn.style.fontWeight = "800";
+      btn.style.fontSize = "12px";
+      btn.style.borderRadius = "6px";
+      btn.style.textAlign = "center";
+      btn.style.margin = "0";
+      if (btn.parentElement !== dialRow) dialRow.appendChild(btn);
+    });
+
+    // 3. Re-align top 3 client detail fields evenly
+    const leftCol = grid.children[0];
+    if (leftCol && leftCol.children[0]) {
+      const detailsRow = leftCol.children[0];
+      detailsRow.style.display = "grid";
+      detailsRow.style.gridTemplateColumns = "1.2fr 1fr 1fr";
+      detailsRow.style.gap = "10px";
+      detailsRow.style.width = "100%";
+      detailsRow.style.alignItems = "end";
+      detailsRow.querySelectorAll("input").forEach(inp => {
+        inp.style.width = "100%";
+        inp.style.boxSizing = "border-box";
+      });
+    }
+
+    // 4. Mode Switcher (IU-SIP Mode <-> Legacy Vicidial)
+    const iuModeBtn = Array.from(document.querySelectorAll("button, a")).find(el => /IU-SIP Mode/i.test(el.textContent || ""));
+    const viciModeBtn = Array.from(document.querySelectorAll("button, a")).find(el => /Legacy Vicidial/i.test(el.textContent || ""));
+
+    function applyMode(isLegacy) {
+      // Always keep both mode switcher buttons enabled and clickable
+      [iuModeBtn, viciModeBtn].forEach(b => {
+        if (!b) return;
+        b.disabled = false;
+        b.style.pointerEvents = "auto";
+        b.style.cursor = "pointer";
+        b.style.opacity = "1";
+        b.style.filter = "none";
+      });
+
+      if (iuModeBtn) {
+        iuModeBtn.style.background = isLegacy ? "#1e293b" : "#0284c7";
+        iuModeBtn.style.color = isLegacy ? "#94a3b8" : "#ffffff";
+        iuModeBtn.style.border = isLegacy ? "1px solid #334155" : "1px solid #38bdf8";
+      }
+      if (viciModeBtn) {
+        viciModeBtn.style.background = isLegacy ? "#dc2626" : "#1e293b";
+        viciModeBtn.style.color = isLegacy ? "#ffffff" : "#cbd5e1";
+        viciModeBtn.style.border = isLegacy ? "1px solid #f87171" : "1px solid #475569";
+      }
+
+      // Lock out IU-Dial in Legacy Vicidial mode; unlock in IU-SIP Mode
+      if (iuDialBtn) {
+        iuDialBtn.disabled = isLegacy;
+        iuDialBtn.style.opacity = isLegacy ? "0.28" : "1";
+        iuDialBtn.style.filter = isLegacy ? "grayscale(80%)" : "none";
+        iuDialBtn.style.cursor = isLegacy ? "not-allowed" : "pointer";
+        iuDialBtn.style.pointerEvents = isLegacy ? "none" : "auto";
+        iuDialBtn.textContent = isLegacy ? "⛔ IU-Dial (Locked in Vicidial Mode)" : "IU-Dial";
+      }
+
+      // Lock out Vici Dial in IU-SIP Mode; unlock in Legacy Vicidial mode
+      if (viciDialBtn) {
+        viciDialBtn.disabled = !isLegacy;
+        viciDialBtn.style.opacity = !isLegacy ? "0.28" : "1";
+        viciDialBtn.style.filter = !isLegacy ? "grayscale(80%)" : "none";
+        viciDialBtn.style.cursor = !isLegacy ? "not-allowed" : "pointer";
+        viciDialBtn.style.pointerEvents = !isLegacy ? "none" : "auto";
+        viciDialBtn.style.background = isLegacy ? "#2563eb" : "#1e293b";
+        viciDialBtn.style.color = "#ffffff";
+        viciDialBtn.textContent = !isLegacy ? "Vici Dial (Locked in IU-SIP Mode)" : "Vici Dial";
+      }
+
+      // Lock out Client Details row (Full Name, Mobile, SA ID) in Legacy Vicidial mode
+      const detailsRow = grid.children[0]?.children[0];
+      if (detailsRow) {
+        let dOv = document.getElementById("iu-details-legacy-lockout");
+        if (isLegacy) {
+          detailsRow.style.position = "relative";
+          if (!dOv) {
+            dOv = document.createElement("div");
+            dOv.id = "iu-details-legacy-lockout";
+            dOv.style.cssText = "position:absolute; inset:-4px; background:rgba(15,23,42,0.92); border:2px dashed #ef4444; border-radius:8px; z-index:50; display:flex; align-items:center; justify-content:center; gap:8px; text-align:center; padding:8px;";
+            dOv.innerHTML = `<span style="font-size:18px;">⛔</span><span style="color:#f87171; font-weight:800; font-size:12px;">NO ENTRY — CLIENT DETAILS LOCKED IN VICIDIAL MODE</span>`;
+            detailsRow.appendChild(dOv);
+          }
+        } else if (dOv) {
+          dOv.remove();
+        }
+      }
+
+      // Lock out ONLY the sidebar WebPhone in Legacy Vicidial mode (Notes & Outcomes stay active)
+      const wp = document.getElementById("iu-webphone-bar");
+      if (wp) {
+        let ov = document.getElementById("iu-wp-legacy-lockout");
+        if (isLegacy) {
+          wp.style.position = "relative";
+          if (!ov) {
+            ov = document.createElement("div");
+            ov.id = "iu-wp-legacy-lockout";
+            ov.style.cssText = "position:absolute; inset:0; background:rgba(15,23,42,0.9); border:2px dashed #ef4444; border-radius:8px; z-index:50; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:6px;";
+            ov.innerHTML = `<div style="font-size:18px;">⛔</div><div style="color:#f87171; font-weight:800; font-size:10px;">VICIDIAL MODE ACTIVE</div>`;
+            wp.appendChild(ov);
+          }
+        } else if (ov) {
+          ov.remove();
+        }
+      }
+    }
+
+    if (iuModeBtn && viciModeBtn) {
+      applyMode(false);
+      iuModeBtn.onclick = (e) => { e.preventDefault(); applyMode(false); };
+      viciModeBtn.onclick = (e) => { e.preventDefault(); applyMode(true); };
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => setTimeout(applyV4Layout, 550));
+  setTimeout(applyV4Layout, 600);
+})();
+</script>
+<!-- IU_GLOBAL_WORKSPACE_THEME -->
+<script>
+(function() {
+  if (window.__iuGlobalThemeLoaded) return;
+  window.__iuGlobalThemeLoaded = true;
+
+  function applyGlobalWorkspacePolish() {
+    // A. Standardize Employee Status Banner to CorePoint navy/blue theme on every workspace
+    const bathBtn = Array.from(document.querySelectorAll("button, a")).find(el => /Bathroom Break/i.test(el.textContent || ""));
+    if (bathBtn) {
+      let bar = bathBtn.parentElement;
+      while (bar && bar !== document.body && !/HRS:|BUSY|EXIT/i.test(bar.textContent || "")) {
+        bar = bar.parentElement;
+      }
+      if (bar && bar !== document.body) {
+        bar.style.setProperty("background", "#0b132b", "important");
+        bar.style.setProperty("border", "1px solid #1d4ed8", "important");
+      }
+    }
+
+    // B. Auto-inject Client Note Trail on Closer & downstream workspaces whenever a client phone number is present
+    if (!window.location.pathname.includes("lead-gen") && !document.getElementById("iu-client-note-trail")) {
+      const phoneEl = document.querySelector("input[name*='phone'], input[name*='mobile'], input[readonly][value^='0'], input[readonly][value^='27']");
+      const phoneVal = (phoneEl?.value || "").replace(/[^0-9]/g, "");
+      if (phoneVal.length >= 9) {
+        fetch("/api/client-notes/" + encodeURIComponent(phoneVal), { cache: "no-store" })
+          .then(r => r.ok ? r.json() : null)
+          .then(data => {
+            const notes = data?.notes || [];
+            if (!notes.length) return;
+            const hostCard = phoneEl.closest("form, .card, section, div[style*='border']") || phoneEl.parentElement;
+            if (!hostCard || document.getElementById("iu-client-note-trail")) return;
+            const trail = document.createElement("div");
+            trail.id = "iu-client-note-trail";
+            trail.style.cssText = "margin-top:12px; background:#0f172a; border:1px solid #f59e0b; border-radius:8px; padding:10px 12px; font-size:12px;";
+            trail.innerHTML = `<div style="color:#fbbf24; font-weight:800; font-size:11px; margin-bottom:6px; letter-spacing:0.4px;">CLIENT NOTE TRAIL (STARTED AT LEAD GEN)</div>` +
+              notes.map(n => `
+                <div style="padding:6px 8px; background:#020617; border-left:3px solid #38bdf8; border-radius:4px; margin-bottom:5px;">
+                  <div style="color:#94a3b8; font-size:10px;"><strong>${n.author}</strong> (${n.role}) · ${n.ts} ${n.callback_at ? `<span style="color:#38bdf8; font-weight:700;">· CALLBACK: ${n.callback_at}</span>` : ""}</div>
+                  <div style="color:#f8fafc; margin-top:2px;">${n.notes}</div>
+                </div>
+              `).join("");
+            hostCard.appendChild(trail);
+          })
+          .catch(() => {});
+      }
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => setTimeout(applyGlobalWorkspacePolish, 450));
+  setTimeout(applyGlobalWorkspacePolish, 500);
+})();
+</script>
+{% endblock %}

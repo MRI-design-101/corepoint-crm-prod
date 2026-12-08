@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title">HR &middot; POPIA Contract Vault, Staff Governance &amp; Payroll Link</div>
+    <div class="page-sub">Restricted POPIA employee contracts, banking details, warnings, and attendance records synced directly to Sage Payroll.</div>
+  </div>
+  <a href="{{ url_for('payroll_view') }}" class="btn">OPEN INTEGRATED SAGE PAYROLL &rarr;</a>
+</div>
+
+<div class="card" style="border-color: var(--amber);">
+  <div class="card-title" style="color: var(--amber);">Add / Update POPIA Employee Contract &amp; Payroll Profile</div>
+  <form method="POST" action="{{ url_for('hr_save_employee') }}" class="form-grid">
+    <div><label>Employee Full Name *</label><input type="text" name="full_name" required /></div>
+    <div><label>13-Digit SA ID *</label><input type="text" name="id_number" maxlength="13" required /></div>
+    <div>
+      <label>Entity</label>
+      <select name="entity">
+        <option value="CPS">CorePoint Solutions (CPS)</option>
+        <option value="CWS">Clearway Solutions (CWS)</option>
+        <option value="CPS/CWS">Shared Executive / Admin</option>
+      </select>
+    </div>
+    <div><label>Department</label><input type="text" name="department" value="Operations" /></div>
+    <div><label>Job Title</label><input type="text" name="job_title" value="Specialist" /></div>
+    <div><label>Basic Salary (ZAR)</label><input type="number" step="0.01" name="basic_salary" value="12000.00" /></div>
+    <div><label>Bank Name</label><input type="text" name="bank_name" placeholder="FNB / Capitec / ABSA" /></div>
+    <div><label>Account Number</label><input type="text" name="account_number" /></div>
+    <div><label>Branch Code</label><input type="text" name="branch_code" /></div>
+    <div><label>SARS Tax Number</label><input type="text" name="tax_number" /></div>
+    <div>
+      <label>Contract Status</label>
+      <select name="contract_status">
+        <option value="SIGNED">SIGNED &amp; FILED</option>
+        <option value="PROBATION">PROBATION</option>
+        <option value="PENDING">PENDING SIGNATURE</option>
+      </select>
+    </div>
+    <div><label>Warnings Count</label><input type="number" name="warnings_count" value="0" /></div>
+    <div><label>Leave Days Taken</label><input type="number" name="leave_days_taken" value="0" /></div>
+    <div><button type="submit" class="btn" style="width:100%;">SAVE HR VAULT RECORD</button></div>
+  </form>
+</div>
+
+<div class="card">
+  <div class="card-title">POPIA Employee Contract &amp; Banking Vault ({{ employees|length }} Staff)</div>
+  <table>
+    <thead>
+      <tr><th>Employee</th><th>Entity / Dept</th><th>SA ID</th><th>Contract</th><th>Basic Salary</th><th>Bank &amp; Account</th><th>Warnings / Leave</th><th>Notes</th></tr>
+    </thead>
+    <tbody>
+      {% for e in employees %}
+      <tr>
+        <td><strong>{{ e.full_name }}</strong><br/><span style="font-size:10.5px; color:#94a3b8;">{{ e.job_title }}</span></td>
+        <td><span class="badge b-blue">{{ e.entity }}</span> {{ e.department }}</td>
+        <td>{{ e.id_number }}</td>
+        <td><span class="badge {% if e.contract_status == 'SIGNED' %}b-green{% else %}b-amber{% endif %}">{{ e.contract_status }}</span></td>
+        <td><strong>R {{ '%.2f'|format(e.basic_salary) }}</strong></td>
+        <td>{{ e.bank_name }} &middot; {{ e.account_number }} ({{ e.branch_code }})</td>
+        <td>Warnings: {{ e.warnings_count }} &middot; Leave: {{ e.leave_days_taken }}d</td>
+        <td style="font-size:11px; color:#94a3b8;">{{ e.hr_notes }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <div class="card-title">Provision CRM Operator Login</div>
+  <form method="POST" action="{{ url_for('hr_create_user') }}" class="form-grid">
+    <div><label>Username *</label><input type="text" name="username" required /></div>
+    <div><label>Full Name *</label><input type="text" name="full_name" required /></div>
+    <div>
+      <label>RBAC Role *</label>
+      <select name="role">
+        <option value="LEAD_GEN">LEAD_GEN</option>
+        <option value="CLOSER">CLOSER</option>
+        <option value="FLOOR_MANAGER">FLOOR_MANAGER</option>
+        <option value="CRM1">CRM1</option>
+        <option value="CRM2">CRM2</option>
+        <option value="CRM3">CRM3</option>
+        <option value="CRM_FINAL">CRM_FINAL</option>
+        <option value="FINANCE">FINANCE</option>
+        <option value="HR">HR</option>
+        <option value="DIRECTORS">DIRECTORS</option>
+      </select>
+    </div>
+    <div><label>Password (min 8 chars) *</label><input type="password" name="password" required /></div>
+    <div><button type="submit" class="btn" style="width:100%;">CREATE LOGIN</button></div>
+  </form>
+</div>
+<!-- IU_GLOBAL_WORKSPACE_THEME -->
+<script>
+(function() {
+  if (window.__iuGlobalThemeLoaded) return;
+  window.__iuGlobalThemeLoaded = true;
+
+  function applyGlobalWorkspacePolish() {
+    // A. Standardize Employee Status Banner to CorePoint navy/blue theme on every workspace
+    const bathBtn = Array.from(document.querySelectorAll("button, a")).find(el => /Bathroom Break/i.test(el.textContent || ""));
+    if (bathBtn) {
+      let bar = bathBtn.parentElement;
+      while (bar && bar !== document.body && !/HRS:|BUSY|EXIT/i.test(bar.textContent || "")) {
+        bar = bar.parentElement;
+      }
+      if (bar && bar !== document.body) {
+        bar.style.setProperty("background", "#0b132b", "important");
+        bar.style.setProperty("border", "1px solid #1d4ed8", "important");
+      }
+    }
+
+    // B. Auto-inject Client Note Trail on Closer & downstream workspaces whenever a client phone number is present
+    if (!window.location.pathname.includes("lead-gen") && !document.getElementById("iu-client-note-trail")) {
+      const phoneEl = document.querySelector("input[name*='phone'], input[name*='mobile'], input[readonly][value^='0'], input[readonly][value^='27']");
+      const phoneVal = (phoneEl?.value || "").replace(/[^0-9]/g, "");
+      if (phoneVal.length >= 9) {
+        fetch("/api/client-notes/" + encodeURIComponent(phoneVal), { cache: "no-store" })
+          .then(r => r.ok ? r.json() : null)
+          .then(data => {
+            const notes = data?.notes || [];
+            if (!notes.length) return;
+            const hostCard = phoneEl.closest("form, .card, section, div[style*='border']") || phoneEl.parentElement;
+            if (!hostCard || document.getElementById("iu-client-note-trail")) return;
+            const trail = document.createElement("div");
+            trail.id = "iu-client-note-trail";
+            trail.style.cssText = "margin-top:12px; background:#0f172a; border:1px solid #f59e0b; border-radius:8px; padding:10px 12px; font-size:12px;";
+            trail.innerHTML = `<div style="color:#fbbf24; font-weight:800; font-size:11px; margin-bottom:6px; letter-spacing:0.4px;">CLIENT NOTE TRAIL (STARTED AT LEAD GEN)</div>` +
+              notes.map(n => `
+                <div style="padding:6px 8px; background:#020617; border-left:3px solid #38bdf8; border-radius:4px; margin-bottom:5px;">
+                  <div style="color:#94a3b8; font-size:10px;"><strong>${n.author}</strong> (${n.role}) · ${n.ts} ${n.callback_at ? `<span style="color:#38bdf8; font-weight:700;">· CALLBACK: ${n.callback_at}</span>` : ""}</div>
+                  <div style="color:#f8fafc; margin-top:2px;">${n.notes}</div>
+                </div>
+              `).join("");
+            hostCard.appendChild(trail);
+          })
+          .catch(() => {});
+      }
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => setTimeout(applyGlobalWorkspacePolish, 450));
+  setTimeout(applyGlobalWorkspacePolish, 500);
+})();
+</script>
+{% endblock %}

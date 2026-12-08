@@ -1,0 +1,351 @@
+{% extends "base.html" %}
+{% block content %}
+
+<!-- MASTER IU-SIP FLOOR COMMAND BANNER -->
+<div style="display:flex; justify-content:space-between; align-items:center; background:#0b132b; border:1px solid #38bdf8; border-radius:10px; padding:12px 16px; margin-bottom:14px; box-shadow: 0 4px 20px rgba(56, 189, 248, 0.15);">
+  <div>
+    <div style="display:flex; align-items:center; gap:10px;">
+      <span style="font-weight:900; color:#38bdf8; font-size:13.5px; letter-spacing:0.5px;">INTELLIGENCE SIPing UNCENSORED (IU-SIP) &middot; PROBABILITY QUEUE ACTIVE</span>
+      <span style="background:#064e3b; color:#34d399; border:1px solid #10b981; padding:3px 9px; border-radius:6px; font-weight:800; font-size:11px;">
+        IU-SIP {{ iu_sip.license }}{% if iu_sip.license == 'TRIAL' %} &middot; {{ iu_sip.days_left }}D LEFT{% endif %}
+      </span>
+    </div>
+    <div style="font-size:11px; color:#94a3b8; margin-top:3px;">
+      Master Floor Command: Leads ranked by SA ID demographics &amp; peak-hour conversion probability. Controls live dialer engine across all Lead Gen &amp; Closer stations.
+    </div>
+  </div>
+  <div style="display:flex; gap:8px; align-items:center;">
+    <button type="button" onclick="iuSetFloorDialerMode('IU_SIP')" class="btn btn-sm" style="font-weight:800; font-size:11.5px; padding:7px 14px; {% if (iu_sip.floor_mode or 'IU_SIP') == 'IU_SIP' %}background:#0284c7; color:#fff; border:1px solid #38bdf8; box-shadow:0 0 12px rgba(56,189,248,0.5);{% else %}background:#1e293b; color:#94a3b8; border:1px solid #334155;{% endif %}">
+      ⚡ IU-SIP Mode {% if (iu_sip.floor_mode or 'IU_SIP') == 'IU_SIP' %}(ACTIVE){% endif %}
+    </button>
+    <button type="button" onclick="iuSetFloorDialerMode('VICIDIAL')" class="btn btn-sm" style="font-weight:800; font-size:11.5px; padding:7px 14px; {% if iu_sip.floor_mode == 'VICIDIAL' %}background:#ef4444; color:#fff; border:1px solid #f87171; box-shadow:0 0 12px rgba(239,68,68,0.5);{% else %}background:#1e293b; color:#94a3b8; border:1px solid #334155;{% endif %}">
+      📞 Legacy Vicidial {% if iu_sip.floor_mode == 'VICIDIAL' %}(ACTIVE){% endif %}
+    </button>
+  </div>
+</div>
+<script>
+window.iuSetFloorDialerMode = async function(mode) {
+  const res = await fetch('/api/iusip/floor-mode', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode: mode })
+  });
+  if (res.ok) {
+    localStorage.setItem('dialer_pref', mode);
+    location.reload();
+  } else {
+    alert('Failed to update floor dialer mode.');
+  }
+};
+</script>
+
+<div id="iu-fm-override-queue" class="card" style="border:1px solid #f59e0b; background:#0b132b; padding:12px; margin-bottom:14px;">
+  <div style="font-weight:800; color:#fbbf24; font-size:13px; margin-bottom:8px;">MANUAL DIAL OVERRIDE APPROVALS (LIVE)</div>
+  <div id="iu-fm-ov-body" style="font-size:12px; color:#94a3b8;">Checking pending requests...</div>
+</div>
+<script>
+window.iuFmReviewOverride = async function(oid, decision) {
+  await fetch('/api/iusip/override/' + oid + '/review', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ decision })
+  });
+  iuFmPollOverrides();
+};
+window.iuFmPollOverrides = async function() {
+  const body = document.getElementById('iu-fm-ov-body');
+  if (!body) return;
+  try {
+    const res = await fetch('/api/iusip/override/list');
+    if (!res.ok) return;
+    const data = await res.json();
+    const pending = (data.overrides || []).filter(x => x.status === 'PENDING');
+    if (!pending.length) {
+      body.innerHTML = '<span style="color:#64748b;">No pending manual dial override requests.</span>';
+      return;
+    }
+    body.innerHTML = pending.map(x => `
+      <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:6px 0; border-bottom:1px solid #1e293b;">
+        <div>
+          <strong style="color:#f8fafc;">${x.requester}</strong> <span style="color:#38bdf8;">(${x.role})</span>
+          wants to dial <strong style="color:#fbbf24;">${x.target_number}</strong>
+          &mdash; <span style="color:#cbd5e1;">"${x.reason}"</span>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button type="button" onclick="iuFmReviewOverride(${x.id}, 'APPROVED')" style="background:#10b981; color:#022c22; border:none; border-radius:5px; padding:4px 10px; font-weight:800; cursor:pointer; font-size:11px;">APPROVE</button>
+          <button type="button" onclick="iuFmReviewOverride(${x.id}, 'REJECTED')" style="background:#ef4444; color:#fff; border:none; border-radius:5px; padding:4px 10px; font-weight:800; cursor:pointer; font-size:11px;">REJECT</button>
+        </div>
+      </div>
+    `).join('');
+  } catch (e) {}
+};
+setInterval(iuFmPollOverrides, 5000);
+document.addEventListener("DOMContentLoaded", iuFmPollOverrides);
+</script>
+
+<div class="page-header">
+  <div>
+    <div class="page-title">Floor Manager &middot; Dual-Campaign Sales &amp; Airtime Command</div>
+    <div class="page-sub">Load Vicidial XLSX/CSV batches for CorePoint (CPS) or Clearway (CWS) and monitor One Mobile Airtime balance.</div>
+  </div>
+</div>
+
+<div style="display:grid; grid-template-columns: 1.4fr 1fr; gap:16px; margin-bottom:16px;">
+  <div class="card" style="border-color: var(--blue-glow); margin-bottom:0;">
+    <div class="card-title">Dual-Campaign Vicidial Lead Loader (XLSX / CSV)</div>
+    <form method="POST" action="{{ url_for('floor_manager_upload_list') }}" enctype="multipart/form-data" class="form-grid">
+      <div>
+        <label>Target Campaign *</label>
+        <select name="campaign" required>
+          <option value="CPS">CorePoint Solutions (CPS · Debt Review)</option>
+          <option value="CWS">Clearway Solutions (CWS · Booster/Removal)</option>
+        </select>
+      </div>
+      <div>
+        <label>Vicidial File (.xlsx / .csv) *</label>
+        <input type="file" name="lead_csv" accept=".csv,.xlsx" required />
+      </div>
+      <div>
+        <button type="submit" class="btn" style="width:100%;">LOAD DIALER BATCH</button>
+      </div>
+    </form>
+    <div style="font-size:11px; color:#94a3b8; margin-top:8px;">
+      Supports exact Vicidial export headers: <code>MOBILE, ID, FIRST NAME, SURNAME, GENDER</code> (auto-pads leading zeros on SA IDs &amp; cell numbers). Queued: <strong style="color:#38bdf8;">CPS: {{ cps_queued }}</strong> &middot; <strong style="color:#10b981;">CWS: {{ cws_queued }}</strong>
+    </div>
+  </div>
+
+  <div class="card" style="border-color: {% if airtime_low %}var(--red){% else %}var(--green){% endif %}; margin-bottom:0;">
+    <div class="card-title" style="color:{% if airtime_low %}#fecaca{% else %}#10b981{% endif %};">One Mobile Networks Airtime Telemetry</div>
+    <form method="POST" action="{{ url_for('update_airtime_balance') }}" class="form-grid">
+      <div>
+        <label>Current Balance (ZAR)</label>
+        <input type="number" step="0.01" name="airtime_balance" value="{{ '%.2f'|format(airtime_balance) }}" required />
+      </div>
+      <div>
+        <label>Alert Threshold (ZAR)</label>
+        <input type="number" step="0.01" name="airtime_threshold" value="{{ '%.2f'|format(airtime_threshold) }}" required />
+      </div>
+      <div style="display:flex; gap:6px;">
+        <button type="submit" class="btn" style="flex:1;">SAVE</button>
+        <a href="{{ config.get('airtime_url', '#') }}" target="_blank" class="btn btn-outline">PORTAL</a>
+      </div>
+    </form>
+    <div style="font-size:11px; color:#94a3b8; margin-top:8px;">
+      Status: {% if airtime_low %}<span class="badge b-red">BELOW R100 — POP-UP ALERT ACTIVE</span>{% else %}<span class="badge b-green">HEALTHY (&ge; R100)</span>{% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="kpi-grid">
+  <div class="kpi"><div class="kpi-val" style="color:var(--green);">{{ closed_cnt }}</div><div class="kpi-lbl">Closed (Accepted)</div></div>
+  <div class="kpi"><div class="kpi-val" style="color:var(--amber);">{{ pending_cnt }}</div><div class="kpi-lbl">Pending Follow-Up</div></div>
+  <div class="kpi"><div class="kpi-val" style="color:var(--red);">{{ failed_cnt }}</div><div class="kpi-lbl">Failed / Declined</div></div>
+  <div class="kpi"><div class="kpi-val" style="color:var(--blue-glow);">{{ total_list }}</div><div class="kpi-lbl">Total List Loaded</div></div>
+  <div class="kpi"><div class="kpi-val">{{ called_cnt }}</div><div class="kpi-lbl">Total Called</div></div>
+</div>
+
+<div class="card">
+  <div class="card-title">Sales Floor Roster &amp; Live Availability</div>
+  <table>
+    <thead>
+      <tr><th>Agent</th><th>Role</th><th>Connection</th><th>Floor Status</th><th>Workstation IP</th></tr>
+    </thead>
+    <tbody>
+      {% for u in sales_staff %}
+      <tr>
+        <td><strong>{{ u.full_name }}</strong></td>
+        <td><span class="badge b-blue">{{ u.role }}</span></td>
+        <td><span class="badge {% if u.online_status == 'ONLINE' %}b-green{% elif u.online_status == 'IDLE' %}b-amber{% else %}b-red{% endif %}">{{ u.online_status }}</span></td>
+        <td><span class="badge {% if u.is_available %}b-green{% else %}b-amber{% endif %}">{{ 'AVAILABLE' if u.is_available else 'ON CALL / BUSY' }}</span></td>
+        <td>{{ u.workstation_ip or '—' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <div class="card-title">Live Dual-Campaign Floor Feed</div>
+  <table>
+    <thead>
+      <tr><th>Time</th><th>Campaign</th><th>Prospect</th><th>SA ID</th><th>Lead Gen</th><th>Closer</th><th>Decision</th><th>Routing State</th></tr>
+    </thead>
+    <tbody>
+      {% for l in leads %}
+      <tr>
+        <td>{{ l.updated_at.strftime('%d %b %H:%M') }}</td>
+        <td><span class="badge {% if l.campaign == 'CWS' %}b-amber{% else %}b-blue{% endif %}">{{ l.campaign or 'CPS' }}</span></td>
+        <td><strong>{{ l.prospect_name }} {{ l.prospect_surname }}</strong></td>
+        <td>{{ l.id_number or '—' }}</td>
+        <td>{{ l.lead_gen_user.full_name if l.lead_gen_user else '—' }}</td>
+        <td>{{ l.closer_user.full_name if l.closer_user else '—' }}</td>
+        <td><span class="badge {% if l.closer_disposition == 'ACCEPT' %}b-green{% elif l.closer_disposition == 'DECLINED' %}b-red{% else %}b-amber{% endif %}">{{ l.closer_disposition }}</span></td>
+        <td><span class="badge b-blue">{{ l.staging_status }}</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card" style="margin-top:16px; border:1px solid #38bdf8;">
+  <div class="card-title" style="color:#38bdf8;">Agent Coaching Tips &middot; Pending Floor Manager Approval ({{ pending_tips|length }})</div>
+  {% if pending_tips %}
+    {% for t in pending_tips %}
+    <form method="POST" action="/floor-manager/tips/approve/{{ t.id }}" style="background:#0f172a; border:1px solid #1e293b; border-radius:8px; padding:10px; margin-bottom:10px;">
+      <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:6px;">
+        <strong>{{ t.username }} ({{ t.role }})</strong>
+        <span style="color:#94a3b8;">{{ t.snapshot }}</span>
+      </div>
+      <textarea name="tip_text" rows="2" style="width:100%; background:#1e293b; color:#f8fafc; border:1px solid #334155; border-radius:6px; padding:6px; font-size:12px;">{{ t.tip_text }}</textarea>
+      <button type="submit" style="margin-top:6px; background:#10b981; color:#022c22; border:none; border-radius:6px; padding:5px 12px; font-weight:800; font-size:11px; cursor:pointer;">APPROVE &amp; PUSH TO AGENT</button>
+    </form>
+    {% endfor %}
+  {% else %}
+    <div style="font-size:12px; color:#94a3b8;">No pending auto-generated coaching tips right now. Tips generate automatically once an agent logs 3+ dispositions today.</div>
+  {% endif %}
+</div>
+
+
+<div class="card" style="margin-top:16px; border:1px solid #ef4444;">
+  <div class="card-title" style="color:#f87171;">PC Inactivity / Idle Escalation Tickets (Top Management Action)</div>
+  {% if idle_tickets_open %}
+    {% for it in idle_tickets_open %}
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; background:#0f172a; border:1px solid #1e293b; border-radius:8px; padding:10px; margin-bottom:8px; font-size:12px;">
+      <div>
+        <strong style="color:#f8fafc;">{{ it.username }}</strong> ({{ it.role }}) &middot;
+        <span style="color:#ef4444; font-weight:700;">Idle {{ it.idle_minutes }}m</span> &middot;
+        <span style="color:#94a3b8;">{{ it.created_at }}</span>
+        {% if it.status == 'RESOLVED' %}
+          <span style="color:#10b981; font-weight:700;"> &middot; RESOLVED by {{ it.resolved_by }} ({{ it.note }})</span>
+        {% endif %}
+      </div>
+      {% if it.status == 'OPEN' %}
+      <form method="POST" action="/idle-tickets/resolve/{{ it.id }}" style="display:flex; gap:6px;">
+        <input type="text" name="resolution_note" placeholder="Action taken..." style="background:#1e293b; color:#fff; border:1px solid #334155; border-radius:6px; padding:4px 8px; font-size:11px;" />
+        <button type="submit" style="background:#10b981; color:#022c22; border:none; border-radius:6px; padding:4px 10px; font-weight:800; font-size:11px; cursor:pointer;">RESOLVE</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endfor %}
+  {% else %}
+    <div style="font-size:12px; color:#94a3b8;">Zero PC inactivity tickets logged.</div>
+  {% endif %}
+</div>
+
+<!-- IU_GLOBAL_WORKSPACE_THEME -->
+<script>
+(function() {
+  if (window.__iuGlobalThemeLoaded) return;
+  window.__iuGlobalThemeLoaded = true;
+
+  function applyGlobalWorkspacePolish() {
+    // A. Standardize Employee Status Banner to CorePoint navy/blue theme on every workspace
+    const bathBtn = Array.from(document.querySelectorAll("button, a")).find(el => /Bathroom Break/i.test(el.textContent || ""));
+    if (bathBtn) {
+      let bar = bathBtn.parentElement;
+      while (bar && bar !== document.body && !/HRS:|BUSY|EXIT/i.test(bar.textContent || "")) {
+        bar = bar.parentElement;
+      }
+      if (bar && bar !== document.body) {
+        bar.style.setProperty("background", "#0b132b", "important");
+        bar.style.setProperty("border", "1px solid #1d4ed8", "important");
+      }
+    }
+
+    // B. Auto-inject Client Note Trail on Closer & downstream workspaces whenever a client phone number is present
+    if (!window.location.pathname.includes("lead-gen") && !document.getElementById("iu-client-note-trail")) {
+      const phoneEl = document.querySelector("input[name*='phone'], input[name*='mobile'], input[readonly][value^='0'], input[readonly][value^='27']");
+      const phoneVal = (phoneEl?.value || "").replace(/[^0-9]/g, "");
+      if (phoneVal.length >= 9) {
+        fetch("/api/client-notes/" + encodeURIComponent(phoneVal), { cache: "no-store" })
+          .then(r => r.ok ? r.json() : null)
+          .then(data => {
+            const notes = data?.notes || [];
+            if (!notes.length) return;
+            const hostCard = phoneEl.closest("form, .card, section, div[style*='border']") || phoneEl.parentElement;
+            if (!hostCard || document.getElementById("iu-client-note-trail")) return;
+            const trail = document.createElement("div");
+            trail.id = "iu-client-note-trail";
+            trail.style.cssText = "margin-top:12px; background:#0f172a; border:1px solid #f59e0b; border-radius:8px; padding:10px 12px; font-size:12px;";
+            trail.innerHTML = `<div style="color:#fbbf24; font-weight:800; font-size:11px; margin-bottom:6px; letter-spacing:0.4px;">CLIENT NOTE TRAIL (STARTED AT LEAD GEN)</div>` +
+              notes.map(n => `
+                <div style="padding:6px 8px; background:#020617; border-left:3px solid #38bdf8; border-radius:4px; margin-bottom:5px;">
+                  <div style="color:#94a3b8; font-size:10px;"><strong>${n.author}</strong> (${n.role}) · ${n.ts} ${n.callback_at ? `<span style="color:#38bdf8; font-weight:700;">· CALLBACK: ${n.callback_at}</span>` : ""}</div>
+                  <div style="color:#f8fafc; margin-top:2px;">${n.notes}</div>
+                </div>
+              `).join("");
+            hostCard.appendChild(trail);
+          })
+          .catch(() => {});
+      }
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => setTimeout(applyGlobalWorkspacePolish, 450));
+  setTimeout(applyGlobalWorkspacePolish, 500);
+})();
+</script>
+<!-- IU_DROP5_PACING_PANEL -->
+<div id="iu-drop5-pacing-panel" style="background:#0b132b; border:1px solid #1d4ed8; border-radius:10px; padding:14px; margin:14px 0;">
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+    <strong style="color:#38bdf8; font-size:14px;">DROP 5 · AUTO-DIALER PACING, AMD &amp; FLOOR WALLBOARD</strong>
+    <a href="/wallboard" target="_blank" style="background:#0284c7; color:#fff; text-decoration:none; border-radius:6px; padding:6px 12px; font-weight:800; font-size:11px;">OPEN LIVE TV WALLBOARD ↗</a>
+  </div>
+  <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; font-size:12px;">
+    <label style="color:#cbd5e1;">MODE:
+      <select id="d5-mode" style="background:#0f172a; color:#fff; border:1px solid #334155; border-radius:5px; padding:5px 8px; margin-left:4px;">
+        <option value="PREVIEW">PREVIEW (1.0x)</option>
+        <option value="PROGRESSIVE">PROGRESSIVE (1.5x)</option>
+        <option value="POWER">POWER (2.0x)</option>
+        <option value="PREDICTIVE">PREDICTIVE (3.0x)</option>
+      </select>
+    </label>
+    <label style="color:#cbd5e1;">MAX ABANDON %:
+      <input id="d5-cap" type="number" step="0.5" min="1" max="10" value="3.0" style="width:60px; background:#0f172a; color:#fff; border:1px solid #334155; border-radius:5px; padding:5px; margin-left:4px;" />
+    </label>
+    <label style="color:#cbd5e1; display:inline-flex; align-items:center; gap:5px;">
+      <input id="d5-amd" type="checkbox" checked /> AMD (Voicemail Filter)
+    </label>
+    <label style="color:#fbbf24; display:inline-flex; align-items:center; gap:5px;">
+      <input id="d5-paused" type="checkbox" /> PAUSE DIALER
+    </label>
+    <button type="button" onclick="iuSavePacing()" style="background:#10b981; color:#022c22; border:none; border-radius:6px; padding:6px 14px; font-weight:800; cursor:pointer; font-size:11px;">APPLY PACING</button>
+    <span id="d5-status" style="color:#94a3b8; font-size:11px;"></span>
+  </div>
+</div>
+<script>
+(function() {
+  async function loadPacing() {
+    try {
+      const r = await fetch("/api/iusip/pacing", { cache: "no-store" });
+      if (!r.ok) return;
+      const d = await r.json();
+      document.getElementById("d5-mode").value = d.dial_mode;
+      document.getElementById("d5-cap").value = d.max_abandon_pct;
+      document.getElementById("d5-amd").checked = d.amd_enabled;
+      document.getElementById("d5-paused").checked = d.is_paused;
+      document.getElementById("d5-status").textContent = `Updated by ${d.updated_by} @ ${d.updated_at}`;
+    } catch (e) {}
+  }
+  window.iuSavePacing = async function() {
+    const mode = document.getElementById("d5-mode").value;
+    const ratioMap = { PREVIEW: 1.0, PROGRESSIVE: 1.5, POWER: 2.0, PREDICTIVE: 3.0 };
+    const r = await fetch("/api/iusip/pacing", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        dial_mode: mode,
+        dial_ratio: ratioMap[mode] || 1.0,
+        max_abandon_pct: parseFloat(document.getElementById("d5-cap").value || "3.0"),
+        amd_enabled: document.getElementById("d5-amd").checked,
+        is_paused: document.getElementById("d5-paused").checked
+      })
+    });
+    const d = await r.json();
+    if (!r.ok) return alert(d.error || "Failed to update pacing.");
+    document.getElementById("d5-status").textContent = `Saved: ${d.dial_mode} (${d.dial_ratio}x) · AMD ${d.amd_enabled ? "ON" : "OFF"}`;
+  };
+  document.addEventListener("DOMContentLoaded", loadPacing);
+  setTimeout(loadPacing, 350);
+})();
+</script>
+{% endblock %}

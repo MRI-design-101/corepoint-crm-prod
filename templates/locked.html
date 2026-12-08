@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>SYSTEM SUSPENDED — Intelligence Uncensored</title>
+  <style>
+    body { background: #050811; color: #f8fafc; font-family: 'Segoe UI', system-ui, sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; }
+    .lock-card { max-width: 520px; background: #0f172a; border: 2px solid #ef4444; border-radius: 14px; padding: 34px; text-align: center; }
+    h1 { color: #ef4444; font-size: 21px; margin-bottom: 12px; letter-spacing: 0.8px; }
+    p { color: #cbd5e1; font-size: 14px; line-height: 1.6; margin-bottom: 20px; }
+    a { color: #38bdf8; text-decoration: none; font-size: 12px; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="lock-card">
+    <h1>ENVIRONMENT HARD-LOCKED (MSA SECTION 8.1)</h1>
+    <p>{{ config.get('lock_reason', 'Scheduled tranche clearance overdue.') }}</p>
+    <p style="font-size:12px; color:#94a3b8;">Contact Intelligence Uncensored (Pty) Ltd · mri@intellisored.com</p>
+    <a href="{{ url_for('logout') }}">Return to Login</a>
+  </div>
+<!-- IU_UNIFIED_NATIVE_AND_OVERRIDE -->
+<script>
+(function() {
+  if (window.__iuUnifiedLoaded) return;
+  window.__iuUnifiedLoaded = true;
+
+  // 1. Mount Manual Number Override Bar right under #iu-webphone-bar on Lead Gen & Closer
+  function mountOverrideBar() {}
+
+  window.iuRequestOverride = async function() {
+    const num = (document.getElementById("iu-ov-num")?.value || "").trim();
+    const reason = (document.getElementById("iu-ov-reason")?.value || "").trim();
+    const res = await fetch("/api/iusip/override/request", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ target_number: num, reason: reason })
+    });
+    const data = await res.json();
+    if (!res.ok) return alert(data.error || "Request failed.");
+    document.getElementById("iu-ov-num").value = "";
+    document.getElementById("iu-ov-reason").value = "";
+    iuPollMyOverrides();
+  };
+
+  window.iuDialApprovedOverride = async function(oid, num) {
+    const res = await fetch("/api/iusip/override/" + oid + "/consume", { method: "POST" });
+    const data = await res.json();
+    if (!res.ok) return alert(data.error || "Override expired or already used.");
+    if (typeof window.iuSipDialNumber === "function") {
+      window.iuSipDialNumber(num);
+    }
+    iuPollMyOverrides();
+  };
+
+  window.iuPollMyOverrides = async function() {
+    const box = document.getElementById("iu-ov-status");
+    if (!box) return;
+    try {
+      const res = await fetch("/api/iusip/override/list", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      const list = data.overrides || [];
+      const approved = list.find(x => x.status === "APPROVED");
+      const pending = list.find(x => x.status === "PENDING");
+      if (approved) {
+        box.innerHTML = `<button type="button" onclick="iuDialApprovedOverride(${approved.id}, '${approved.target_number}')" style="background:#10b981; color:#022c22; border:none; border-radius:5px; padding:5px 12px; font-weight:800; cursor:pointer; font-size:11px;">APPROVED: DIAL ${approved.target_number}</button>`;
+      } else if (pending) {
+        box.innerHTML = `<span style="color:#fbbf24; font-weight:700;">PENDING FM APPROVAL: ${pending.target_number}</span>`;
+      } else {
+        box.innerHTML = "";
+      }
+    } catch (e) {}
+  };
+
+  // 2. Native Baresip Local Daemon Bridge (http://127.0.0.1:8765)
+  let nativeOnline = false, lastState = "";
+
+  async function pollNative() {
+    mountOverrideBar();
+    try {
+      const r = await fetch("http://127.0.0.1:8765/status", { cache: "no-store" });
+      if (!r.ok) throw 0;
+      const st = await r.json();
+      nativeOnline = Boolean(st.registered);
+      const sEl = document.getElementById("wp-status");
+      const mEl = document.getElementById("wp-btn-mute");
+      const hEl = document.getElementById("wp-btn-hangup");
+      if (!sEl) return;
+      if (st.call_state && st.call_state !== "IDLE") {
+        sEl.innerHTML = `<strong style="color:#38bdf8;">${st.call_state} ${st.active_number || ""}</strong>`;
+        if (mEl) { mEl.style.display = "inline-block"; mEl.textContent = st.muted ? "UNMUTE" : "MUTE"; }
+        if (hEl) hEl.style.display = "inline-block";
+      } else if (nativeOnline) {
+        if (lastState !== "READY") {
+          sEl.innerHTML = "<strong style=\"color:#10b981;\">NATIVE AGENT READY (PCMA)</strong>";
+        }
+        if (mEl) mEl.style.display = "none";
+        if (hEl) hEl.style.display = "none";
+      }
+      lastState = (st.call_state === "IDLE" && nativeOnline) ? "READY" : st.call_state;
+    } catch (e) {
+      nativeOnline = false;
+    }
+  }
+
+  function hookDialers() {
+    if (window.iuSipDialNumber && !window.iuSipDialNumber.__nativeWrapped) {
+      const origDial = window.iuSipDialNumber;
+      const wrapped = async function(raw) {
+        if (!nativeOnline) return origDial(raw);
+        const cRes = await fetch("/api/iusip/next-callerid", { method: "POST" });
+        const cData = await cRes.json();
+        const num = String(raw).replace(/[^0-9]/g, "");
+        const cEl = document.getElementById("wp-cid");
+        if (cEl) cEl.textContent = `CID: ${cData.did} (${cData.used || 1}/${cData.cap || 90})`;
+        await fetch("http://127.0.0.1:8765/dial", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ number: num })
+        });
+        pollNative();
+      };
+      wrapped.__nativeWrapped = true;
+      window.iuSipDialNumber = wrapped;
+    }
+    if (window.iuSipToggleMute && !window.iuSipToggleMute.__nativeWrapped) {
+      const origMute = window.iuSipToggleMute;
+      const wrappedMute = async function() {
+        if (!nativeOnline) return origMute();
+        await fetch("http://127.0.0.1:8765/mute", { method: "POST" });
+        pollNative();
+      };
+      wrappedMute.__nativeWrapped = true;
+      window.iuSipToggleMute = wrappedMute;
+    }
+    if (window.iuSipHangup && !window.iuSipHangup.__nativeWrapped) {
+      const origHang = window.iuSipHangup;
+      const wrappedHang = async function() {
+        if (!nativeOnline) return origHang();
+        await fetch("http://127.0.0.1:8765/hangup", { method: "POST" });
+        pollNative();
+      };
+      wrappedHang.__nativeWrapped = true;
+      window.iuSipHangup = wrappedHang;
+    }
+  }
+
+  setInterval(() => { hookDialers(); pollNative(); }, 1000);
+  setInterval(iuPollMyOverrides, 4000);
+  document.addEventListener("DOMContentLoaded", () => { mountOverrideBar(); hookDialers(); pollNative(); });
+  setTimeout(() => { mountOverrideBar(); hookDialers(); pollNative(); }, 250);
+})();
+</script>
+<!-- IU_SIDEBAR_OVERRIDE_AND_APPROVALS -->
+<script>
+(function() {
+  if (window.__iuSidebarOverrideMounted) return;
+  window.__iuSidebarOverrideMounted = true;
+
+  function findSidebarContainer() {
+    const navs = document.querySelectorAll("aside, nav, .sidebar, #sidebar");
+    for (const n of navs) {
+      if (n.offsetHeight > 200) return n;
+    }
+    return document.body;
+  }
+
+  function mountSidebarOverride() {
+    const oldBar = document.getElementById("iu-override-bar");
+    if (oldBar) oldBar.remove();
+    if (document.getElementById("iu-sidebar-override")) return;
+
+    const host = findSidebarContainer();
+    const box = document.createElement("div");
+    box.id = "iu-sidebar-override";
+    box.style.cssText = "background:#0b132b; border:1px solid #f59e0b; border-radius:8px; padding:10px; margin:12px 8px; font-size:11px;";
+    box.innerHTML = `
+      <div style="color:#fbbf24; font-weight:800; margin-bottom:6px; letter-spacing:0.4px;">MANUAL DIAL OVERRIDE</div>
+      <input id="iu-ov-num" type="text" placeholder="Number (e.g. 0821234567)" style="width:100%; box-sizing:border-box; background:#0f172a; color:#fff; border:1px solid #334155; border-radius:5px; padding:5px 7px; margin-bottom:5px; font-size:11px;" />
+      <input id="iu-ov-reason" type="text" placeholder="Mandatory reason..." style="width:100%; box-sizing:border-box; background:#0f172a; color:#fff; border:1px solid #334155; border-radius:5px; padding:5px 7px; margin-bottom:6px; font-size:11px;" />
+      <button type="button" onclick="iuRequestOverride()" style="width:100%; background:#f59e0b; color:#1c1917; border:none; border-radius:5px; padding:6px; font-weight:800; cursor:pointer; font-size:11px;">REQUEST APPROVAL</button>
+      <div id="iu-ov-status" style="margin-top:6px; color:#94a3b8; font-size:11px;"></div>
+      <div id="iu-ov-approvals" style="margin-top:8px;"></div>
+    `;
+    const extHeader = Array.from(host.querySelectorAll("*")).find(el => /external links/i.test(el.textContent || "") && el.children.length === 0);
+    if (extHeader && extHeader.parentElement) {
+      extHeader.parentElement.insertAdjacentElement("afterend", box);
+    } else {
+      host.appendChild(box);
+    }
+    iuPollMyOverrides();
+  }
+
+  window.iuRequestOverride = async function() {
+    const num = (document.getElementById("iu-ov-num")?.value || "").trim();
+    const reason = (document.getElementById("iu-ov-reason")?.value || "").trim();
+    const res = await fetch("/api/iusip/override/request", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ target_number: num, reason: reason })
+    });
+    const data = await res.json();
+    if (!res.ok) return alert(data.error || "Request failed.");
+    document.getElementById("iu-ov-num").value = "";
+    document.getElementById("iu-ov-reason").value = "";
+    iuPollMyOverrides();
+  };
+
+  window.iuDecideOverride = async function(oid, decision) {
+    const res = await fetch("/api/iusip/override/" + oid + "/decide", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ decision })
+    });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      return alert(d.error || "Failed to update override.");
+    }
+    iuPollMyOverrides();
+  };
+
+  window.iuDialApprovedOverride = async function(oid, num) {
+    const res = await fetch("/api/iusip/override/" + oid + "/consume", { method: "POST" });
+    const data = await res.json();
+    if (!res.ok) return alert(data.error || "Override expired or already used.");
+    if (typeof window.iuSipDialNumber === "function") {
+      window.iuSipDialNumber(num);
+    } else {
+      await fetch("http://127.0.0.1:8765/dial", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ number: num })
+      });
+    }
+    iuPollMyOverrides();
+  };
+
+  window.iuPollMyOverrides = async function() {
+    const box = document.getElementById("iu-ov-status");
+    const appBox = document.getElementById("iu-ov-approvals");
+    if (!box) return;
+    try {
+      const res = await fetch("/api/iusip/override/list", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      const list = data.overrides || [];
+      const approved = list.find(x => x.status === "APPROVED");
+      const pending = list.find(x => x.status === "PENDING");
+      if (approved) {
+        box.innerHTML = `<button type="button" onclick="iuDialApprovedOverride(${approved.id}, '${approved.target_number}')" style="width:100%; background:#10b981; color:#022c22; border:none; border-radius:5px; padding:6px; font-weight:800; cursor:pointer; font-size:11px;">APPROVED: DIAL ${approved.target_number}</button>`;
+      } else if (pending) {
+        box.innerHTML = `<span style="color:#fbbf24; font-weight:700;">PENDING ${pending.approver_role}: ${pending.target_number}</span>`;
+      } else {
+        box.innerHTML = "";
+      }
+
+      const pendApprovals = data.pending_approvals || [];
+      if (appBox) {
+        if (!pendApprovals.length) {
+          appBox.innerHTML = "";
+        } else {
+          appBox.innerHTML = `<div style="border-top:1px solid #334155; padding-top:6px; color:#38bdf8; font-weight:800; margin-bottom:4px;">APPROVAL QUEUE (${pendApprovals.length})</div>` +
+            pendApprovals.map(p => `
+              <div style="background:#0f172a; border:1px solid #334155; border-radius:5px; padding:6px; margin-bottom:5px;">
+                <div style="color:#f8fafc; font-weight:700;">${p.requester} (${p.requester_role})</div>
+                <div style="color:#fbbf24;">${p.target_number} · ${p.time}</div>
+                <div style="color:#cbd5e1; margin:3px 0;">${p.reason}</div>
+                <div style="display:flex; gap:4px;">
+                  <button type="button" onclick="iuDecideOverride(${p.id}, 'APPROVED')" style="flex:1; background:#10b981; color:#022c22; border:none; border-radius:4px; padding:4px; font-weight:800; cursor:pointer; font-size:10px;">APPROVE</button>
+                  <button type="button" onclick="iuDecideOverride(${p.id}, 'REJECTED')" style="flex:1; background:#ef4444; color:#fff; border:none; border-radius:4px; padding:4px; font-weight:800; cursor:pointer; font-size:10px;">REJECT</button>
+                </div>
+              </div>
+            `).join("");
+        }
+      }
+    } catch (e) {}
+  };
+
+  setInterval(iuPollMyOverrides, 4000);
+  document.addEventListener("DOMContentLoaded", mountSidebarOverride);
+  setTimeout(mountSidebarOverride, 300);
+})();
+</script>
+<!-- IU_GLOBAL_DAILY_FOCUS_AND_WEBPHONE -->
+<script>
+(function() {
+  if (window.__iuGlobalFocusLoaded) return;
+  window.__iuGlobalFocusLoaded = true;
+
+  // Global Error Reporter -> immediately logs to Root Console
+  window.iuReportError = function(source, message, details) {
+    try {
+      fetch("/api/root/log-error", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          source: source || "FRONTEND",
+          message: String(message || "Unknown error"),
+          details: String(details || ""),
+          url: window.location.pathname
+        })
+      }).catch(() => {});
+    } catch (e) {}
+  };
+
+  window.addEventListener("error", (ev) => {
+    window.iuReportError("JS_ERROR", ev.message || "Script error", `${ev.filename || ""}:${ev.lineno || ""}`);
+  });
+  window.addEventListener("unhandledrejection", (ev) => {
+    window.iuReportError("PROMISE_REJECTION", String(ev.reason || "Unhandled rejection"), "");
+  });
+
+  // A. Daily Focus sync & forced daily update for HR Desk / Directors on 1st sign-in
+  async function syncDailyFocus() {
+    try {
+      const r = await fetch("/api/daily-focus", { cache: "no-store" });
+      if (!r.ok) return;
+      const d = await r.json();
+      document.querySelectorAll("div, span, p").forEach(el => {
+        if (el.textContent && el.textContent.includes("DAILY FOCUS:") && el.children.length <= 2) {
+          el.innerHTML = `<strong style="color:#38bdf8;">DAILY FOCUS:</strong> ${d.message}`;
+        }
+      });
+      if (d.can_edit && !d.is_set_today && !document.getElementById("iu-daily-focus-modal")) {
+        const modal = document.createElement("div");
+        modal.id = "iu-daily-focus-modal";
+        modal.style.cssText = "position:fixed; inset:0; background:rgba(2,6,23,0.88); z-index:99999; display:flex; align-items:center; justify-content:center;";
+        modal.innerHTML = `
+          <div style="background:#0f172a; border:2px solid #f59e0b; border-radius:12px; padding:22px; width:480px; max-width:92vw; color:#f8fafc;">
+            <div style="color:#fbbf24; font-weight:800; font-size:15px; margin-bottom:6px;">MANDATORY DAILY FOCUS UPDATE</div>
+            <div style="color:#cbd5e1; font-size:12px; margin-bottom:12px;">First HR Desk / Director sign-in of the day detected. Set today's floor-wide Daily Focus to unlock the workspace:</div>
+            <textarea id="iu-df-input" rows="3" style="width:100%; box-sizing:border-box; background:#020617; color:#fff; border:1px solid #38bdf8; border-radius:6px; padding:10px; font-size:13px; margin-bottom:12px;">${d.message}</textarea>
+            <button type="button" id="iu-df-save" style="width:100%; background:#10b981; color:#022c22; border:none; border-radius:6px; padding:10px; font-weight:800; cursor:pointer; font-size:13px;">PUBLISH TODAY'S DAILY FOCUS</button>
+          </div>
+        `;
+        document.body.appendChild(modal);
+        document.getElementById("iu-df-save").onclick = async () => {
+          const msg = (document.getElementById("iu-df-input").value || "").trim();
+          const res = await fetch("/api/daily-focus", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ message: msg })
+          });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            window.iuReportError("DAILY_FOCUS", err.error || "Failed to save Daily Focus", "");
+            return alert(err.error || "Failed to save Daily Focus.");
+          }
+          modal.remove();
+          syncDailyFocus();
+        };
+      }
+    } catch (e) {}
+  }
+
+  // B. Dock WebPhone in Left Sidebar with original dark theme & exact stacked layout
+  function dockWebphoneToSidebar() {
+    const wp = document.getElementById("iu-webphone-bar");
+    if (!wp || wp.dataset.dockedV2 === "1") return;
+    const sidebar = document.querySelector("aside, nav, .sidebar, #sidebar");
+    if (!sidebar) return;
+    wp.dataset.dockedV2 = "1";
+    wp.style.cssText = "background:#0b132b; border:1px solid #10b981; border-radius:8px; padding:10px; margin:8px; font-size:11px; display:flex; flex-direction:column; gap:5px;";
+
+    const existingCid = document.getElementById("wp-cid")?.textContent?.trim() || "CID: Standby";
+    const existingStatus = document.getElementById("wp-status")?.textContent?.trim() || "READY (SIP/38215)";
+
+    wp.innerHTML = `
+      <div style="color:#10b981; font-weight:800; font-size:12px; letter-spacing:0.4px;">I - SIP - U WebPHONE</div>
+      <div id="wp-status" style="color:#34d399; font-weight:700; font-size:11px;">${existingStatus}</div>
+      <div id="wp-cid" style="color:#38bdf8; font-size:11px; font-weight:600;">${existingCid}</div>
+      <div style="display:flex; gap:6px; margin-top:4px;">
+        <button id="wp-btn-mute" type="button" onclick="iuSipToggleMute()" style="flex:1; background:#1e293b; color:#f8fafc; border:1px solid #475569; border-radius:5px; padding:5px 6px; font-weight:700; cursor:pointer; font-size:11px;">Mute</button>
+        <button id="wp-btn-hangup" type="button" onclick="iuSipHangup()" style="flex:1; background:#dc2626; color:#fff; border:none; border-radius:5px; padding:5px 6px; font-weight:700; cursor:pointer; font-size:11px;">Hang up</button>
+      </div>
+    `;
+
+    const trackEl = Array.from(sidebar.querySelectorAll("*")).find(el => /TRACK A|SALES FLOOR/i.test(el.textContent || "") && el.children.length === 0);
+    if (trackEl && trackEl.parentElement) {
+      trackEl.parentElement.insertBefore(wp, trackEl);
+    } else {
+      sidebar.prepend(wp);
+    }
+  }
+
+  // C. Preflight-free Native Baresip Dial / Mute / Hangup (text/plain avoids HTTPS->localhost CORS preflight block)
+  function lockNativeDial() {
+    if (!window.iuSipDialNumber || !window.iuSipDialNumber.__iuNativeV2) {
+      const wrapped = async function(raw) {
+        const num = String(raw || "").replace(/[^0-9]/g, "");
+        if (!num) return;
+        try {
+          const cRes = await fetch("/api/iusip/next-callerid", { method: "POST" });
+          const cData = await cRes.json().catch(() => ({}));
+          const cEl = document.getElementById("wp-cid");
+          if (cEl && cData.did) cEl.textContent = `CID: ${cData.did} (${cData.used || 1}/${cData.cap || 90})`;
+          const dRes = await fetch("http://127.0.0.1:8765/dial", {
+            method: "POST",
+            headers: { "Content-Type": "text/plain" },
+            body: JSON.stringify({ number: num })
+          });
+          if (!dRes.ok) {
+            const msg = `Native Agent HTTP ${dRes.status} dialing ${num}`;
+            window.iuReportError("IU_SIP_AGENT", msg, "");
+            alert("Native Softphone Agent is not registered. Logged to Root Console.");
+          }
+        } catch (e) {
+          window.iuReportError("IU_SIP_AGENT", "Cannot reach local IU-SIP Native Agent (127.0.0.1:8765)", String(e));
+          alert("Cannot reach local IU-SIP Native Agent (127.0.0.1:8765). Error logged to Root Console.");
+        }
+      };
+      wrapped.__iuNativeV2 = true;
+      window.iuSipDialNumber = wrapped;
+    }
+
+    window.iuSipToggleMute = async function() {
+      try {
+        await fetch("http://127.0.0.1:8765/mute", { method: "POST", headers: { "Content-Type": "text/plain" }, body: "{}" });
+      } catch (e) { window.iuReportError("IU_SIP_AGENT", "Mute failed", String(e)); }
+    };
+
+    window.iuSipHangup = async function() {
+      try {
+        await fetch("http://127.0.0.1:8765/hangup", { method: "POST", headers: { "Content-Type": "text/plain" }, body: "{}" });
+      } catch (e) { window.iuReportError("IU_SIP_AGENT", "Hangup failed", String(e)); }
+    };
+  }
+
+  document.addEventListener("DOMContentLoaded", () => { syncDailyFocus(); dockWebphoneToSidebar(); lockNativeDial(); });
+  setTimeout(() => { syncDailyFocus(); dockWebphoneToSidebar(); lockNativeDial(); }, 300);
+  setInterval(lockNativeDial, 1500);
+})();
+</script>
+<!-- IU_GLOBAL_WORKSPACE_THEME -->
+<script>
+(function() {
+  if (window.__iuGlobalThemeLoaded) return;
+  window.__iuGlobalThemeLoaded = true;
+
+  function applyGlobalWorkspacePolish() {
+    // A. Standardize Employee Status Banner to CorePoint navy/blue theme on every workspace
+    const bathBtn = Array.from(document.querySelectorAll("button, a")).find(el => /Bathroom Break/i.test(el.textContent || ""));
+    if (bathBtn) {
+      let bar = bathBtn.parentElement;
+      while (bar && bar !== document.body && !/HRS:|BUSY|EXIT/i.test(bar.textContent || "")) {
+        bar = bar.parentElement;
+      }
+      if (bar && bar !== document.body) {
+        bar.style.setProperty("background", "#0b132b", "important");
+        bar.style.setProperty("border", "1px solid #1d4ed8", "important");
+      }
+    }
+
+    // B. Auto-inject Client Note Trail on Closer & downstream workspaces whenever a client phone number is present
+    if (!window.location.pathname.includes("lead-gen") && !document.getElementById("iu-client-note-trail")) {
+      const phoneEl = document.querySelector("input[name*='phone'], input[name*='mobile'], input[readonly][value^='0'], input[readonly][value^='27']");
+      const phoneVal = (phoneEl?.value || "").replace(/[^0-9]/g, "");
+      if (phoneVal.length >= 9) {
+        fetch("/api/client-notes/" + encodeURIComponent(phoneVal), { cache: "no-store" })
+          .then(r => r.ok ? r.json() : null)
+          .then(data => {
+            const notes = data?.notes || [];
+            if (!notes.length) return;
+            const hostCard = phoneEl.closest("form, .card, section, div[style*='border']") || phoneEl.parentElement;
+            if (!hostCard || document.getElementById("iu-client-note-trail")) return;
+            const trail = document.createElement("div");
+            trail.id = "iu-client-note-trail";
+            trail.style.cssText = "margin-top:12px; background:#0f172a; border:1px solid #f59e0b; border-radius:8px; padding:10px 12px; font-size:12px;";
+            trail.innerHTML = `<div style="color:#fbbf24; font-weight:800; font-size:11px; margin-bottom:6px; letter-spacing:0.4px;">CLIENT NOTE TRAIL (STARTED AT LEAD GEN)</div>` +
+              notes.map(n => `
+                <div style="padding:6px 8px; background:#020617; border-left:3px solid #38bdf8; border-radius:4px; margin-bottom:5px;">
+                  <div style="color:#94a3b8; font-size:10px;"><strong>${n.author}</strong> (${n.role}) · ${n.ts} ${n.callback_at ? `<span style="color:#38bdf8; font-weight:700;">· CALLBACK: ${n.callback_at}</span>` : ""}</div>
+                  <div style="color:#f8fafc; margin-top:2px;">${n.notes}</div>
+                </div>
+              `).join("");
+            hostCard.appendChild(trail);
+          })
+          .catch(() => {});
+      }
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => setTimeout(applyGlobalWorkspacePolish, 450));
+  setTimeout(applyGlobalWorkspacePolish, 500);
+})();
+</script>
+</body>
+</html>

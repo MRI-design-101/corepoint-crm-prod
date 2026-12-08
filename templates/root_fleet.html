@@ -1,0 +1,229 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+  .c2-header {
+    display: flex; justify-content: space-between; align-items: center;
+    background: linear-gradient(90deg, #070d1e 0%, #0d1a38 100%);
+    border: 1px solid #00f0ff; border-radius: 12px; padding: 20px 24px;
+    margin-bottom: 22px; box-shadow: 0 0 25px rgba(0, 240, 255, 0.15);
+  }
+  .c2-title { font-size: 22px; font-weight: 800; color: #00f0ff; letter-spacing: 1px; display: flex; align-items: center; gap: 10px; }
+  .c2-sub { font-size: 13px; color: var(--text-muted); margin-top: 4px; }
+  .btn-c2 {
+    background: #00f0ff; color: #040711; font-weight: 800; font-size: 12px;
+    padding: 10px 18px; border-radius: 8px; border: none; cursor: pointer;
+    text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
+    transition: all 0.2s;
+  }
+  .btn-c2:hover { background: #72efdd; box-shadow: 0 0 15px rgba(0, 240, 255, 0.4); }
+  .btn-gold { background: #ffd166; color: #000; }
+  .btn-gold:hover { background: #ffe08a; }
+  .btn-crimson { background: #ff4d4d; color: #fff; }
+  .btn-crimson:hover { background: #ff6b6b; }
+  .btn-outline { background: transparent; border: 1px solid #00f0ff; color: #00f0ff; }
+  .btn-outline:hover { background: rgba(0, 240, 255, 0.15); }
+
+  .bulk-bar {
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 18px; display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 12px; margin-bottom: 22px;
+  }
+  .bulk-title { font-size: 13px; font-weight: 700; color: #ffd166; letter-spacing: 1px; text-transform: uppercase; }
+
+  .badge-lap { background: rgba(255, 209, 102, 0.15); color: #ffd166; border: 1px solid rgba(255, 209, 102, 0.4); }
+  .badge-desk { background: rgba(0, 240, 255, 0.15); color: #00f0ff; border: 1px solid rgba(0, 240, 255, 0.4); }
+  .badge-online { background: rgba(16, 185, 129, 0.2); color: #10b981; border: 1px solid #10b981; }
+  .badge-offline { background: rgba(239, 68, 68, 0.2); color: #ef4444; border: 1px solid #ef4444; }
+
+  .action-btn-sm {
+    padding: 4px 10px; font-size: 11px; font-weight: 700; border-radius: 5px;
+    border: 1px solid var(--border); background: var(--bg-input); color: var(--text-main);
+    cursor: pointer; transition: all 0.15s; margin-right: 4px;
+  }
+  .action-btn-sm:hover { border-color: #00f0ff; color: #00f0ff; background: rgba(0, 240, 255, 0.1); }
+  .action-btn-sm.reb:hover { border-color: #ffd166; color: #ffd166; }
+  .action-btn-sm.lck:hover { border-color: #ef4444; color: #ef4444; }
+
+  .cli-terminal {
+    background: #02040a; border: 1px solid #1a2a47; border-radius: 10px;
+    padding: 16px; margin-top: 24px; font-family: "Courier New", monospace;
+  }
+  .cli-output {
+    background: #060a14; border: 1px solid #142038; border-radius: 6px;
+    padding: 12px; margin-top: 12px; max-height: 280px; overflow-y: auto;
+    color: #72efdd; font-size: 12px; white-space: pre-wrap; display: none;
+  }
+  .toast {
+    position: fixed; bottom: 25px; right: 25px; padding: 14px 22px;
+    background: #0b1426; border: 1px solid #00f0ff; border-radius: 8px;
+    color: #fff; font-weight: 700; font-size: 13px; box-shadow: 0 0 25px rgba(0, 240, 255, 0.3);
+    display: none; z-index: 99999;
+  }
+</style>
+
+<div id="c2Toast" class="toast">Action dispatched successfully.</div>
+
+<div class="c2-header">
+  <div>
+    <div class="c2-title">⚡ ROOT MASTER FLEET CONTROLLER</div>
+    <div class="c2-sub">Dedicated Executive Command Deck · Autonomous Hardware Telemetry, Remote Execution &amp; Floor Orchestration</div>
+  </div>
+  <div style="display:flex; gap:10px;">
+    <button class="btn-c2 btn-outline" onclick="pollTelemetry()">↻ Live Refresh</button>
+    <a href="{{ url_for('directors_view') }}" class="btn-c2 btn-gold">🏢 Switch to Directors Pipeline</a>
+  </div>
+</div>
+
+<div class="kpi-grid">
+  <div class="kpi"><div class="kpi-val" id="kpiTotal">30</div><div class="kpi-lbl">Total Registered Silicon</div></div>
+  <div class="kpi"><div class="kpi-val" style="color:#00f0ff;" id="kpiOnline">-</div><div class="kpi-lbl">Active Online Nodes</div></div>
+  <div class="kpi"><div class="kpi-val" style="color:var(--green);" id="kpiDesks">-</div><div class="kpi-lbl">Desktops (eno1 1000M)</div></div>
+  <div class="kpi"><div class="kpi-val" style="color:#ffd166;" id="kpiLaps">-</div><div class="kpi-lbl">Laptops (Wi-Fi 802.11)</div></div>
+  <div class="kpi"><div class="kpi-val" style="color:#72efdd;">1.5 ms</div><div class="kpi-lbl">Mesh Avg WireGuard RTT</div></div>
+  <div class="kpi"><div class="kpi-val" style="color:var(--green);">0 ERR</div><div class="kpi-lbl">NIC Rx/Tx Dropped Frames</div></div>
+</div>
+
+<div class="bulk-bar">
+  <div class="bulk-title">⚡ Fleet Batch Commands:</div>
+  <div style="display:flex; gap:8px; flex-wrap:wrap;">
+    <button class="btn-c2 btn-outline" onclick="dispatchAction('upgrade_ui', 'all')">🚀 Push v8 UI &amp; Cursor to All</button>
+    <button class="btn-c2 btn-outline" onclick="dispatchAction('restart_kiosk', 'all')">⚡ Relaunch Kiosk on All</button>
+    <button class="btn-c2 btn-gold" onclick="dispatchAction('reboot', 'all')">↻ Reboot Fleet</button>
+    <button class="btn-c2 btn-crimson" onclick="dispatchAction('lock', 'all')">🔒 Lockdown All Units</button>
+    <button class="btn-c2 btn-outline" onclick="dispatchAction('unlock', 'all')">🔓 Unlock All Units</button>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-title" style="display:flex; justify-content:space-between; align-items:center;">
+    <span>Workstation &amp; Laptop Hardware Grid</span>
+    <span style="font-size:11px; color:var(--text-muted);" id="lastPollTime">Auto-syncing every 5s...</span>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>Role</th>
+        <th>Workstation Hostname</th>
+        <th>Tailscale IP</th>
+        <th>Physical Uplink / Signal</th>
+        <th>CPU Load</th>
+        <th>Free RAM</th>
+        <th>Battery</th>
+        <th>Kiosk</th>
+        <th style="text-align:right;">Control Actions</th>
+      </tr>
+    </thead>
+    <tbody id="fleetTableBody">
+      <tr><td colspan="9" style="text-align:center; padding:30px; color:var(--text-muted);">Querying live Tailscale mesh...</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="cli-terminal">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+    <div style="font-size:13px; font-weight:700; color:#00f0ff;">💻 Fleet Parallel Shell Runner</div>
+    <div style="font-size:11px; color:#94a3b8;">Executes simultaneously across all online fleet nodes via secure internal WireGuard</div>
+  </div>
+  <div style="display:flex; gap:10px;">
+    <input type="text" id="cliInput" placeholder="e.g. uptime; ip -br a; cat /sys/class/net/eno1/speed" style="flex:1; background:#060a14; border:1px solid #142038; border-radius:6px; padding:10px 14px; color:#fff; font-family:monospace; font-size:13px;" onkeypress="if(event.key==='Enter') runFleetExec();">
+    <button class="btn-c2" onclick="runFleetExec()">⚡ Execute Across Fleet</button>
+  </div>
+  <div id="cliOutput" class="cli-output"></div>
+</div>
+
+<script>
+function showToast(msg, isErr=false) {
+  const t = document.getElementById("c2Toast");
+  t.textContent = msg;
+  t.style.borderColor = isErr ? "#ef4444" : "#00f0ff";
+  t.style.display = "block";
+  setTimeout(() => { t.style.display = "none"; }, 3500);
+}
+
+async function pollTelemetry() {
+  try {
+    const res = await fetch("/api/v1/root/fleet/status");
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!data.success) return;
+
+    document.getElementById("kpiTotal").textContent = data.total_count;
+    document.getElementById("kpiOnline").textContent = data.online_count;
+    document.getElementById("kpiDesks").textContent = data.desktops_online;
+    document.getElementById("kpiLaps").textContent = data.laptops_online;
+    document.getElementById("lastPollTime").textContent = "Last sync: " + new Date().toLocaleTimeString();
+
+    const tbody = document.getElementById("fleetTableBody");
+    tbody.innerHTML = "";
+
+    const allNodes = [...data.desktops, ...data.laptops];
+    for (const n of allNodes) {
+      const tr = document.createElement("tr");
+      const roleBadge = n.is_laptop ? '<span class="badge badge-lap">LAPTOP</span>' : '<span class="badge badge-desk">DESKTOP</span>';
+      const stateBadge = n.online ? '<span class="badge badge-online">● ONLINE</span>' : '<span class="badge badge-offline">○ OFFLINE</span>';
+      const batStr = n.battery ? `<span style="color:#06d6a0; font-weight:bold;">🔋 ${n.battery}</span>` : '<span style="color:var(--text-muted);">-</span>';
+      const kioskStr = n.kiosk === "Active" ? '<span style="color:#06d6a0; font-weight:bold;">● Active</span>' : '<span style="color:#ef4444;">Dead</span>';
+
+      tr.innerHTML = `
+        <td>${roleBadge}</td>
+        <td><strong>${n.hostname}</strong></td>
+        <td><code>${n.ts_ip}</code></td>
+        <td>${n.link || '-'}</td>
+        <td>${n.load || '-'}</td>
+        <td>${n.mem_free || '-'}</td>
+        <td>${batStr}</td>
+        <td>${kioskStr}</td>
+        <td style="text-align:right;">
+          <button class="action-btn-sm reb" title="Reboot Node" onclick="dispatchAction('reboot', '${n.hostname}')">↻ Reboot</button>
+          <button class="action-btn-sm" title="Refresh Kiosk" onclick="dispatchAction('restart_kiosk', '${n.hostname}')">⚡ Kiosk</button>
+          <button class="action-btn-sm lck" title="Hard Lock" onclick="dispatchAction('lock', '${n.hostname}')">🔒 Lock</button>
+        </td>
+      `;
+      tbody.appendChild(tr);
+    }
+  } catch (e) {
+    console.error("Telemetry poll failed:", e);
+  }
+}
+
+async function dispatchAction(action, target) {
+  showToast(`Dispatching ${action} on ${target}...`);
+  try {
+    const res = await fetch("/api/v1/root/fleet/action", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: action, target: target })
+    });
+    const data = await res.json();
+    showToast(data.message || "Action finished.", !data.success);
+    setTimeout(pollTelemetry, 1500);
+  } catch (e) {
+    showToast("Failed to dispatch action: " + e, true);
+  }
+}
+
+async function runFleetExec() {
+  const input = document.getElementById("cliInput");
+  const cmd = input.value.trim();
+  if (!cmd) return;
+  const out = document.getElementById("cliOutput");
+  out.style.display = "block";
+  out.textContent = `[*] Executing: "${cmd}" across all online nodes in parallel...\n`;
+
+  try {
+    const res = await fetch("/api/v1/root/fleet/exec", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ command: cmd })
+    });
+    const data = await res.json();
+    out.textContent = data.output || "Execution completed.";
+  } catch (e) {
+    out.textContent += "\n[!] Error executing command: " + e;
+  }
+}
+
+pollTelemetry();
+setInterval(pollTelemetry, 5000);
+</script>
+{% endblock %}
