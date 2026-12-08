@@ -21,6 +21,8 @@
   <div class="card-title">ACTIVE LOCKED CLIENT (EXCLUSIVELY YOURS — NO OTHER AGENT CAN SELECT)</div>
   <form method="POST" action="{{ url_for('lead_gen_view') }}" class="form-grid">
     <input type="hidden" name="queued_lead_id" value="{{ active_claim.id }}" />
+    <input type="hidden" name="vicidial_disposition" id="vicidial_disposition_input" value="" />
+    <input type="hidden" name="call_notes" id="call_notes_input" value="" />
     <div>
       <label>Client Full Name</label>
       <input type="text" value="{{ active_claim.prospect_name }} {{ active_claim.prospect_surname }}" readonly />
@@ -57,7 +59,31 @@
     </div>
   </form>
 </div>
-{% endif %}
+{% endif %
+<!-- REAL-TIME CALLBACKS CARD (BOUND TO CURRENT USER) -->
+<div class="card" id="myCallbacksCard" style="margin-top:14px; border:1px solid #1E6BFF; background:#070d1e;">
+  <div class="card-title" style="color:#38bdf8; display:flex; justify-content:space-between; align-items:center;">
+    <span>⏰ YOUR SCHEDULED CALLBACKS</span>
+    <span class="badge b-blue" id="cbBadgeCount">0 Pending</span>
+  </div>
+  <div style="overflow-x:auto; margin-top:8px;">
+    <table style="width:100%; border-collapse:collapse; font-size:12px;">
+      <thead>
+        <tr style="border-bottom:1px solid #1b2c4e; text-align:left; color:#94a3b8;">
+          <th style="padding:8px;">Client Phone</th>
+          <th style="padding:8px;">Scheduled Time</th>
+          <th style="padding:8px;">Status / Alert</th>
+          <th style="padding:8px;">Notes</th>
+          <th style="padding:8px; text-align:right;">Action</th>
+        </tr>
+      </thead>
+      <tbody id="cbTableBody">
+        <tr><td colspan="5" style="padding:10px; color:#64748b; text-align:center;">Loading scheduled callbacks...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+}
 
 <div class="card">
   <div class="card-title">Available Lead List ({{ queued_leads|length }} Uncalled Prospects)</div>
@@ -526,19 +552,17 @@ document.addEventListener("DOMContentLoaded", function() {
   window.__iuLeadGenFlowLoaded = true;
 
   function initLeadGenFlow() {
-    // 1. Update heading & subtitle
+    // 1. Rename titles
     document.querySelectorAll("h1, h2, h3, h4, p, div").forEach(el => {
       if (el.children.length === 0) {
         const txt = (el.textContent || "").trim();
-        if (txt.includes("Click-to-Lock Dialing & Disposition Board") || txt.includes("Automated Probability Dialer")) {
-          el.textContent = "INTELLIGENCE SIPing UNCENSORED";
-        } else if (txt.includes("Click CLAIM & CALL") || txt.includes("Next highest-probability")) {
-          el.textContent = "Highest-probability prospect auto-locks you to your seat. Enter mandatory Lead Gen notes and click an outcome button. Red = Permanently Blocked, Green = Accepted push to Closer, Yellow = Call back - select date and time for call back";
+        if (txt.includes("Click-to-Lock Dialing & Disposition Board") || txt.includes("Automated Probability Dialer") || txt.includes("ACTIVE LOCKED CLIENT")) {
+          el.textContent = "INTELLIGENCE SIPing UNCENSORED — JUNIOR CONSULTANT WORKSPACE";
         }
       }
     });
 
-    // 2. Hide "PROCESSED FLOOR PIPELINE" and "AVAILABLE LEAD LIST" completely from Lead Gen
+    // 2. Hide processed floor pipeline & available lead list from Junior Consultant
     document.querySelectorAll("h1, h2, h3, h4, div, span, p").forEach(el => {
       if (el.children.length === 0) {
         const t = (el.textContent || "").trim();
@@ -553,12 +577,11 @@ document.addEventListener("DOMContentLoaded", function() {
       }
     });
 
-    // 3. Locate active locked client form, outcome select, and closer select
+    // 3. Locate active locked client form
     const outcomeSel = Array.from(document.querySelectorAll("select")).find(sel => {
       const txt = (sel.previousElementSibling?.textContent || sel.name || sel.id || "").toLowerCase();
       return txt.includes("outcome") || txt.includes("disposition") || txt.includes("status");
     });
-
     const closerSel = Array.from(document.querySelectorAll("select")).find(sel => {
       const txt = (sel.previousElementSibling?.textContent || sel.name || sel.id || "").toLowerCase();
       return txt.includes("closer");
@@ -568,25 +591,20 @@ document.addEventListener("DOMContentLoaded", function() {
       const form = outcomeSel.closest("form") || outcomeSel.parentElement;
       const submitBtn = form ? form.querySelector("button[type='submit'], input[type='submit']") : null;
 
-      // Determine next available closer from closerSel options
-      let nextCloserName = "";
-      let nextCloserVal = "";
+      // Extract available closer options from closerSel
+      let closerOptionsHtml = '<option value="">-- Choose Senior Consultant --</option>';
       if (closerSel) {
-        const availOpts = Array.from(closerSel.options).filter(o => o.value && !/any available/i.test(o.textContent));
-        if (availOpts.length > 0) {
-          nextCloserVal = availOpts[0].value;
-          nextCloserName = availOpts[0].textContent.trim();
-          closerSel.value = nextCloserVal;
-        } else {
-          closerSel.value = "";
-        }
+        Array.from(closerSel.options).forEach(o => {
+          if (o.value && !/any available/i.test(o.textContent)) {
+            closerOptionsHtml += `<option value="${o.value}">${o.textContent.trim()}</option>`;
+          }
+        });
         if (closerSel.parentElement) closerSel.parentElement.style.display = "none";
       }
 
       if (outcomeSel.parentElement) outcomeSel.parentElement.style.display = "none";
       if (submitBtn) submitBtn.style.display = "none";
 
-      // Capture existing visible client-detail field wrappers (Name, Mobile + Dial buttons, SA ID)
       const clientFields = Array.from(form.children).filter(ch => {
         if (ch.style.display === "none") return false;
         if (ch.tagName === "INPUT" && ch.type === "hidden") return false;
@@ -594,7 +612,6 @@ document.addEventListener("DOMContentLoaded", function() {
         return true;
       });
 
-      // Build 2-column layout matching markup: Left (Client Details + Closer Window + Outcome Buttons), Right (Large Notes)
       const grid = document.createElement("div");
       grid.id = "iu-lg-grid-layout";
       grid.style.cssText = "display:grid; grid-template-columns: 1.45fr 1fr; gap:16px; width:100%; align-items:stretch;";
@@ -608,68 +625,114 @@ document.addEventListener("DOMContentLoaded", function() {
       clientFields.forEach(f => detailsRow.appendChild(f));
       leftCol.appendChild(detailsRow);
 
-      // Middle-left: Next Available Closer auto-assign window
+      // Middle-left: Manual Senior Consultant Selection Dropdown (Replacing Auto-Assignment)
       const closerBox = document.createElement("div");
-      closerBox.id = "iu-next-closer-box";
-      if (nextCloserName) {
-        closerBox.style.cssText = "background:#064e3b; border:1px solid #10b981; border-radius:6px; padding:8px 12px; font-size:12px; color:#ecfdf5; display:flex; align-items:center; justify-content:space-between;";
-        closerBox.innerHTML = `<span><strong style="color:#34d399;">NEXT AVAILABLE CLOSER (AUTO-ASSIGNED):</strong> ${nextCloserName}</span><span style="font-size:11px; color:#a7f3d0;">Tell client ${nextCloserName} will call them</span>`;
-      } else {
-        closerBox.style.cssText = "background:#451a03; border:1px solid #f59e0b; border-radius:6px; padding:8px 12px; font-size:12px; color:#fef3c7; display:flex; align-items:center; justify-content:space-between;";
-        closerBox.innerHTML = `<span><strong style="color:#fbbf24;">ALL CLOSERS CURRENTLY BUSY:</strong> Auto-queued for Floor Manager manual assignment</span>`;
-      }
+      closerBox.id = "iu-manual-closer-box";
+      closerBox.style.cssText = "background:#07132c; border:1px solid #1E6BFF; border-radius:8px; padding:10px 12px; font-size:12px;";
+      closerBox.innerHTML = `
+        <label style="display:block; color:#38bdf8; font-weight:800; font-size:11px; margin-bottom:5px; letter-spacing:0.5px;">MANUAL SENIOR CONSULTANT SELECTION (CLOSER) *</label>
+        <select id="iu-manual-closer-pick" style="width:100%; background:#040918; color:#fff; border:1px solid #38bdf8; border-radius:6px; padding:7px 10px; font-size:12px;">
+          ${closerOptionsHtml}
+        </select>
+      `;
       leftCol.appendChild(closerBox);
 
-      // Bottom-left: Call Outcome Buttons + Light Blue Callback button + Date/Time Picker
+      // Bottom-left: Call Outcome Selection + 12 Vicidial Dispositions Dropdown
       const outcomeWrap = document.createElement("div");
       outcomeWrap.innerHTML = `
         <div style="color:#94a3b8; font-size:11px; font-weight:700; margin-bottom:6px; letter-spacing:0.4px;">SELECT CALL OUTCOME:</div>
-        <div id="iu-btn-grid" style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;"></div>
-        <div id="iu-cb-picker-wrap" style="display:none; margin-top:8px; background:#0f172a; border:1px solid #38bdf8; border-radius:6px; padding:8px 10px;">
-          <label style="color:#38bdf8; font-size:11px; font-weight:800; margin-right:8px;">CLIENT CALLBACK DATE &amp; TIME:</label>
-          <input id="iu-cb-datetime" type="datetime-local" style="background:#1e293b; color:#fff; border:1px solid #38bdf8; border-radius:4px; padding:4px 8px; font-size:12px;" />
-          <button type="button" id="iu-cb-confirm" style="margin-left:8px; background:#38bdf8; color:#020617; border:none; border-radius:5px; padding:6px 12px; font-weight:800; cursor:pointer; font-size:11px;">CONFIRM CALLBACK</button>
+        <div id="iu-btn-grid" style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+          <button type="button" id="btnOutcomeProceed" style="border:none; border-radius:6px; padding:9px 15px; font-weight:800; cursor:pointer; font-size:12px; color:#fff; background:#10b981;">PROCEED → Push to Senior Consultant</button>
+          <button type="button" id="btnOutcomeDecline" style="border:none; border-radius:6px; padding:9px 15px; font-weight:800; cursor:pointer; font-size:12px; color:#fff; background:#dc2626;">DECLINE → Vicidial Disposition</button>
+          <button type="button" id="btnOutcomeCallback" style="border:none; border-radius:6px; padding:9px 15px; font-weight:800; cursor:pointer; font-size:12px; color:#020617; background:#38bdf8;">CALL BACK — Schedule Follow-Up</button>
+        </div>
+
+        <!-- 12 Vicidial Dispositions Dropdown (Conditional on Decline) -->
+        <div id="iu-decline-dispo-wrap" style="display:none; margin-top:10px; background:#1a080f; border:1px solid #ef4444; border-radius:8px; padding:10px 12px;">
+          <label style="display:block; color:#fca5a5; font-size:11px; font-weight:800; margin-bottom:6px;">SELECT VICIDIAL DISPOSITION (NOTES OPTIONAL):</label>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <select id="iu-vici-dispo-select" style="flex:1; background:#0f172a; color:#fff; border:1px solid #ef4444; border-radius:6px; padding:7px 10px; font-size:12px;">
+              <option value="DEC">DEC - Declined Sale</option>
+              <option value="A">A - Answering Machine</option>
+              <option value="B">B - Busy</option>
+              <option value="CALLBK">CALLBK - Call Back</option>
+              <option value="DAIR">DAIR - Dead Air</option>
+              <option value="DC">DC - Disconnected Number (Auto-Suppressed)</option>
+              <option value="DNC">DNC - DO NOT CALL (Auto-Suppressed)</option>
+              <option value="N">N - No Answer</option>
+              <option value="NI">NI - Not Interested</option>
+              <option value="NP">NP - No Pitch No Price</option>
+              <option value="SALE">SALE - Sale Made</option>
+              <option value="XFER">XFER - Call Transferred</option>
+            </select>
+            <button type="button" id="btnConfirmDeclineSubmit" style="background:#dc2626; color:#fff; border:none; border-radius:6px; padding:7px 14px; font-weight:800; cursor:pointer; font-size:11px;">CONFIRM DECLINE</button>
+          </div>
+          <div style="font-size:10px; color:#fca5a5; margin-top:5px;">Selecting DNC or DC permanently suppresses this phone number from future lead imports.</div>
+        </div>
+
+        <!-- Callback Picker Wrap -->
+        <div id="iu-cb-picker-wrap" style="display:none; margin-top:10px; background:#07152c; border:1px solid #38bdf8; border-radius:8px; padding:10px 12px;">
+          <label style="display:block; color:#38bdf8; font-size:11px; font-weight:800; margin-bottom:6px;">SCHEDULE CLIENT CALLBACK DATE &amp; TIME:</label>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <input id="iu-cb-datetime" type="datetime-local" style="background:#0f172a; color:#fff; border:1px solid #38bdf8; border-radius:6px; padding:6px 10px; font-size:12px;" />
+            <button type="button" id="iu-cb-confirm" style="background:#38bdf8; color:#020617; border:none; border-radius:6px; padding:7px 14px; font-weight:800; cursor:pointer; font-size:11px;">CONFIRM CALLBACK</button>
+          </div>
         </div>
       `;
       leftCol.appendChild(outcomeWrap);
 
-      // Right column: Large Lead Gen Client Notes box
+      // Right column: Junior Consultant Client Notes
       const rightCol = document.createElement("div");
       rightCol.style.cssText = "display:flex; flex-direction:column; height:100%;";
       rightCol.innerHTML = `
-        <label style="display:block; color:#fbbf24; font-size:11px; font-weight:800; margin-bottom:6px; letter-spacing:0.4px;">LEAD GEN CLIENT NOTES (MANDATORY — STARTS CLIENT NOTE TRAIL FOR CLOSER) *</label>
-        <textarea id="iu-lg-notes" placeholder="Enter detailed client notes (employment, interest, callback context, affordability) before selecting an outcome..." style="flex:1; min-height:175px; width:100%; box-sizing:border-box; background:#0f172a; color:#fff; border:1px solid #f59e0b; border-radius:6px; padding:10px 12px; font-size:13px; resize:vertical;"></textarea>
+        <label id="iu-notes-label" style="display:block; color:#fbbf24; font-size:11px; font-weight:800; margin-bottom:6px; letter-spacing:0.4px;">JUNIOR CONSULTANT CALL NOTES (MANDATORY TO PROCEED) *</label>
+        <textarea id="iu-lg-notes" placeholder="Enter detailed client notes (employment, interest, callback context, affordability) before selecting an outcome..." style="flex:1; min-height:175px; width:100%; box-sizing:border-box; background:#0f172a; color:#fff; border:1px solid #1E6BFF; border-radius:6px; padding:10px 12px; font-size:13px; resize:vertical;"></textarea>
       `;
 
       grid.appendChild(leftCol);
       grid.appendChild(rightCol);
       form.appendChild(grid);
 
-      const btnGrid = outcomeWrap.querySelector("#iu-btn-grid");
-      const opts = Array.from(outcomeSel.options).filter(o => o.value);
-      let hasCallbackOpt = false;
-
-      async function commitOutcome(val, cbTime) {
+      async function submitLeadGenOutcome(dispVal, viciCode, cbTime) {
         const notes = (document.getElementById("iu-lg-notes")?.value || "").trim();
-        if (notes.length < 3) {
-          alert("Mandatory: Enter Lead Gen client notes before completing the call outcome.");
-          document.getElementById("iu-lg-notes")?.focus();
-          return;
+        const chosenCloser = document.getElementById("iu-manual-closer-pick")?.value || "";
+
+        if (dispVal === "PROCEED") {
+          if (!chosenCloser) {
+            alert("Please select a Senior Consultant to push this lead to.");
+            document.getElementById("iu-manual-closer-pick")?.focus();
+            return;
+          }
+          if (notes.length < 3) {
+            alert("Mandatory: Enter Junior Consultant notes before pushing to Senior Consultant.");
+            document.getElementById("iu-lg-notes")?.focus();
+            return;
+          }
         }
+
         const phoneEl = document.querySelector("input[name*='phone'], input[name*='mobile'], input[readonly][value^='0'], input[readonly][value^='27']");
         const phoneVal = phoneEl ? phoneEl.value : "";
+
+        // Save call note & callback
         await fetch("/api/lead-gen/save-note-callback", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ phone: phoneVal, notes: notes, callback_at: cbTime || null })
+          body: JSON.stringify({
+            phone: phoneVal,
+            notes: notes || (viciCode ? "Disposition: " + viciCode : "Declined call"),
+            callback_at: cbTime || null,
+            disposition: viciCode || dispVal
+          })
         });
-        const existingNote = form ? form.querySelector("textarea[name*='note'], input[name*='note']") : null;
-        if (existingNote) existingNote.value = notes;
 
-        if (closerSel && nextCloserVal) {
-          closerSel.value = nextCloserVal;
-        }
-        outcomeSel.value = val;
+        // Set form fields
+        if (closerSel) closerSel.value = chosenCloser;
+        outcomeSel.value = dispVal;
+        const viciInput = document.getElementById("vicidial_disposition_input");
+        if (viciInput) viciInput.value = viciCode || "";
+        const noteInput = document.getElementById("call_notes_input");
+        if (noteInput) noteInput.value = notes;
+
         outcomeSel.dispatchEvent(new Event("change", { bubbles: true }));
         if (submitBtn) {
           submitBtn.click();
@@ -678,53 +741,48 @@ document.addEventListener("DOMContentLoaded", function() {
         }
       }
 
-      opts.forEach(opt => {
-        const label = opt.textContent.trim();
-        const isCallback = /callback|call back|reschedule/i.test(label);
-        const isProceed = /proceed|closer|accept|green/i.test(label);
-        const isBlock = /declined|not interested|dnc|wrong|invalid|dead|red|block/i.test(label);
-        if (isCallback) hasCallbackOpt = true;
+      // Wire Proceed button
+      document.getElementById("btnOutcomeProceed").onclick = function() {
+        document.getElementById("iu-decline-dispo-wrap").style.display = "none";
+        document.getElementById("iu-cb-picker-wrap").style.display = "none";
+        document.getElementById("iu-notes-label").textContent = "JUNIOR CONSULTANT CALL NOTES (MANDATORY TO PROCEED) *";
+        document.getElementById("iu-notes-label").style.color = "#fbbf24";
+        submitLeadGenOutcome("PROCEED", "SALE", null);
+      };
 
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.textContent = label;
-        btn.style.cssText = `border:none; border-radius:6px; padding:9px 14px; font-weight:800; cursor:pointer; font-size:12px; color:${isCallback ? "#020617" : "#fff"}; background:${isProceed ? "#10b981" : isCallback ? "#38bdf8" : isBlock ? "#dc2626" : "#334155"};`;
-        btn.onclick = () => {
-          if (isCallback) {
-            const cbWrap = document.getElementById("iu-cb-picker-wrap");
-            cbWrap.style.display = "block";
-            document.getElementById("iu-cb-confirm").onclick = () => {
-              const dt = document.getElementById("iu-cb-datetime").value;
-              if (!dt) return alert("Select a client callback date and time.");
-              commitOutcome(opt.value, dt.replace("T", " "));
-            };
-          } else {
-            commitOutcome(opt.value, null);
-          }
-        };
-        btnGrid.appendChild(btn);
-      });
+      // Wire Decline button
+      document.getElementById("btnOutcomeDecline").onclick = function() {
+        const dWrap = document.getElementById("iu-decline-dispo-wrap");
+        dWrap.style.display = (dWrap.style.display === "none") ? "block" : "none";
+        document.getElementById("iu-cb-picker-wrap").style.display = "none";
+        document.getElementById("iu-notes-label").textContent = "CALL NOTES (OPTIONAL FOR DECLINED CALLS)";
+        document.getElementById("iu-notes-label").style.color = "#94a3b8";
+      };
 
-      // Always include the Light Blue Call Back button even if the legacy dropdown didn't have one
-      if (!hasCallbackOpt) {
-        const cbBtn = document.createElement("button");
-        cbBtn.type = "button";
-        cbBtn.textContent = "CALL BACK — Schedule Date & Time";
-        cbBtn.style.cssText = "border:none; border-radius:6px; padding:9px 14px; font-weight:800; cursor:pointer; font-size:12px; color:#020617; background:#38bdf8;";
-        cbBtn.onclick = () => {
-          const cbWrap = document.getElementById("iu-cb-picker-wrap");
-          cbWrap.style.display = "block";
-          document.getElementById("iu-cb-confirm").onclick = () => {
-            const dt = document.getElementById("iu-cb-datetime").value;
-            if (!dt) return alert("Select a client callback date and time.");
-            // Use callback option if present, else fall back to first non-decline option
-            const fallbackVal = (opts.find(o => /proceed|callback/i.test(o.textContent)) || opts[0])?.value || "";
-            commitOutcome(fallbackVal, dt.replace("T", " "));
-          };
-        };
-        btnGrid.appendChild(cbBtn);
-      }
+      // Wire Confirm Decline
+      document.getElementById("btnConfirmDeclineSubmit").onclick = function() {
+        const code = document.getElementById("iu-vici-dispo-select")?.value || "DEC";
+        if (code === "CALLBK") {
+          document.getElementById("iu-cb-picker-wrap").style.display = "block";
+          return;
+        }
+        submitLeadGenOutcome("DECLINED", code, null);
+      };
+
+      // Wire Callback button
+      document.getElementById("btnOutcomeCallback").onclick = function() {
+        const cbWrap = document.getElementById("iu-cb-picker-wrap");
+        cbWrap.style.display = (cbWrap.style.display === "none") ? "block" : "none";
+        document.getElementById("iu-decline-dispo-wrap").style.display = "none";
+      };
+
+      document.getElementById("iu-cb-confirm").onclick = function() {
+        const dt = document.getElementById("iu-cb-datetime")?.value;
+        if (!dt) return alert("Select a scheduled callback date and time.");
+        submitLeadGenOutcome("DECLINED", "CALLBK", dt.replace("T", " "));
+      };
     }
+  }
 
     // 4. Auto-claim next calculated lead if none is currently locked
     const claimBtns = Array.from(document.querySelectorAll("button, a")).filter(el => /claim\s*(&|and)?\s*call/i.test(el.textContent || ""));
@@ -1053,3 +1111,74 @@ document.addEventListener("DOMContentLoaded", function() {
 })();
 </script>
 {% endblock %}
+
+
+<!-- LIVE CALLBACKS POLLER & 10/30/45M ALERTS -->
+<script>
+(function() {
+  let firedAlerts = {};
+  async function pollMyCallbacks() {
+    try {
+      const res = await fetch('/api/v1/callbacks/my');
+      if (!res.ok) return;
+      const data = await res.json();
+      const list = data.callbacks || [];
+      const badge = document.getElementById("cbBadgeCount");
+      if (badge) badge.textContent = list.length + " Pending";
+      const tbody = document.getElementById("cbTableBody");
+      if (tbody) {
+        if (list.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="5" style="padding:10px; color:#64748b; text-align:center;">No pending scheduled callbacks.</td></tr>';
+        } else {
+          tbody.innerHTML = list.map(cb => {
+            let badgeClass = "b-blue";
+            let statusText = cb.minutes_remaining + "m left";
+            if (cb.minutes_remaining <= 0) {
+              badgeClass = "b-red";
+              statusText = "DUE NOW / OVERDUE";
+            } else if (cb.minutes_remaining <= 10) {
+              badgeClass = "b-red";
+              statusText = "URGENT (" + cb.minutes_remaining + "m)";
+            } else if (cb.minutes_remaining <= 30) {
+              badgeClass = "b-amber";
+              statusText = "SOON (" + cb.minutes_remaining + "m)";
+            }
+            return '<tr style="border-bottom:1px solid #141b2d;">' +
+              '<td style="padding:8px;"><strong style="color:#38bdf8;">' + cb.phone + '</strong></td>' +
+              '<td style="padding:8px; color:#e2e8f0;">' + cb.callback_at + '</td>' +
+              '<td style="padding:8px;"><span class="badge ' + badgeClass + '">' + statusText + '</span></td>' +
+              '<td style="padding:8px; color:#94a3b8; max-width:250px;">' + (cb.notes || "—") + '</td>' +
+              '<td style="padding:8px; text-align:right;">' +
+                '<a href="tel:' + cb.phone + '" class="btn btn-sm" style="background:#10b981; color:#000; font-weight:800; text-decoration:none;">DIAL</a>' +
+              '</td>' +
+            '</tr>';
+          }).join("");
+        }
+      }
+
+      // Check alerts at 45m, 30m, 10m
+      list.forEach(cb => {
+        const m = cb.minutes_remaining;
+        const id = cb.id;
+        if (m >= 40 && m <= 46 && !firedAlerts[id + '_45']) {
+          firedAlerts[id + '_45'] = true;
+          if (typeof playIntercomChime === 'function') playIntercomChime();
+          alert('⏰ UPCOMING CALLBACK (45 MINS):\nPhone: ' + cb.phone + '\nTime: ' + cb.callback_at + '\nNotes: ' + cb.notes);
+        }
+        if (m >= 26 && m <= 31 && !firedAlerts[id + '_30']) {
+          firedAlerts[id + '_30'] = true;
+          if (typeof playIntercomChime === 'function') playIntercomChime();
+          alert('⏰ UPCOMING CALLBACK (30 MINS):\nPhone: ' + cb.phone + '\nTime: ' + cb.callback_at + '\nNotes: ' + cb.notes);
+        }
+        if (m >= 7 && m <= 11 && !firedAlerts[id + '_10']) {
+          firedAlerts[id + '_10'] = true;
+          if (typeof playIntercomChime === 'function') playIntercomChime();
+          alert('🚨 URGENT CALLBACK ALERT (10 MINS):\nPhone: ' + cb.phone + '\nTime: ' + cb.callback_at + '\nNotes: ' + cb.notes);
+        }
+      });
+    } catch(e) {}
+  }
+  document.addEventListener("DOMContentLoaded", pollMyCallbacks);
+  setInterval(pollMyCallbacks, 15000);
+})();
+</script>

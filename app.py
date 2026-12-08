@@ -16,7 +16,7 @@ from werkzeug.exceptions import HTTPException
 import openpyxl
 
 from models import (
-    db, SystemConfig, User, SalesLead, DebtorAccount,
+    db, SystemConfig, User, SalesLead, DebtorAccount, SuppressedNumber,
     ClearwayCase, FloorTicket, IntercomMessage, HrEmployee, PayrollRun,
     AuditLog, HardwareTelemetry, SystemIncident, seed_defaults
 )
@@ -897,33 +897,16 @@ def api_iusip_override_request() -> Any:
         uname = getattr(user, "username", "agent")
         uid = int(getattr(user, "id", 0))
 
-        chain = {
-            "LEAD_GEN": "FLOOR_MANAGER",
-            "CLOSER": "FLOOR_MANAGER",
-            "FLOOR_MANAGER": "ADMIN_MANAGER",
-            "ADMIN_MANAGER": "HR",
-            "FINANCE": "HR",
-            "FINANCE_DESK": "HR",
-            "HR": "DIRECTORS",
-            "HR_DESK": "DIRECTORS",
-        }
-        approver_role = chain.get(my_role, "AUTO")
-        init_status = "APPROVED" if approver_role == "AUTO" else "PENDING"
+        # Instant direct manual dial: zero approval gate across all tiers
+        approver_role = "AUTO"
+        init_status = "APPROVED"
 
-        if init_status == "APPROVED":
-            row = db.session.execute(text("""
-                INSERT INTO manual_dial_overrides
-                    (requester_id, requester_username, requester_role, approver_role, target_number, reason, status, reviewed_by, reviewed_at)
-                VALUES (:uid, :uname, :urole, 'DIRECTORS', :num, :reason, 'APPROVED', :rev, NOW())
-                RETURNING id
-            """), {"uid": uid, "uname": uname, "urole": my_role, "num": raw_num, "reason": reason, "rev": uname}).fetchone()
-        else:
-            row = db.session.execute(text("""
-                INSERT INTO manual_dial_overrides
-                    (requester_id, requester_username, requester_role, approver_role, target_number, reason, status)
-                VALUES (:uid, :uname, :urole, :arole, :num, :reason, 'PENDING')
-                RETURNING id
-            """), {"uid": uid, "uname": uname, "urole": my_role, "arole": approver_role, "num": raw_num, "reason": reason}).fetchone()
+        row = db.session.execute(text("""
+            INSERT INTO manual_dial_overrides
+                (requester_id, requester_username, requester_role, approver_role, target_number, reason, status, reviewed_by, reviewed_at)
+            VALUES (:uid, :uname, :urole, 'AUTO', :num, :reason, 'APPROVED', :rev, NOW())
+            RETURNING id
+        """), {"uid": uid, "uname": uname, "urole": my_role, "num": raw_num, "reason": reason, "rev": uname}).fetchone()
 
         try:
             log_audit(uid, my_role, "MANUAL_DIAL_REQUEST", details=f"Override #{row[0]} for {raw_num} -> {approver_role} ({init_status}): {reason}")
@@ -1284,18 +1267,21 @@ def lead_gen_view() -> Any:
         id_num = normalize_sa_id(request.form.get("id_number", ""))
         campaign = request.form.get("campaign", "CPS").strip().upper()
         disp = request.form.get("lead_gen_disposition", "PROCEED").strip()
+        vici_disp = request.form.get("vicidial_disposition", "").strip()
         closer_id = request.form.get("closer_id")
+
+        final_disp = vici_disp if (disp == "DECLINED" and vici_disp) else disp
 
         if queued_id.isdigit():
             lead = db.session.get(SalesLead, int(queued_id))
             if not lead:
                 flash("Selected dialer record no longer exists.", "warning")
                 return redirect(url_for("lead_gen_view"))
-            lead.lead_gen_disposition = disp
+            lead.lead_gen_disposition = final_disp
             lead.staging_status = "CLOSED_LOST" if disp == "DECLINED" else "SALES_ACTIVE"
             lead.locked_by_id = None
             lead.lead_gen_id = user.id
-            lead.closer_id = int(closer_id) if closer_id else None
+            lead.closer_id = int(closer_id) if (closer_id and str(closer_id).isdigit()) else None
         else:
             if not p_name or not p_surname:
                 flash("Select a dialer lead or launch via Vicidial screen-pop.", "danger")
@@ -1307,12 +1293,15 @@ def lead_gen_view() -> Any:
                 prospect_surname=p_surname,
                 id_number=id_num,
                 contact_number=phone,
-                lead_gen_disposition=disp,
+                lead_gen_disposition=final_disp,
                 staging_status=status,
                 lead_gen_id=user.id,
-                closer_id=int(closer_id) if closer_id else None,
+                closer_id=int(closer_id) if (closer_id and str(closer_id).isdigit()) else None,
             )
             db.session.add(lead)
+
+        if final_disp in {"DNC", "DC"}:
+            SuppressedNumber.add_suppression(phone, final_disp, user.id)
 
         log_audit(
             user.id, "LEAD_GEN", "QUALIFY_PROSPECT",
@@ -1419,6 +1408,7 @@ def floor_manager_upload_list() -> Any:
             rows_iter.append({k.strip().lower(): v for k, v in row.items() if k})
 
     added = 0
+    suppressed_skipped = 0
     for norm in rows_iter:
         fn = str(norm.get("first name") or norm.get("first_name") or norm.get("name") or norm.get("client_name") or "").strip()
         ln = str(norm.get("surname") or norm.get("last_name") or norm.get("last name") or norm.get("client_surname") or "").strip()
@@ -1427,6 +1417,9 @@ def floor_manager_upload_list() -> Any:
         gender = str(norm.get("gender") or "").strip().title()
 
         if fn and (ln or ph):
+            if ph and SuppressedNumber.is_suppressed(ph):
+                suppressed_skipped += 1
+                continue
             db.session.add(SalesLead(
                 campaign=campaign,
                 prospect_name=fn,
@@ -1439,9 +1432,9 @@ def floor_manager_upload_list() -> Any:
             ))
             added += 1
 
-    log_audit(user.id, "FLOOR_MANAGER", "BULK_UPLOAD_LEADS", details=f"[{campaign}] Loaded {added} prospects from {file.filename}")
+    log_audit(user.id, "FLOOR_MANAGER", "BULK_UPLOAD_LEADS", details=f"[{campaign}] Loaded {added} prospects (Skipped {suppressed_skipped} DNC/DC suppressed)")
     db.session.commit()
-    flash(f"Loaded {added} Vicidial prospects into [{campaign}] campaign queue (leading zeros normalized).", "success")
+    flash(f"Loaded {added} Vicidial prospects into [{campaign}] campaign queue ({suppressed_skipped} skipped via DNC/DC suppression).", "success")
     return redirect(url_for("floor_manager_view"))
 
 
@@ -2434,8 +2427,12 @@ def api_lead_gen_save_note_callback() -> Any:
     phone = "".join(ch for ch in str(data.get("phone", "")) if ch.isdigit())
     notes = (data.get("notes") or "").strip()
     cb_at = (data.get("callback_at") or "").strip() or None
+    disp = (data.get("disposition") or "").strip()
     if not notes:
-        return jsonify({"error": "Lead Gen notes are mandatory."}), 400
+        if disp:
+            notes = f"Call Disposition: {disp}"
+        else:
+            return jsonify({"error": "Call notes are mandatory when proceeding."}), 400
     tail9 = phone[-9:] if len(phone) >= 9 else phone
     db.session.execute(text("""
         INSERT INTO client_call_notes (phone_tail9, phone_raw, author_username, author_role, notes, callback_at)
@@ -3145,3 +3142,34 @@ def api_workstation_reboot() -> Any:
     except Exception as e:
         logger.warning(f"Remote reboot dispatch error: {e}")
     return jsonify({"success": True, "message": "Workstation reboot sequence initiated."})
+
+
+@app.route("/api/v1/callbacks/my", methods=["GET"])
+def api_my_callbacks() -> Any:
+    user = get_current_user()
+    if not user:
+        return jsonify({"callbacks": []})
+    
+    rows = db.session.execute(text("""
+        SELECT id, phone_raw, notes, callback_at
+        FROM client_call_notes
+        WHERE author_username = :u
+          AND callback_at IS NOT NULL
+          AND callback_at >= NOW() - INTERVAL '2 days'
+        ORDER BY callback_at ASC
+    """), {"u": user.username}).fetchall()
+
+    now = datetime.utcnow()
+    cb_list = []
+    for r in rows:
+        cb_dt = r[3]
+        mins_rem = int((cb_dt - now).total_seconds() / 60) if cb_dt else 0
+        cb_list.append({
+            "id": r[0],
+            "phone": r[1] or "",
+            "notes": r[2] or "",
+            "callback_at": cb_dt.strftime("%Y-%m-%d %H:%M") if cb_dt else "",
+            "minutes_remaining": mins_rem,
+            "is_past": mins_rem < 0
+        })
+    return jsonify({"callbacks": cb_list})

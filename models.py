@@ -337,3 +337,45 @@ def seed_defaults() -> None:
         if not db.session.get(SystemConfig, k):
             db.session.add(SystemConfig(key=k, value=v))
     db.session.commit()
+
+
+class SuppressedNumber(db.Model):
+    __tablename__ = "suppressed_numbers"
+    id = db.Column(db.Integer, primary_key=True)
+    phone_number = db.Column(db.String(32), unique=True, index=True, nullable=False)
+    phone_tail9 = db.Column(db.String(12), index=True, nullable=True)
+    reason = db.Column(db.String(32), nullable=False)
+    added_by_id = db.Column(db.Integer, nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    @staticmethod
+    def is_suppressed(phone: str) -> bool:
+        if not phone:
+            return False
+        clean = "".join(ch for ch in str(phone) if ch.isdigit())
+        if not clean:
+            return False
+        tail9 = clean[-9:] if len(clean) >= 9 else clean
+        return SuppressedNumber.query.filter(
+            (SuppressedNumber.phone_number == clean) | (SuppressedNumber.phone_tail9 == tail9)
+        ).first() is not None
+
+    @staticmethod
+    def add_suppression(phone: str, reason: str, user_id: int | None = None) -> None:
+        if not phone:
+            return
+        clean = "".join(ch for ch in str(phone) if ch.isdigit())
+        if not clean:
+            return
+        tail9 = clean[-9:] if len(clean) >= 9 else clean
+        existing = SuppressedNumber.query.filter(
+            (SuppressedNumber.phone_number == clean) | (SuppressedNumber.phone_tail9 == tail9)
+        ).first()
+        if not existing:
+            db.session.add(SuppressedNumber(
+                phone_number=clean,
+                phone_tail9=tail9,
+                reason=reason,
+                added_by_id=user_id
+            ))
+            db.session.commit()

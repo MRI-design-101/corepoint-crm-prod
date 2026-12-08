@@ -372,18 +372,22 @@
           <a href="{{ config.get('airtime_url', '#') }}" target="_blank" class="dock-btn" style="{% if airtime_low %}border-color:#ef4444; color:#fecaca;{% endif %}">AIRTIME (R{{ '%.0f'|format(airtime_balance) }})</a>
         {% endif %}
         {% if active_entity == 'CWS' %}
-          <a href="{{ config.get('pbverify_url', '#') }}" target="_blank" class="dock-btn">PBVERIFY</a>
-          <a href="{{ config.get('nupay_url', '#') }}" target="_blank" class="dock-btn">NUPAY PDA</a>
-          <a href="{{ config.get('payflo_url', '#') }}" target="_blank" class="dock-btn">PAY-FLO</a>
+          {% if current_user.role not in ['LEAD_GEN', 'CLOSER'] %}
+            <a href="{{ config.get('pbverify_url', '#') }}" target="_blank" class="dock-btn">PBVERIFY</a>
+            <a href="{{ config.get('nupay_url', '#') }}" target="_blank" class="dock-btn">NUPAY PDA</a>
+            <a href="{{ config.get('payflo_url', '#') }}" target="_blank" class="dock-btn">PAY-FLO</a>
+          {% endif %}
           <a href="{{ config.get('datanamix_url', 'https://datanamix.co.za/') }}" target="_blank" class="dock-btn">DATANAMIX</a>
         {% else %}
-          <a href="{{ config.get('finwise_url', '#') }}" target="_blank" class="dock-btn">FINWISE V2</a>
+          {% if current_user.role not in ['LEAD_GEN', 'CLOSER'] %}
+            <a href="{{ config.get('finwise_url', '#') }}" target="_blank" class="dock-btn">FINWISE V2</a>
+          {% endif %}
           <a href="{{ config.get('idocs_url', '#') }}" target="_blank" class="dock-btn">iDOCS</a>
         {% endif %}
         {% if current_user.role in ['CRM2', 'CRM3', 'CRM_FINAL', 'CWS_ADMIN', 'FINANCE', 'HR', 'DIRECTORS', 'ROOT'] %}
           <a href="{{ config.get('outlook_url', 'https://outlook.office.com/') }}" target="_blank" class="dock-btn" style="border-color:#0284c7; color:#38bdf8;">OUTLOOK</a>
         {% endif %}
-        <button type="button" onclick="openCreditorModal()" class="dock-btn">CREDITORS</button>
+        {% if current_user.role not in ['LEAD_GEN', 'CLOSER'] %}<button type="button" onclick="openCreditorModal()" class="dock-btn">CREDITORS</button>{% endif %}
         <a href="{{ config.get('whatsapp_url', '#') }}" target="_blank" class="dock-btn">WHATSAPP</a>
       </div>
     </div>
@@ -491,17 +495,7 @@
   <strong style="color:#38bdf8;">FLOOR MANAGER COACHING TIP:</strong> {{ my_metrics.approved_tip }}
 </div>
 {% endif %}
-{% if current_user.role == 'LEAD_GEN' %}
-<script>
-document.addEventListener("DOMContentLoaded", function() {
-  const hideKeywords = ["vicidial", "finwise", "creditor", "whatsapp", "airtime", "idocs", "sla"];
-  document.querySelectorAll(".sidebar a, .sidebar button").forEach(el => {
-    const txt = (el.textContent || "").toLowerCase();
-    if (hideKeywords.some(k => txt.includes(k))) { el.style.display = "none"; }
-  });
-});
-</script>
-{% endif %}
+
 {% endif %}
 
       
