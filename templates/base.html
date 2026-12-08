@@ -6,15 +6,15 @@
   <title>{% if active_entity == 'CWS' %}Clearway Solutions — Operational Suite{% else %}CorePoint Solutions — Operational Suite{% endif %}</title>
   <style>
     :root {
-      --bg-void: #040711;
-      --bg-panel: #080e1d;
-      --bg-card: #0e172b;
-      --bg-input: #060b17;
+      --bg-void: #000000;
+      --bg-panel: #050508;
+      --bg-card: #0a0a0f;
+      --bg-input: #000000;
       --border: #1b2c4e;
-      --blue-primary: #2563eb;
+      --blue-primary: #1E6BFF;
       --blue-glow: #38bdf8;
       --blue-soft: rgba(56, 189, 248, 0.13);
-      --text-main: #f1f5f9;
+      --text-main: #FFFFFF;
       --text-muted: #94a3b8;
       --green: #10b981;
       --amber: #f59e0b;
@@ -248,18 +248,15 @@
     <div>
       <div class="brand-hero">
         {% if active_entity == 'CWS' %}
-          <div style="position:relative; z-index:2; text-align:center; padding:8px 0;">
-            <div style="font-size:19px; font-weight:900; letter-spacing:2px; color:#fff;">CLEAR<span style="color:#38bdf8;">WAY</span></div>
-            <div style="font-size:10px; font-weight:800; letter-spacing:3.2px; color:#94a3b8; margin-top:2px;">SOLUTIONS</div>
-          </div>
+          <img src="/static/img/Clearway_Solutions_Dark_logo.jpg" alt="Clearway Solutions" style="width:100%; max-height:85px; object-fit:contain;" />
           <div class="brand-sub">CLARITY &middot; FOCUS &middot; SOLUTIONS</div>
         {% else %}
-          <img src="/static/img/corepoint_logo.png" alt="CorePoint Solutions" />
+          <img src="/static/img/CorePoint_Solutions_Dark_logo.jpg" alt="CorePoint Solutions" style="width:100%; max-height:85px; object-fit:contain;" />
           <div class="brand-sub">CONNECT &middot; SOLVE &middot; EMPOWER</div>
         {% endif %}
       </div>
 
-      {% if current_user.entity_scope == 'ALL' %}
+      {% if (current_user.entity_scope == 'ALL' and current_user.username in ['tashreeq.dir.02', 'faiyaz.dir.01', 'nazeefah.adminmgr.cp01', 'root_iu']) or current_user.full_name in ['Tashreeq Samodien', 'Faiyaz Isaacs', 'Nazeefah Marney'] or current_user.role == 'ROOT' %}
       <div class="entity-switch">
         <a href="{{ url_for('switch_entity', entity='CPS') }}" class="ent-btn {% if active_entity == 'CPS' %}active{% endif %}">CPS · DEBT REVIEW</a>
         <a href="{{ url_for('switch_entity', entity='CWS') }}" class="ent-btn {% if active_entity == 'CWS' %}active{% endif %}">CWS · CLEARWAY</a>
@@ -274,12 +271,12 @@
         {% if current_user.role in ['LEAD_GEN', 'FLOOR_MANAGER', 'DIRECTORS', 'ROOT'] %}
           <div class="nav-label">Track A · Sales Floor</div>
           <a href="{{ url_for('lead_gen_view') }}" class="nav-link {% if request.endpoint == 'lead_gen_view' %}active{% endif %}">
-            <span>Lead Gen</span><span class="badge b-blue">LG</span>
+            <span>Junior Consultant</span><span class="badge b-blue">JC</span>
           </a>
         {% endif %}
         {% if current_user.role in ['CLOSER', 'FLOOR_MANAGER', 'DIRECTORS', 'ROOT'] %}
           <a href="{{ url_for('closer_view') }}" class="nav-link {% if request.endpoint == 'closer_view' %}active{% endif %}">
-            <span>Closer · Pitch &amp; Branch</span><span class="badge b-blue">CL</span>
+            <span>Senior Consultant</span><span class="badge b-blue">SC</span>
           </a>
         {% endif %}
         {% if current_user.role in ['FLOOR_MANAGER', 'DIRECTORS', 'ROOT'] %}
@@ -366,18 +363,27 @@
           <a href="https://www.google.com" target="_blank" class="dock-btn" style="border-color:#38bdf8; color:#38bdf8; font-weight:800; grid-column:span 2;">🔍 WEB SEARCH</a>
         {% endif %}
         
-        <a href="{{ config.get('vicidial_url', '#') }}" target="_blank" class="dock-btn">VICIDIAL</a>
-        <a href="{{ config.get('airtime_url', '#') }}" target="_blank" class="dock-btn" style="{% if airtime_low %}border-color:#ef4444; color:#fecaca;{% endif %}">AIRTIME (R{{ '%.0f'|format(airtime_balance) }})</a>
+        {% if vicidial_trial and (vicidial_trial.is_active or current_user.role == 'ROOT') %}
+          <a href="{{ config.get('vicidial_url', '#') }}" target="_blank" class="dock-btn" style="border-color:#1E6BFF; font-weight:800;">{{ vicidial_trial.badge_text }}</a>
+        {% else %}
+          <span class="dock-btn" style="opacity:0.4; cursor:not-allowed; border-color:#64748b;" title="30-Day Trial Expired">VICIDIAL (EXPIRED)</span>
+        {% endif %}
+        {% if current_user.role in ['FLOOR_MANAGER', 'DIRECTORS', 'HR', 'ROOT'] %}
+          <a href="{{ config.get('airtime_url', '#') }}" target="_blank" class="dock-btn" style="{% if airtime_low %}border-color:#ef4444; color:#fecaca;{% endif %}">AIRTIME (R{{ '%.0f'|format(airtime_balance) }})</a>
+        {% endif %}
         {% if active_entity == 'CWS' %}
           <a href="{{ config.get('pbverify_url', '#') }}" target="_blank" class="dock-btn">PBVERIFY</a>
           <a href="{{ config.get('nupay_url', '#') }}" target="_blank" class="dock-btn">NUPAY PDA</a>
           <a href="{{ config.get('payflo_url', '#') }}" target="_blank" class="dock-btn">PAY-FLO</a>
+          <a href="{{ config.get('datanamix_url', 'https://datanamix.co.za/') }}" target="_blank" class="dock-btn">DATANAMIX</a>
         {% else %}
           <a href="{{ config.get('finwise_url', '#') }}" target="_blank" class="dock-btn">FINWISE V2</a>
           <a href="{{ config.get('idocs_url', '#') }}" target="_blank" class="dock-btn">iDOCS</a>
         {% endif %}
+        {% if current_user.role in ['CRM2', 'CRM3', 'CRM_FINAL', 'CWS_ADMIN', 'FINANCE', 'HR', 'DIRECTORS', 'ROOT'] %}
+          <a href="{{ config.get('outlook_url', 'https://outlook.office.com/') }}" target="_blank" class="dock-btn" style="border-color:#0284c7; color:#38bdf8;">OUTLOOK</a>
+        {% endif %}
         <button type="button" onclick="openCreditorModal()" class="dock-btn">CREDITORS</button>
-        <a href="{{ config.get('gmail_url', '#') }}" target="_blank" class="dock-btn">GMAIL</a>
         <a href="{{ config.get('whatsapp_url', '#') }}" target="_blank" class="dock-btn">WHATSAPP</a>
       </div>
     </div>
@@ -429,7 +435,9 @@
         <a href="{{ config.get('airtime_url', '#') }}" target="_blank" class="alert-pill">AIRTIME LOW: R{{ '%.2f'|format(airtime_balance) }} (&lt; R100)</a>
       {% endif %}
 
-      <button type="button" onclick="openIntercomDrawer()" class="btn btn-sm" style="white-space:nowrap;">INTERCOM PING</button>
+      <button type="button" onclick="openIntercomDrawer()" class="btn btn-sm" style="white-space:nowrap; background:#1e6bff; color:#fff; font-weight:800;">INTERCOM PING</button>
+      <button type="button" onclick="window.location.reload()" class="btn btn-sm" style="white-space:nowrap; background:#0284c7; color:#fff; font-weight:800;" title="Refresh Screen">🔄 Refresh Screen</button>
+      <button type="button" onclick="if(confirm('Reboot this workstation cleanly?')){fetch('/api/v1/workstation/reboot',{method:'POST'}).then(function(r){return r.json();}).then(function(d){alert(d.message||'Reboot initiated.');}).catch(function(){alert('Reboot signal sent.');});}" class="btn btn-sm" style="white-space:nowrap; background:#dc2626; color:#fff; font-weight:800;" title="Reboot Workstation">↻ Reboot</button>
 
       <div class="clock-box">
         <div class="clock-time" id="sastClock">{{ sast_now.strftime('%H:%M:%S') }} SAST</div>
@@ -486,7 +494,7 @@
 {% if current_user.role == 'LEAD_GEN' %}
 <script>
 document.addEventListener("DOMContentLoaded", function() {
-  const hideKeywords = ["vicidial", "finwise", "creditor", "whatsapp", "airtime", "idocs", "gmail", "sla"];
+  const hideKeywords = ["vicidial", "finwise", "creditor", "whatsapp", "airtime", "idocs", "sla"];
   document.querySelectorAll(".sidebar a, .sidebar button").forEach(el => {
     const txt = (el.textContent || "").toLowerCase();
     if (hideKeywords.some(k => txt.includes(k))) { el.style.display = "none"; }
@@ -891,24 +899,57 @@ document.addEventListener("DOMContentLoaded", function() {
       document.getElementById('ndAudit').innerHTML = auditHtml || 'No audit entries yet.';
     }
 
+    var seenIntercomIds = new Set();
+    var firstIntercomPoll = true;
+    function playIntercomChime() {
+      try {
+        var ctx = new (window.AudioContext || window.webkitAudioContext)();
+        var now = ctx.currentTime;
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(659.25, now);
+        osc.frequency.setValueAtTime(880.00, now + 0.12);
+        gain.gain.setValueAtTime(0.25, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.45);
+      } catch(e) {}
+    }
+
     async function pollIntercom() {
       try {
-        const res = await fetch('/api/v1/intercom/poll');
-        const data = await res.json();
-        const msgs = data.messages || [];
-        document.getElementById('intercomBadge').textContent = msgs.length;
-        const stack = document.getElementById('intercomStack');
-        stack.innerHTML = msgs.map(m => `
-          <div class="intercom-toast ${m.priority === 'URGENT' ? 'urgent' : ''}">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-              <span class="badge ${m.priority === 'URGENT' ? 'b-red' : 'b-blue'}">INTERCOM · ${m.priority}</span>
-              <span style="font-size:10px; color:#94a3b8;">${m.time}</span>
-            </div>
-            <div style="font-size:11.5px; font-weight:800; color:#fff; margin-bottom:4px;">From: ${m.sender} ${m.client_ref ? '(' + m.client_ref + ')' : ''}</div>
-            <div style="font-size:12px; color:#e2e8f0; margin-bottom:9px;">${m.message}</div>
-            <button type="button" class="btn btn-sm" style="width:100%;" onclick="ackIntercom(${m.id})">ACKNOWLEDGE</button>
-          </div>
-        `).join('');
+        var res = await fetch('/api/v1/intercom/poll');
+        if (!res.ok) return;
+        var data = await res.json();
+        var msgs = data.messages || [];
+        var badge = document.getElementById('intercomBadge');
+        if (badge) badge.textContent = msgs.length;
+        var hasNew = false;
+        msgs.forEach(function(m) {
+          if (!seenIntercomIds.has(m.id)) {
+            seenIntercomIds.add(m.id);
+            if (!firstIntercomPoll) hasNew = true;
+          }
+        });
+        firstIntercomPoll = false;
+        if (hasNew) playIntercomChime();
+        var stack = document.getElementById('intercomStack');
+        if (stack) {
+          stack.innerHTML = msgs.map(function(m) {
+            return '<div class="intercom-toast ' + (m.priority === 'URGENT' ? 'urgent' : '') + '">' +
+              '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">' +
+                '<span class="badge ' + (m.priority === 'URGENT' ? 'b-red' : 'b-blue') + '">INTERCOM · ' + m.priority + '</span>' +
+                '<span style="font-size:10px; color:#94a3b8;">' + m.time + '</span>' +
+              '</div>' +
+              '<div style="font-size:11.5px; font-weight:800; color:#fff; margin-bottom:4px;">From: ' + m.sender + (m.client_ref ? ' (' + m.client_ref + ')' : '') + '</div>' +
+              '<div style="font-size:12px; color:#e2e8f0; margin-bottom:9px;">' + m.message + '</div>' +
+              '<button type="button" class="btn btn-sm" style="width:100%;" onclick="ackIntercom(' + m.id + ')">ACKNOWLEDGE</button>' +
+            '</div>';
+          }).join('');
+        }
       } catch (e) {}
     }
 
@@ -918,7 +959,7 @@ document.addEventListener("DOMContentLoaded", function() {
     }
 
     pollIntercom();
-    setInterval(pollIntercom, 12000);
+    setInterval(pollIntercom, 3000);
   </script>
 
 <style>

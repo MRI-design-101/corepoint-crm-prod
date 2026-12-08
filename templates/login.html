@@ -128,7 +128,7 @@
   <div class="login-shell">
     <div class="hero-banner">
       <div class="brand-row">
-        <img src="/static/img/corepoint_logo.png" alt="CorePoint Solutions" />
+        <img id="loginBrandLogo" src="/static/img/CorePoint_Solutions_Dark_logo.jpg" alt="CorePoint Solutions" style="width:100%; max-height:85px; object-fit:contain;" />
       </div>
       <div class="tagline">CONNECT &middot; SOLVE &middot; EMPOWER</div>
       <div class="reg-strip">CorePoint Solutions (Pty) Ltd &middot; Clearway Solutions (Pty) Ltd &middot; NCRDC 4355</div>
@@ -143,9 +143,9 @@
         <input type="text" name="username" required autofocus />
 
         <label>Access Passkey</label>
-        <div style="position:relative; width:100%; margin-bottom:15px;">
-          <input type="password" id="loginPassword" name="password" required style="width:100%; box-sizing:border-box; margin-bottom:0 !important; padding-right:45px;" />
-          <span onclick="togglePasswordVisibility()" id="btnTogglePassword" style="position:absolute; right:12px; top:50%; transform:translateY(-50%); width:22px; height:22px; cursor:pointer; display:flex; align-items:center; justify-content:center; z-index:10; background:transparent;" title="Toggle Passkey Visibility">
+        <div style="position:relative; width:100%; margin-bottom:15px; display:flex; align-items:center;">
+          <input type="password" id="loginPassword" name="password" required style="width:100%; box-sizing:border-box; margin:0 !important; padding-right:45px; height:42px;" />
+          <span onclick="togglePasswordVisibility()" id="btnTogglePassword" style="position:absolute; right:12px; top:0; bottom:0; margin:auto 0; width:22px; height:22px; cursor:pointer; display:flex; align-items:center; justify-content:center; z-index:10; background:transparent;" title="Toggle Passkey Visibility">
             <svg id="svgEyeOpen" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block; pointer-events:none;">
               <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8z"></path>
               <circle cx="12" cy="12" r="3"></circle>

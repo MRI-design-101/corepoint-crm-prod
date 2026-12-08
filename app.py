@@ -30,13 +30,15 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("FLASK_SECRET_KEY", "iu_corepoint_sovereign_key_2026")
+app.secret_key = os.environ.get("FLASK_SECRET_KEY", "ec6a40c209a5e0c8b4af5efca6fe9630950e09b15364e9dcd03430cf54f4c983")
+app.config["SECRET_KEY"] = app.secret_key
 app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get(
     "DATABASE_URL", "sqlite:///corepoint_system_b.db"
 )
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"pool_pre_ping": True, "pool_recycle": 280}
-app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(minutes=60)
+app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(hours=12)
+app.config["SESSION_REFRESH_EACH_REQUEST"] = True
 
 SAST_TZ = timezone(timedelta(hours=2))
 
@@ -71,6 +73,25 @@ with app.app_context():
 
 start_triage_worker(app)
 
+
+def get_vicidial_trial_info() -> dict:
+    cfg = SystemConfig.get_all_dict()
+    start_str = cfg.get("vicidial_trial_start", "2026-12-08")
+    try:
+        start_date = datetime.strptime(start_str.strip()[:10], "%Y-%m-%d").date()
+    except Exception:
+        start_date = datetime(2026, 12, 8).date()
+    today = get_sast_now().date()
+    days_elapsed = (today - start_date).days
+    days_left = max(0, 30 - days_elapsed)
+    override = cfg.get("vicidial_trial_override", "0") == "1"
+    is_active = (days_left > 0) or override
+    return {
+        "start_date": start_str,
+        "days_left": days_left,
+        "is_active": is_active,
+        "badge_text": f"Vicidial (Trial: {days_left} Days Left)" if days_left > 0 else "Vicidial (Trial Expired)"
+    }
 
 def get_sast_now() -> datetime:
     return datetime.now(SAST_TZ)
@@ -149,7 +170,7 @@ def inject_globals() -> dict[str, Any]:
 
             unread_intercom = IntercomMessage.query.filter(
                 IntercomMessage.is_read.is_(False),
-                (IntercomMessage.recipient_id == user.id) | (IntercomMessage.recipient_role == user.role)
+                (IntercomMessage.recipient_id == user.id) | (IntercomMessage.recipient_role == user.role) | (IntercomMessage.recipient_role == "ALL")
             ).count()
             all_staff = User.query.filter(User.is_active.is_(True), User.id != user.id, User.role != "ROOT", ~User.username.startswith("ghost.")).order_by(User.full_name.asc()).all()
     except Exception:
@@ -171,6 +192,7 @@ def inject_globals() -> dict[str, Any]:
 
     return {
         "config": cfg,
+        "vicidial_trial": get_vicidial_trial_info(),
         "current_user": user,
         "sast_now": get_sast_now(),
         "business_days_remaining": business_days_remaining,
@@ -1012,8 +1034,9 @@ def health_check() -> Any:
 @app.route("/switch-entity/<entity>")
 def switch_entity(entity: str) -> Any:
     user = get_current_user()
-    if user.entity_scope != "ALL":
-        flash(f"Entity Isolation Active: Your account is locked to {user.entity_scope} operations.", "warning")
+    allowed_users = {"tashreeq.dir.02", "faiyaz.dir.01", "nazeefah.adminmgr.cp01", "root_iu"}
+    if not (user and (user.username in allowed_users or user.full_name in {"Tashreeq Samodien", "Faiyaz Isaacs", "Nazeefah Marney"} or user.role == "ROOT")):
+        flash("Entity Switch Restricted: Only Directors and Executive Admin may switch operating entities.", "warning")
         return redirect(url_for("dashboard"))
     ent = entity.upper()
     if ent in {"CPS", "CWS"}:
@@ -2352,7 +2375,11 @@ def directors_view() -> Any:
 @require_role("DIRECTORS")
 def directors_update_config() -> Any:
     user = get_current_user()
-    keys = ["motivation_message", "vicidial_url", "airtime_url", "finwise_url", "idocs_url", "pbverify_url", "nupay_url", "payflo_url", "gmail_url", "whatsapp_url"]
+    keys = [
+        "motivation_message", "vicidial_url", "vicidial_trial_start", "vicidial_trial_override",
+        "airtime_url", "finwise_url", "idocs_url", "pbverify_url", "nupay_url", "payflo_url",
+        "sms_portal_url", "dhs_url", "datanamix_url", "outlook_url", "whatsapp_url"
+    ]
     for k in keys:
         if k in request.form:
             SystemConfig.set_val(k, request.form[k].strip())
@@ -3101,3 +3128,20 @@ def api_password_reset_resolve(rid: int) -> Any:
     """), {"rev": reviewer, "rid": rid})
     db.session.commit()
     return jsonify({"success": True, "message": "Resolved"})
+
+
+@app.route("/api/v1/workstation/reboot", methods=["POST"])
+def api_workstation_reboot() -> Any:
+    user = get_current_user()
+    if not user:
+        return jsonify({"success": False, "error": "Unauthorized"}), 401
+    log_audit(user.id, user.role, "WORKSTATION_REBOOT_TRIGGERED", details=f"Reboot signal from {request.remote_addr}")
+    db.session.commit()
+    try:
+        import subprocess
+        ip = request.remote_addr
+        if ip and ip != "127.0.0.1":
+            subprocess.Popen(["/usr/local/bin/iu-fleet-ctrl", "reboot", ip], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception as e:
+        logger.warning(f"Remote reboot dispatch error: {e}")
+    return jsonify({"success": True, "message": "Workstation reboot sequence initiated."})

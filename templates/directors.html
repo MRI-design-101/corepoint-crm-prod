@@ -94,7 +94,7 @@
   </div>
 
   <div class="card">
-    <div class="card-title">External Platform URLs &amp; Governance (MSA Sec 2.2)</div>
+    <div class="card-title">Self-Service External Portal URLs &amp; Governance (MSA Sec 2.2)</div>
     <form method="POST" action="{{ url_for('directors_update_config') }}">
       <div style="margin-bottom:9px;">
         <label>Daily Floor Motivation Banner</label>
@@ -102,10 +102,18 @@
       </div>
       <div class="form-grid" style="margin-bottom:10px;">
         <div><label>Vicidial URL</label><input type="text" name="vicidial_url" value="{{ config.get('vicidial_url', '') }}" /></div>
-        <div><label>Finwise URL</label><input type="text" name="finwise_url" value="{{ config.get('finwise_url', '') }}" /></div>
+        <div><label>Vicidial 30-Day Trial Start (YYYY-MM-DD)</label><input type="text" name="vicidial_trial_start" value="{{ config.get('vicidial_trial_start', '2026-12-08') }}" /></div>
+        <div><label>SMS Portal URL</label><input type="text" name="sms_portal_url" value="{{ config.get('sms_portal_url', 'https://portal.smsportal.com/') }}" /></div>
+        <div><label>DHS Portal URL</label><input type="text" name="dhs_url" value="{{ config.get('dhs_url', 'https://dhs.hyphen.co.za/') }}" /></div>
         <div><label>iDOCS URL</label><input type="text" name="idocs_url" value="{{ config.get('idocs_url', '') }}" /></div>
-        <div><label>Gmail URL</label><input type="text" name="gmail_url" value="{{ config.get('gmail_url', '') }}" /></div>
-        <div><label>WhatsApp URL</label><input type="text" name="whatsapp_url" value="{{ config.get('whatsapp_url', '') }}" /></div>
+        <div><label>Datanamix URL</label><input type="text" name="datanamix_url" value="{{ config.get('datanamix_url', 'https://datanamix.co.za/') }}" /></div>
+        <div><label>Outlook Web URL</label><input type="text" name="outlook_url" value="{{ config.get('outlook_url', 'https://outlook.office.com/') }}" /></div>
+        <div><label>WhatsApp Web URL</label><input type="text" name="whatsapp_url" value="{{ config.get('whatsapp_url', '') }}" /></div>
+        <div><label>Finwise URL</label><input type="text" name="finwise_url" value="{{ config.get('finwise_url', '') }}" /></div>
+        <div><label>PBVerify URL</label><input type="text" name="pbverify_url" value="{{ config.get('pbverify_url', '') }}" /></div>
+        <div><label>NuPay PDA URL</label><input type="text" name="nupay_url" value="{{ config.get('nupay_url', '') }}" /></div>
+        <div><label>Pay-Flo URL</label><input type="text" name="payflo_url" value="{{ config.get('payflo_url', '') }}" /></div>
+        <div><label>Airtime Billing URL</label><input type="text" name="airtime_url" value="{{ config.get('airtime_url', '') }}" /></div>
       </div>
 
       {% if current_user.role == 'ROOT' %}
