@@ -19,10 +19,11 @@
   <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
     <div class="card-title" style="margin-bottom:0;">Debtor Payment &amp; Commission Reconciliation</div>
     <div style="display:flex; gap:6px;">
-      <a href="{{ url_for('finance_view', cycle='ALL') }}" class="btn btn-sm {% if cycle_filter != 'ALL' %}btn-outline{% endif %}">ALL</a>
-      <a href="{{ url_for('finance_view', cycle='EARLY_MONTH') }}" class="btn btn-sm {% if cycle_filter != 'EARLY_MONTH' %}btn-outline{% endif %}">EARLY (1–15)</a>
-      <a href="{{ url_for('finance_view', cycle='MID_MONTH') }}" class="btn btn-sm {% if cycle_filter != 'MID_MONTH' %}btn-outline{% endif %}">MID (16–24)</a>
-      <a href="{{ url_for('finance_view', cycle='LAST_MONTH') }}" class="btn btn-sm {% if cycle_filter != 'LAST_MONTH' %}btn-outline{% endif %}">LAST (25–END)</a>
+      <a href="{{ url_for('finance_view', debit_date='ALL') }}" class="btn btn-sm">ALL RUNS</a>
+      <a href="{{ url_for('finance_view', debit_date='15') }}" class="btn btn-sm btn-outline">15TH RUN</a>
+      <a href="{{ url_for('finance_view', debit_date='20') }}" class="btn btn-sm btn-outline">20TH RUN</a>
+      <a href="{{ url_for('finance_view', debit_date='25') }}" class="btn btn-sm btn-outline">25TH RUN</a>
+      <a href="{{ url_for('finance_view', debit_date='30') }}" class="btn btn-sm btn-outline">30TH / LAST</a>
     </div>
   </div>
 
@@ -31,10 +32,9 @@
       <tr>
         <th>App # &amp; Client</th>
         <th>DC Amount (R)</th>
-        <th>Pay Cycle</th>
+        <th>Debit Date (1–31)</th>
         <th>Paid Status</th>
         <th>Cleared DCs</th>
-        <th>Comm Status</th>
         <th>AM Notes</th>
         <th>Save</th>
       </tr>
@@ -50,33 +50,25 @@
         <form method="POST" action="{{ url_for('finance_update', account_id=a.id) }}">
           <td><input type="number" step="0.01" name="dc_amount" value="{{ '%.2f'|format(a.dc_amount) }}" style="width:100px;" /></td>
           <td>
-            <select name="payment_cycle">
-              <option value="EARLY_MONTH" {% if a.payment_cycle == 'EARLY_MONTH' %}selected{% endif %}>EARLY (1–15)</option>
-              <option value="MID_MONTH" {% if a.payment_cycle == 'MID_MONTH' %}selected{% endif %}>MID (16–24)</option>
-              <option value="LAST_MONTH" {% if a.payment_cycle == 'LAST_MONTH' %}selected{% endif %}>LAST (25–END)</option>
+            <select name="debit_date" style="font-weight:700;">
+              {% for d in range(1, 32) %}
+                <option value="{{ d }}" {% if getattr(a, 'debit_date', 25) == d %}selected{% endif %}>{{ d }}{% if d in [15, 20, 25, 30] %} ★{% endif %}</option>
+              {% endfor %}
             </select>
           </td>
           <td>
-            <select name="payment_status">
-              <option value="PENDING" {% if a.payment_status == 'PENDING' %}selected{% endif %}>PENDING</option>
-              <option value="YES" {% if a.payment_status == 'YES' %}selected{% endif %}>YES (PAID)</option>
-              <option value="NO" {% if a.payment_status == 'NO' %}selected{% endif %}>NO (FAILED)</option>
-              <option value="NO_MANDATE" {% if a.payment_status == 'NO_MANDATE' %}selected{% endif %}>NO MANDATE</option>
-              <option value="NEXT_MONTH" {% if a.payment_status == 'NEXT_MONTH' %}selected{% endif %}>NEXT MONTH</option>
-              <option value="CANCELLED" {% if a.payment_status == 'CANCELLED' %}selected{% endif %}>CANCELLED</option>
+            <select name="payment_status" style="font-weight:700;">
+              <option value="PENDING" {% if a.payment_status == 'PENDING' %}selected{% endif %}>Pending</option>
+              <option value="YES" {% if a.payment_status == 'YES' %}selected{% endif %} style="color:#10b981;">Yes (Paid)</option>
+              <option value="NO" {% if a.payment_status == 'NO' %}selected{% endif %} style="color:#ef4444;">No (Failed)</option>
+              <option value="NO_MANDATE" {% if a.payment_status == 'NO_MANDATE' %}selected{% endif %}>No Mandate</option>
+              <option value="NEXT_MONTH" {% if a.payment_status == 'NEXT_MONTH' %}selected{% endif %}>Next Month</option>
+              <option value="CANCELLED" {% if a.payment_status == 'CANCELLED' %}selected{% endif %}>Cancelled</option>
+              <option value="CASH_PAYMENT" {% if a.payment_status == 'CASH_PAYMENT' %}selected{% endif %}>Cash Payment</option>
+              <option value="TRACKING" {% if a.payment_status == 'TRACKING' %}selected{% endif %}>Tracking</option>
             </select>
           </td>
           <td><input type="number" min="0" name="payments_cleared_count" value="{{ a.payments_cleared_count }}" style="width:65px;" /></td>
-          <td>
-            {% if a.payments_cleared_count >= 2 %}
-              <span class="badge b-green">UNLOCKED</span><br/>
-            {% else %}
-              <span class="badge b-amber">{{ a.payments_cleared_count }}/2 PAID</span><br/>
-            {% endif %}
-            <label style="margin-top:5px; font-size:10px; display:flex; align-items:center; gap:4px;">
-              <input type="checkbox" name="commission_paid_out" value="1" {% if a.commission_paid_out %}checked{% endif %} style="width:auto;" /> Paid Out
-            </label>
-          </td>
           <td>
             <input type="text" name="am_note" placeholder="Add timestamped AM note..." />
             {% if a.am_notes %}

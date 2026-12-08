@@ -9,7 +9,7 @@
 
 {% if staging_leads %}
 <div class="card" style="border-color: var(--amber);">
-  <div class="card-title" style="color: var(--amber);">Closer-Accepted Staging Buffer ({{ staging_leads|length }} Awaiting Welcome Call, Finwise App # &amp; ID Flag)</div>
+  <div class="card-title" style="color: var(--amber);">Floor Manager Accepted Staging Buffer ({{ staging_leads|length }} Awaiting Welcome Call, Finwise App # &amp; ID Flag)</div>
   <table>
     <thead>
       <tr><th>Closed At</th><th>Client</th><th>SA ID (13-Digit)</th><th>Closer</th><th>Finwise App # *</th><th>ID Flagging Date *</th><th>Welcome Call *</th><th>Promote</th></tr>
@@ -20,7 +20,7 @@
         <td>{{ l.updated_at.strftime('%d %b %H:%M') }}</td>
         <td><strong>{{ l.prospect_name }} {{ l.prospect_surname }}</strong></td>
         <form method="POST" action="{{ url_for('crm1_promote_lead', lead_id=l.id) }}">
-          <td><input type="text" name="id_number" value="{{ l.id_number or '' }}" maxlength="13" placeholder="13-digit SA ID" style="width:130px;" /></td>
+          <td><input type="text" name="id_number" value="{{ l.id_number or '' }}" maxlength="13" placeholder="13-digit SA ID (leave blank to keep)" style="width:130px;" /></td>
           <td>{{ l.closer_user.full_name if l.closer_user else '—' }}</td>
           <td><input type="text" name="applicant_number" value="{{ l.prelim_app_number }}" placeholder="Finwise App #" required style="width:130px;" /></td>
           <td><input type="date" name="flagging_date" value="{{ sast_now.strftime('%Y-%m-%d') }}" required style="width:130px;" /></td>

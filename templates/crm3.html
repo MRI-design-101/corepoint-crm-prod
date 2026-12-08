@@ -27,9 +27,11 @@
             </select>
           </td>
           <td>
-            <select name="status_dhs">
-              <option value="PENDING" {% if a.status_dhs == 'PENDING' %}selected{% endif %}>PENDING</option>
-              <option value="COMPLETED" {% if a.status_dhs == 'COMPLETED' %}selected{% endif %}>COMPLETED</option>
+            <select name="status_dhs" style="font-weight:700;">
+              <option value="PENDING" {% if a.status_dhs == 'PENDING' %}selected{% endif %}>Pending</option>
+              <option value="COMPLETED" {% if a.status_dhs == 'COMPLETED' %}selected{% endif %}>Completed</option>
+              <option value="REINSTATE" {% if a.status_dhs == 'REINSTATE' %}selected{% endif %}>Re-instate</option>
+              <option value="TRANSFER_REQUEST" {% if a.status_dhs == 'TRANSFER_REQUEST' %}selected{% endif %}>Transfer Request</option>
             </select>
           </td>
           <td>

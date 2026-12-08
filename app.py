@@ -1648,7 +1648,7 @@ def crm1_view() -> Any:
             return redirect(url_for("crm1_view"))
 
         if id_num and len(id_num) != 13:
-            flash("SA ID Number must be exactly 13 digits.", "danger")
+            flash("SA ID Number must be exactly 13 digits if provided.", "danger")
             return redirect(url_for("crm1_view"))
 
         if DebtorAccount.query.filter_by(applicant_number=app_no).first():
@@ -1712,7 +1712,8 @@ def crm1_promote_lead(lead_id: int) -> Any:
         return redirect(url_for("crm1_view"))
 
     app_no = request.form.get("applicant_number", "").strip()
-    id_num = normalize_sa_id(request.form.get("id_number", "") or lead.id_number)
+    raw_id = request.form.get("id_number", "").strip()
+    id_num = normalize_sa_id(raw_id) if raw_id else (lead.id_number or "")
     flag_str = request.form.get("flagging_date", "").strip()
     welcome_done = request.form.get("welcome_call_done") == "1"
 
@@ -1958,7 +1959,7 @@ def crm_final_update(account_id: int) -> Any:
     acc.row_version += 1
     acc.last_modified_by_id = user.id
 
-    legal_done = acc.status_legal in {"COMPLETED_MAGISTRATE", "COMPLETED_NCT"}
+    legal_done = acc.status_legal in {"COMPLETED_MAGISTRATE", "COMPLETED_NCT", "D3", "D4"}
     milestone = False
     if acc.status_final_proposal == "COMPLETED" and legal_done and acc.status_pda == "YES":
         acc.current_stage = "COMPLETED"
@@ -2194,11 +2195,17 @@ def resolve_ticket(ticket_id: int) -> Any:
 # INTERNAL FINANCE, HR VAULT, SAGE PAYROLL & DIRECTORS
 # ==========================================
 @app.route("/finance", methods=["GET"])
-@require_role("FINANCE")
+@require_role("FINANCE", "CRM_FINAL", "DIRECTORS", "ROOT")
 def finance_view() -> Any:
+    debit_filter = request.args.get("debit_date", "ALL")
     cycle_filter = request.args.get("cycle", "ALL")
     all_accounts = DebtorAccount.query.order_by(DebtorAccount.updated_at.desc()).all()
-    ledger_accounts = [a for a in all_accounts if cycle_filter == "ALL" or a.payment_cycle == cycle_filter]
+    ledger_accounts = all_accounts
+    if debit_filter != "ALL" and debit_filter.isdigit():
+        d_val = int(debit_filter)
+        ledger_accounts = [a for a in ledger_accounts if getattr(a, "debit_date", 25) == d_val]
+    elif cycle_filter != "ALL":
+        ledger_accounts = [a for a in ledger_accounts if a.payment_cycle == cycle_filter]
     expected_zar = sum(a.dc_amount for a in ledger_accounts if a.payment_status not in {"CANCELLED", "NO_MANDATE"})
     collected_zar = sum(a.dc_amount for a in ledger_accounts if a.payment_status == "YES")
     failed_zar = sum(a.dc_amount for a in ledger_accounts if a.payment_status == "NO")
@@ -2217,7 +2224,7 @@ def finance_view() -> Any:
 
 
 @app.route("/finance/update/<int:account_id>", methods=["POST"])
-@require_role("FINANCE")
+@require_role("FINANCE", "CRM_FINAL", "DIRECTORS", "ROOT")
 def finance_update(account_id: int) -> Any:
     user = get_current_user()
     acc = db.session.get(DebtorAccount, account_id)
@@ -2233,7 +2240,9 @@ def finance_update(account_id: int) -> Any:
         elif new_status == "YES" and acc.payment_status != "YES":
             acc.payments_cleared_count += 1
         acc.payment_status = new_status
-        acc.commission_paid_out = request.form.get("commission_paid_out") == "1"
+        debit_dt = request.form.get("debit_date", "").strip()
+        if debit_dt.isdigit():
+            acc.debit_date = int(debit_dt)
         new_note = request.form.get("am_note", "").strip()
         if new_note:
             stamp = get_sast_now().strftime("%d %b %Y %H:%M")
@@ -3412,3 +3421,50 @@ def api_recording_play(filename: str) -> Any:
     if not os.path.exists(os.path.join(recordings_dir, clean_fn)):
         return "Recording not found", 404
     return send_from_directory(recordings_dir, clean_fn, mimetype="audio/wav")
+
+
+@app.route("/api/v1/search/clients", methods=["GET"])
+@require_role("CRM1", "CRM2", "CRM3", "CRM_FINAL", "CWS_ADMIN", "FINANCE", "FLOOR_MANAGER", "DIRECTORS", "ROOT")
+def api_search_clients() -> Any:
+    q = request.args.get("q", "").strip()
+    if not q or len(q) < 2:
+        return jsonify({"results": []})
+    
+    like_q = f"%{q}%"
+    debtors = DebtorAccount.query.filter(
+        (DebtorAccount.applicant_number.ilike(like_q)) |
+        (DebtorAccount.client_name.ilike(like_q)) |
+        (DebtorAccount.client_surname.ilike(like_q)) |
+        (DebtorAccount.id_number.ilike(like_q))
+    ).limit(10).all()
+
+    cws = ClearwayCase.query.filter(
+        (ClearwayCase.case_ref.ilike(like_q)) |
+        (ClearwayCase.client_name.ilike(like_q)) |
+        (ClearwayCase.client_surname.ilike(like_q)) |
+        (ClearwayCase.id_number.ilike(like_q)) |
+        (ClearwayCase.contact_number.ilike(like_q))
+    ).limit(10).all()
+
+    results = []
+    for d in debtors:
+        target_url = url_for("crm1_view" if d.current_stage == "CRM1" else "crm2_view" if d.current_stage == "CRM2" else "crm3_view" if d.current_stage == "CRM3" else "crm_final_view")
+        results.append({
+            "type": "CPS Debt Review",
+            "ref": d.applicant_number,
+            "name": f"{d.client_name} {d.client_surname}",
+            "id_number": d.id_number or "No ID",
+            "stage": d.current_stage,
+            "url": target_url
+        })
+    for c_case in cws:
+        results.append({
+            "type": f"CWS {c_case.product_line}",
+            "ref": c_case.case_ref,
+            "name": f"{c_case.client_name} {c_case.client_surname}",
+            "id_number": c_case.id_number or "No ID",
+            "stage": c_case.portfolio_owner,
+            "url": url_for("clearway_view")
+        })
+
+    return jsonify({"results": results})

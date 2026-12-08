@@ -27,10 +27,12 @@
             </select>
           </td>
           <td>
-            <select name="status_legal">
-              <option value="PENDING" {% if a.status_legal == 'PENDING' %}selected{% endif %}>PENDING</option>
-              <option value="COMPLETED_MAGISTRATE" {% if a.status_legal == 'COMPLETED_MAGISTRATE' %}selected{% endif %}>COMPLETED &middot; MAGISTRATE</option>
-              <option value="COMPLETED_NCT" {% if a.status_legal == 'COMPLETED_NCT' %}selected{% endif %}>COMPLETED &middot; NCT</option>
+            <select name="status_legal" style="font-weight:700;">
+              <option value="PENDING" {% if a.status_legal == 'PENDING' %}selected{% endif %}>Pending</option>
+              <option value="COMPLETED_MAGISTRATE" {% if a.status_legal == 'COMPLETED_MAGISTRATE' %}selected{% endif %}>Completed &middot; Magistrate</option>
+              <option value="COMPLETED_NCT" {% if a.status_legal == 'COMPLETED_NCT' %}selected{% endif %}>Completed &middot; NCT</option>
+              <option value="D3" {% if a.status_legal == 'D3' %}selected{% endif %} style="color:#38bdf8; font-weight:800;">D3 (17.2 Granted)</option>
+              <option value="D4" {% if a.status_legal == 'D4' %}selected{% endif %} style="color:#10b981; font-weight:800;">D4 (Court Order Issued)</option>
             </select>
           </td>
           <td>
@@ -50,6 +52,18 @@
     </tbody>
   </table>
 </div>
+
+<!-- NAZEEFAH PDA RECONCILIATION & INTERNAL FINANCE GATEWAY -->
+<div class="card" style="margin-top:16px; border:2px solid #1E6BFF; background:#070f26;">
+  <div class="card-title" style="color:#38bdf8; display:flex; justify-content:space-between; align-items:center;">
+    <span>PDA Reconciliation &middot; Payment Tracking &amp; Collections Ledger</span>
+    <a href="{{ url_for('finance_view') }}" class="btn btn-sm" style="background:#1E6BFF; color:#fff; font-weight:800;">OPEN FULL FINANCE LEDGER &rarr;</a>
+  </div>
+  <div style="font-size:12px; color:#94a3b8; margin-bottom:10px;">
+    Executive access for Nazeefah Marney &amp; Directors. View and verify live PDA payment clearing, debit runs (15th, 20th, 25th, 30th) and manage debit orders across all CorePoint accounts.
+  </div>
+</div>
+
 <!-- IU_GLOBAL_WORKSPACE_THEME -->
 <script>
 (function() {
