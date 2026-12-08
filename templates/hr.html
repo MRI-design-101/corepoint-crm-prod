@@ -65,6 +65,110 @@
   </table>
 </div>
 
+
+<!-- PENDING PASSWORD RESET REQUESTS (PUBLIC FORGOT PASSWORD GATE) -->
+<div class="card" style="border: 2px solid #38bdf8; background: #070f26;">
+  <div class="card-title" style="color:#38bdf8; display:flex; justify-content:space-between; align-items:center;">
+    <span>Operator Passkey Reset Requests (Forgot Password Queue)</span>
+    <button type="button" onclick="loadHrResetQueue()" class="btn btn-sm" style="background:#0284c7; color:#fff;">↻ REFRESH QUEUE</button>
+  </div>
+  <div id="hrResetQueueContainer" style="font-size:12px; color:#94a3b8; padding:8px 0;">Loading pending passkey reset requests...</div>
+</div>
+<script>
+async function loadHrResetQueue() {
+  const box = document.getElementById("hrResetQueueContainer");
+  if (!box) return;
+  try {
+    const res = await fetch("/api/password_reset/list");
+    if (!res.ok) return;
+    const d = await res.json();
+    const reqs = d.requests || [];
+    if (!reqs.length) {
+      box.innerHTML = '<span style="color:#64748b;">No pending operator password reset requests at this time.</span>';
+      return;
+    }
+    box.innerHTML = reqs.map(r => `
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:8px; background:#020617; border:1px solid #1e293b; border-radius:6px; margin-bottom:6px;">
+        <div>
+          <strong style="color:#f8fafc; font-size:12.5px;">${r.username}</strong> &middot; IP: <span style="font-family:monospace; color:#38bdf8;">${r.ip}</span> &middot; Requested: ${r.time}
+          ${r.notes ? `<div style="color:#94a3b8; font-size:11px; margin-top:2px;">"${r.notes}"</div>` : ''}
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button type="button" onclick="resolveHrReset(${r.id}, '${r.username}')" class="btn btn-sm" style="background:#10b981; color:#022c22; font-weight:800;">RESOLVE &amp; CLEAR</button>
+        </div>
+      </div>
+    `).join("");
+  } catch(e) {}
+}
+async function resolveHrReset(rid, uname) {
+  if (confirm("Mark password reset request for '" + uname + "' as resolved?")) {
+    await fetch("/api/password_reset/" + rid + "/resolve", { method: "POST" });
+    loadHrResetQueue();
+  }
+}
+document.addEventListener("DOMContentLoaded", loadHrResetQueue);
+setInterval(loadHrResetQueue, 10000);
+</script>
+
+<!-- ACTIVE OPERATOR USER ROSTER & ROLE/PASSWORD GOVERNANCE -->
+<div class="card" style="border-color: var(--blue-glow); margin-top:16px;">
+  <div class="card-title" style="color:var(--blue-glow); display:flex; justify-content:space-between; align-items:center;">
+    <span>Active CRM Operators &middot; RBAC Governance ({{ all_users|length }} Users)</span>
+    <span style="font-size:11px; color:#94a3b8;">HR + Directors Authority</span>
+  </div>
+  <table>
+    <thead>
+      <tr><th>Operator</th><th>Current Role</th><th>Entity Scope</th><th>Status</th><th>New Password</th><th>Update</th><th>Deactivate</th></tr>
+    </thead>
+    <tbody>
+      {% for u in all_users %}
+      <tr>
+        <td>
+          <strong>{{ u.full_name }}</strong><br/>
+          <span style="font-family:monospace; font-size:11px; color:#38bdf8;">{{ u.username }}</span>
+        </td>
+        <form method="POST" action="/hr/user/update/{{ u.id }}">
+          <td>
+            <select name="role" style="font-weight:700;">
+              {% for r in ['LEAD_GEN', 'CLOSER', 'FLOOR_MANAGER', 'CRM1', 'CRM2', 'CRM3', 'CRM_FINAL', 'CWS_ADMIN', 'FINANCE', 'HR', 'DIRECTORS'] %}
+                <option value="{{ r }}" {% if u.role == r %}selected{% endif %}>{{ r }}</option>
+              {% endfor %}
+            </select>
+          </td>
+          <td>
+            <select name="entity_scope" style="font-weight:700;">
+              <option value="CPS" {% if u.entity_scope == 'CPS' %}selected{% endif %}>CPS</option>
+              <option value="CWS" {% if u.entity_scope == 'CWS' %}selected{% endif %}>CWS</option>
+              <option value="ALL" {% if u.entity_scope == 'ALL' %}selected{% endif %}>ALL</option>
+            </select>
+          </td>
+          <td>
+            <label style="display:flex; align-items:center; gap:4px; font-size:11px;">
+              <input type="checkbox" name="is_active" value="1" {% if u.is_active %}checked{% endif %} style="width:auto;" /> Active
+            </label>
+          </td>
+          <td>
+            <input type="password" name="new_password" placeholder="Change passkey..." style="width:130px; font-size:11px; padding:4px 8px;" />
+          </td>
+          <td>
+            <button type="submit" class="btn btn-sm" style="background:#0284c7; color:#fff; font-weight:800;">SAVE</button>
+          </td>
+        </form>
+        <td>
+          {% if u.is_active %}
+            <form method="POST" action="/hr/user/delete/{{ u.id }}" onsubmit="return confirm('Deactivate operator {{ u.username }}?');">
+              <button type="submit" class="btn btn-sm btn-outline" style="color:#ef4444; border-color:#ef4444; font-size:10px; padding:3px 7px;">REMOVE</button>
+            </form>
+          {% else %}
+            <span class="badge b-red">INACTIVE</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
 <div class="card">
   <div class="card-title">Provision CRM Operator Login</div>
   <form method="POST" action="{{ url_for('hr_create_user') }}" class="form-grid">

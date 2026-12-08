@@ -184,6 +184,7 @@ class ClearwayCase(db.Model):
     courtesy_call_done = db.Column(db.Boolean, default=False)
     welcome_sms_sent = db.Column(db.Boolean, default=False)
     welcome_letter_sent = db.Column(db.Boolean, default=False)
+    sms_confirmed = db.Column(db.Boolean, default=False)
     poa_welcome_pack = db.Column(db.String(32), default="PENDING")
     dhs_transfer_status = db.Column(db.String(32), default="PENDING")
     cob_6day_status = db.Column(db.String(32), default="PENDING")

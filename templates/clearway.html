@@ -83,14 +83,25 @@
             <label style="display:flex; align-items:center; gap:5px; text-transform:none; color:#a7f3d0; margin-top:4px;">
               <input type="checkbox" name="payment_cleared" value="1" {% if c.payment_cleared %}checked{% endif %} style="width:auto;" /> Full Payment Cleared
             </label>
+            <div style="margin-top:6px; display:flex; align-items:center; gap:5px;">
+              <span style="font-size:10.5px; color:#94a3b8;">Debit Day:</span>
+              <select name="debit_date" style="padding:2px 5px; font-size:11px; width:75px;">
+                {% for d in range(1, 32) %}
+                  <option value="{{ d }}" {% if getattr(c, 'debit_date', 25) == d %}selected{% endif %}>{{ d }}{% if d in [15, 20, 25, 30] %} ★{% endif %}</option>
+                {% endfor %}
+              </select>
+            </div>
           </td>
           <td>
             <label style="display:flex; align-items:center; gap:5px; text-transform:none; color:#fde68a;">
               <input type="checkbox" name="courtesy_call_done" value="1" {% if c.courtesy_call_done %}checked{% endif %} style="width:auto;" /> Welcome / Courtesy Call
             </label>
-            <div style="display:flex; gap:8px; margin-top:4px;">
-              <label style="display:flex; align-items:center; gap:4px; text-transform:none; color:#e2e8f0; margin:0;">
-                <input type="checkbox" name="welcome_sms_sent" value="1" {% if c.welcome_sms_sent %}checked{% endif %} style="width:auto;" /> SMS
+            <div style="display:flex; gap:8px; margin-top:4px; flex-wrap:wrap;">
+              <label style="display:flex; align-items:center; gap:4px; text-transform:none; color:#34d399; margin:0;">
+                <input type="checkbox" name="welcome_sms_sent" value="1" {% if c.welcome_sms_sent %}checked{% endif %} style="width:auto;" /> SMS Sent
+              </label>
+              <label style="display:flex; align-items:center; gap:4px; text-transform:none; color:#38bdf8; margin:0;">
+                <input type="checkbox" name="sms_confirmed" value="1" {% if getattr(c, 'sms_confirmed', False) %}checked{% endif %} style="width:auto;" /> Confirmed
               </label>
               <label style="display:flex; align-items:center; gap:4px; text-transform:none; color:#e2e8f0; margin:0;">
                 <input type="checkbox" name="welcome_letter_sent" value="1" {% if c.welcome_letter_sent %}checked{% endif %} style="width:auto;" /> Letter
@@ -104,8 +115,12 @@
           </td>
           <td>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px;">
-              <select name="dhs_transfer_status">
+              <select name="dhs_transfer_status" style="font-weight:700;">
                 <option value="N/A" {% if c.dhs_transfer_status == 'N/A' %}selected{% endif %}>DHS: N/A</option>
+                <option value="A" {% if c.dhs_transfer_status == 'A' %}selected{% endif %}>DHS: A (Applied)</option>
+                <option value="C" {% if c.dhs_transfer_status == 'C' %}selected{% endif %}>DHS: C (In Process)</option>
+                <option value="D3" {% if c.dhs_transfer_status == 'D3' %}selected{% endif %} style="color:#38bdf8;">DHS: D3 (17.2 Granted)</option>
+                <option value="D4" {% if c.dhs_transfer_status == 'D4' %}selected{% endif %} style="color:#10b981;">DHS: D4 (Order Issued)</option>
                 <option value="PENDING" {% if c.dhs_transfer_status == 'PENDING' %}selected{% endif %}>DHS: PENDING</option>
                 <option value="DHS_REQUESTED" {% if c.dhs_transfer_status == 'DHS_REQUESTED' %}selected{% endif %}>DHS: REQ</option>
                 <option value="COMPLETED" {% if c.dhs_transfer_status == 'COMPLETED' %}selected{% endif %}>DHS: DONE</option>

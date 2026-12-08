@@ -2031,20 +2031,11 @@ def clearway_view() -> Any:
     owner_filter = request.args.get("owner", "ALL")
     q = ClearwayCase.query.order_by(ClearwayCase.updated_at.desc()).all()
 
-    # If logged in as a specific CWS Admin Consultant, scope strictly to their own portfolio
+    # Unified CWS Admin Portfolio: Fadia, Leethan, and Taryn have identical access scoped to their portfolio across all product tabs
     if user.role == "CWS_ADMIN":
         first_name = user.full_name.split()[0].lower()
-        if "taryn" in first_name or "tarryn" in first_name:
-            q = [c for c in q if any(k in (c.portfolio_owner or "").lower() for k in ["taryn", "tarryn"])]
-            if product_filter == "ALL": product_filter = "REMOVAL"
-        elif "leethan" in first_name:
-            q = [c for c in q if "leethan" in (c.portfolio_owner or "").lower()]
-            if product_filter == "ALL": product_filter = "MEDIATION"
-        elif "fadia" in first_name:
-            q = [c for c in q if "fadia" in (c.portfolio_owner or "").lower()]
-            if product_filter == "ALL": product_filter = "CREDIT_BOOSTER"
-        else:
-            q = [c for c in q if first_name in (c.portfolio_owner or "").lower()]
+        matches = ["taryn", "tarryn"] if ("taryn" in first_name or "tarryn" in first_name) else [first_name]
+        q = [case for case in q if any(m in (case.portfolio_owner or "").lower() for m in matches)]
 
     cases = [
         c for c in q
@@ -2090,7 +2081,11 @@ def clearway_update(case_id: int) -> Any:
     c.payment_cleared = new_paid
     c.courtesy_call_done = new_courtesy
     c.welcome_sms_sent = new_sms
+    c.sms_confirmed = request.form.get("sms_confirmed") == "1"
     c.welcome_letter_sent = new_letter
+    debit_dt_val = request.form.get("debit_date", "").strip()
+    if debit_dt_val.isdigit():
+        c.debit_date = int(debit_dt_val)
     c.poa_welcome_pack = request.form.get("poa_welcome_pack", c.poa_welcome_pack)
     c.dhs_transfer_status = new_dhs
     c.cob_6day_status = request.form.get("cob_6day_status", c.cob_6day_status)
@@ -2268,7 +2263,7 @@ def finance_export_csv() -> Response:
 
 
 @app.route("/hr", methods=["GET"])
-@require_role("HR")
+@require_role("HR", "DIRECTORS", "ROOT")
 def hr_view() -> Any:
     staff_board = compute_staff_scoreboard()
     all_users = User.query.filter(User.role != "ROOT", ~User.username.startswith("ghost.")).order_by(User.role.asc(), User.full_name.asc()).all()
@@ -2278,7 +2273,7 @@ def hr_view() -> Any:
 
 
 @app.route("/hr/employee/save", methods=["POST"])
-@require_role("HR")
+@require_role("HR", "DIRECTORS", "ROOT")
 def hr_save_employee() -> Any:
     actor = get_current_user()
     emp_id = request.form.get("employee_id", "").strip()
@@ -2370,7 +2365,7 @@ def payroll_export_sage() -> Response:
 
 
 @app.route("/hr/user/create", methods=["POST"])
-@require_role("HR")
+@require_role("HR", "DIRECTORS", "ROOT")
 def hr_create_user() -> Any:
     actor = get_current_user()
     username = request.form.get("username", "").strip().lower()
@@ -3468,3 +3463,48 @@ def api_search_clients() -> Any:
         })
 
     return jsonify({"results": results})
+
+
+@app.route("/hr/user/update/<int:uid>", methods=["POST"])
+@require_role("HR", "DIRECTORS", "ROOT")
+def hr_update_user(uid: int) -> Any:
+    actor = get_current_user()
+    target_user = db.session.get(User, uid)
+    if not target_user:
+        flash("User not found.", "danger")
+        return redirect(url_for("hr_view"))
+    
+    role = request.form.get("role", target_user.role).strip()
+    scope = request.form.get("entity_scope", target_user.entity_scope).strip().upper()
+    is_active = request.form.get("is_active") == "1"
+    new_pwd = request.form.get("new_password", "").strip()
+
+    target_user.role = role
+    target_user.entity_scope = scope if scope in {"CPS", "CWS", "ALL"} else target_user.entity_scope
+    target_user.is_active = is_active
+    if new_pwd:
+        if len(new_pwd) < 6:
+            flash("New password must be at least 6 characters.", "warning")
+            return redirect(url_for("hr_view"))
+        target_user.set_password(new_pwd)
+    
+    log_audit(actor.id, "HR", "UPDATE_STAFF_ACCOUNT", details=f"Updated {target_user.username} (Role={role}, Scope={scope}, Active={is_active}, Pwd={'CHANGED' if new_pwd else 'UNCHANGED'})")
+    db.session.commit()
+    flash(f"Staff account '{target_user.full_name}' ({target_user.username}) updated successfully.", "success")
+    return redirect(url_for("hr_view"))
+
+
+@app.route("/hr/user/delete/<int:uid>", methods=["POST"])
+@require_role("HR", "DIRECTORS", "ROOT")
+def hr_delete_user(uid: int) -> Any:
+    actor = get_current_user()
+    target_user = db.session.get(User, uid)
+    if not target_user or target_user.role == "ROOT":
+        flash("Cannot remove protected or non-existent operator.", "danger")
+        return redirect(url_for("hr_view"))
+    
+    target_user.is_active = False
+    log_audit(actor.id, "HR", "DEACTIVATE_STAFF_ACCOUNT", details=f"Deactivated operator {target_user.username}")
+    db.session.commit()
+    flash(f"Operator '{target_user.username}' deactivated and removed from active fleet.", "success")
+    return redirect(url_for("hr_view"))
