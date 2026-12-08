@@ -1040,6 +1040,7 @@ def update_airtime_balance() -> Any:
 
 
 @app.route("/", methods=["GET", "POST"])
+@app.route("/login", methods=["GET", "POST"])
 def login() -> Any:
     if request.method == "POST":
         username = request.form.get("username", "").strip()
