@@ -784,14 +784,6 @@ document.addEventListener("DOMContentLoaded", function() {
     }
   }
 
-    // 4. Auto-claim next calculated lead if none is currently locked
-    const claimBtns = Array.from(document.querySelectorAll("button, a")).filter(el => /claim\s*(&|and)?\s*call/i.test(el.textContent || ""));
-    const hasLockedClient = Boolean(document.querySelector("#iu-lg-grid-layout"));
-    if (!hasLockedClient && claimBtns.length > 0) {
-      claimBtns[0].click();
-    }
-  }
-
   document.addEventListener("DOMContentLoaded", initLeadGenFlow);
   setTimeout(initLeadGenFlow, 250);
 })();

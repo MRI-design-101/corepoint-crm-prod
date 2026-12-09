@@ -91,3 +91,18 @@
 ---
 **Signed & Verified by:** Gemini CLI Production Engineering Auditor  
 **Target Host:** root@139.84.242.215 (corepoint-c2-jhb)  
+---
+
+## 3. Phase 9: Admin Laptop Chromium Password Manager Policy Push
+Target Scope: Admin/TL Workstation Laptops (`cwps-iu-lap-*` only; floor desktops strictly excluded).
+
+| Hostname | Tailscale IP | Deployment Status | Details |
+| :--- | :--- | :--- | :--- |
+| **cWPs-IU-Lap-5CG52120G5** | `100.102.102.121` | ✅ UPDATED | PasswordManagerEnabled=true, CredentialsEnableService=true validated |
+| **cWPs-IU-Lap-5CG71130TQ** | `100.119.225.10` | ⚠️ OFFLINE | ssh: connect to host 100.119.225.10 port 22: Connection timed out |
+| **cWPs-IU-Lap-5CG7401Y64** | `100.127.174.45` | ✅ UPDATED | PasswordManagerEnabled=true, CredentialsEnableService=true validated |
+| **cWPs-IU-Lap-PC0B3C1A** | `100.87.226.101` | ⚠️ OFFLINE | ssh: connect to host 100.87.226.101 port 22: Connection timed out |
+| **cWPs-IU-Lap-R90K3LQR** | `100.114.46.18` | ✅ UPDATED | PasswordManagerEnabled=true, CredentialsEnableService=true validated |
+| **cWPs-IU-Lap-R90L7VAW** | `100.113.144.90` | ⚠️ OFFLINE | ssh: connect to host 100.113.144.90 port 22: Connection timed out |
+| **cWPs-IU-Lap-R90L7VCG** | `100.95.50.62` | ⚠️ OFFLINE | ssh: connect to host 100.95.50.62 port 22: Connection timed out |
+| **cWPs-IU-Lap-R90L7VCR** | `100.123.182.45` | ⚠️ OFFLINE | ssh: connect to host 100.123.182.45 port 22: Connection timed out |
