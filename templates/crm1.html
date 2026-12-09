@@ -1,5 +1,11 @@
 {% extends "base.html" %}
 {% block content %}
+<div style="display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap;">
+  <a href="{{ url_for('crm1_view') }}" class="btn btn-sm" style="background:#1E6BFF; color:#fff;">CRM Initiation · Stage 1 (Welcome &amp; Flag)</a>
+  <a href="{{ url_for('crm2_view') }}" class="btn btn-sm" style="background:#1e293b; color:#e2e8f0; border:1px solid #334155;">Stage 2 (17.1 / DOC / COB)</a>
+  <a href="{{ url_for('crm3_view') }}" class="btn btn-sm" style="background:#1e293b; color:#e2e8f0; border:1px solid #334155;">Stage 3 (17.2 / DHS / Prop)</a>
+</div>
+
 <div class="page-header">
   <div>
     <div class="page-title">CRM 1 &middot; Welcome Call Gate, Finwise Capture &amp; ID Flagging</div>
@@ -74,7 +80,7 @@
 </div>
 
 <div class="card">
-  <div class="card-title">Captured Accounts Ledger</div>
+  
   <table>
     <thead>
       <tr><th>Sale Date</th><th>App #</th><th>Client</th><th>SA ID</th><th>Welcome Call</th><th>Flagging Date</th><th>Stage</th><th>Notes</th><th>Action</th></tr>

@@ -246,7 +246,7 @@ document.addEventListener("DOMContentLoaded", iuFmPollOverrides);
 </div>
 
 <div class="card">
-  <div class="card-title">Live Dual-Campaign Floor Feed</div>
+  
   <table>
     <thead>
       <tr><th>Time</th><th>Campaign</th><th>Prospect</th><th>SA ID</th><th>Lead Gen</th><th>Closer</th><th>Decision</th><th>Routing State</th></tr>
@@ -327,10 +327,7 @@ document.addEventListener("DOMContentLoaded", iuFmPollOverrides);
 
 <!-- LIVE CALL LISTEN & RECORDED .WAV PLAYBACK -->
 <div class="card" style="margin-top:16px; border:1px solid #1E6BFF; background:#070d1e;">
-  <div class="card-title" style="color:#38bdf8; display:flex; justify-content:space-between; align-items:center;">
-    <span>Asterisk Call Recordings (.wav Playback &amp; Audit)</span>
-    <span class="badge b-blue">{{ recent_recordings|length }} Available</span>
-  </div>
+  
   {% if recent_recordings %}
     <table>
       <thead>

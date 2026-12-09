@@ -279,31 +279,17 @@
             <span>Senior Consultant</span><span class="badge b-blue">SC</span>
           </a>
         {% endif %}
-        {% if current_user.role in ['FLOOR_MANAGER', 'DIRECTORS', 'ROOT'] %}
+        {% if current_user.role in ['FLOOR_MANAGER', 'DIRECTORS', 'HR', 'ROOT'] %}
           <a href="{{ url_for('floor_manager_view') }}" class="nav-link {% if request.endpoint == 'floor_manager_view' %}active{% endif %}">
             <span>Floor Manager · Live</span><span class="badge {% if airtime_low %}b-red{% else %}b-green{% endif %}">FM</span>
           </a>
         {% endif %}
 
-        {% if current_user.role in ['CRM1', 'CRM2', 'CRM3', 'CRM_FINAL', 'DIRECTORS', 'ROOT'] %}
-          <div class="nav-label">Track B · CPS Debt Review</div>
-        {% endif %}
-        {% if current_user.role in ['CRM1', 'DIRECTORS', 'ROOT'] %}
-          <a href="{{ url_for('crm1_view') }}" class="nav-link {% if request.endpoint == 'crm1_view' %}active{% endif %}">
-            <span>CRM 1 · Welcome &amp; Flag</span><span class="badge b-blue">01</span>
-          </a>
-        {% endif %}
-        {% if current_user.role in ['CRM2', 'DIRECTORS', 'ROOT'] %}
-          <a href="{{ url_for('crm2_view') }}" class="nav-link {% if request.endpoint == 'crm2_view' %}active{% endif %}">
-            <span>CRM 2 · 17.1 / DOC / COB</span>
-            {% if overdue_cob_count > 0 %}<span class="badge b-red">{{ overdue_cob_count }}</span>{% else %}<span class="badge b-blue">02</span>{% endif %}
-          </a>
-        {% endif %}
-        {% if current_user.role in ['CRM3', 'DIRECTORS', 'ROOT'] %}
-          <a href="{{ url_for('crm3_view') }}" class="nav-link {% if request.endpoint == 'crm3_view' %}active{% endif %}">
-            <span>CRM 3 · 17.2 / DHS / Prop</span><span class="badge b-blue">03</span>
-          </a>
-        {% endif %}
+        {% if current_user.role in ['CRM1', 'CRM2', 'CRM3', 'DIRECTORS', 'ROOT'] %}
+  <a href="{{ url_for('crm1_view') }}" class="nav-link {% if request.endpoint in ['crm1_view', 'crm2_view', 'crm3_view'] %}active{% endif %}">
+    <span>CRM Initiation</span><span class="badge b-blue">CRM</span>
+  </a>
+{% endif %}
         {% if current_user.role in ['CRM_FINAL', 'DIRECTORS', 'ROOT'] %}
           <a href="{{ url_for('crm_final_view') }}" class="nav-link {% if request.endpoint == 'crm_final_view' %}active{% endif %}">
             <span>CRM-Final · Legal &amp; PDA</span><span class="badge b-blue">04</span>
@@ -318,7 +304,7 @@
         </a>
       {% endif %}
       <a href="{{ url_for('tickets_view') }}" class="nav-link {% if request.endpoint == 'tickets_view' %}active{% endif %}">
-        <span>Tickets (3-Day SLA)</span>
+        <span>Tickets</span>
         {% if open_tickets_count > 0 %}<span class="badge b-amber">{{ open_tickets_count }}</span>{% else %}<span class="badge b-green">0</span>{% endif %}
       </a>
       <button type="button" onclick="openIntercomDrawer()" class="nav-link" style="width:100%; background:rgba(56,189,248,0.08); cursor:pointer;">
@@ -535,7 +521,7 @@
 
 <script>
 (function() {
-  const IDLE_LIMIT_MINS = {{ idle_timeout_minutes | default(5) }};
+  const IDLE_LIMIT_MINS = {{ idle_timeout_minutes | default(15) }};
   const USER_ROLE = "{{ current_user.role }}";
   let lastActivity = Date.now();
   let idleTriggered = false;

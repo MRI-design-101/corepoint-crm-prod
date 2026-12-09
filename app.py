@@ -453,7 +453,7 @@ def inject_iu_sip_and_metrics() -> dict[str, Any]:
         "iu_sip": get_iu_sip_status(),
         "my_metrics": None,
         "pending_tips": [],
-        "idle_timeout_minutes": int(cfg_idle.get("idle_timeout_minutes", "5") or 5),
+        "idle_timeout_minutes": int(cfg_idle.get("idle_timeout_minutes", "15") or 5),
         "idle_tickets_open": [],
         "ab_stats": {},
     }
@@ -693,7 +693,7 @@ def api_presence_idle_alert() -> Any:
     if user.role.upper() in {"ROOT", "DIRECTORS"} or is_exempt_alert_user(uname):
         return jsonify({"status": "IGNORED"})
     data = request.get_json(silent=True) or {}
-    idle_mins = int(data.get("idle_minutes", 5))
+    idle_mins = int(data.get("idle_minutes", 15))
 
     db.session.execute(text("UPDATE users SET presence_status = 'IDLE_ALERT' WHERE id = :uid"), {"uid": user.id})
 
