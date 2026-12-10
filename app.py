@@ -3195,6 +3195,8 @@ if __name__ == "__main__":
 
 
 def get_fleet_workstation_bindings() -> list[dict[str, Any]]:
+    import subprocess
+    import json
     hardware_map = [
         {"serial": "R90L7VCG", "hostname": "cWPs-IU-Lap-01", "assigned_name": "Saafiyah Abrahams", "username": "saafiyah.crm1.cp01", "tier": "CRM 1 Specialist", "ts_ip": "100.95.50.62", "rustdesk_id": "1551135756", "type": "Laptop"},
         {"serial": "5CG52120G5", "hostname": "cWPs-IU-Lap-02", "assigned_name": "Intisar Gabier", "username": "intisar.crm2.cp01", "tier": "CRM 2 Triage SLA", "ts_ip": "100.102.102.121", "rustdesk_id": "420612617", "type": "Laptop"},
@@ -3222,23 +3224,46 @@ def get_fleet_workstation_bindings() -> list[dict[str, Any]]:
     user_by_uname = {u.username: u for u in active_users}
     user_by_ip = {u.workstation_ip: u for u in active_users if u.workstation_ip}
 
+    ts_online = {}
+    try:
+        ts_raw = subprocess.check_output(["tailscale", "status", "--json"], timeout=4)
+        ts_data = json.loads(ts_raw)
+        for p in ts_data.get("Peer", {}).values():
+            ips = p.get("TailscaleIPs", [])
+            is_on = p.get("Online", False)
+            for ip in ips:
+                ts_online[ip] = is_on
+    except Exception:
+        pass
+
     bindings = []
     for hw in hardware_map:
-        u = user_by_ip.get(hw["ts_ip"]) or user_by_uname.get(hw["username"])
+        ip = hw["ts_ip"]
+        u = user_by_ip.get(ip) or user_by_uname.get(hw["username"])
         is_signed_in = bool(u and u.is_online)
+        is_hw_online = ts_online.get(ip, False)
+
+        if not is_hw_online:
+            node_color = "b-red"
+        elif is_hw_online and not is_signed_in:
+            node_color = "b-amber"
+        else:
+            node_color = "b-green"
+
         bindings.append({
             "hostname": hw["hostname"],
             "serial": hw["serial"],
             "type": hw["type"],
-            "ts_ip": hw["ts_ip"],
+            "node_color": node_color,
+            "ts_ip": ip,
             "rustdesk_id": hw["rustdesk_id"],
             "assigned_name": hw["assigned_name"],
             "assigned_tier": hw["tier"],
             "signed_in_user": f"{u.full_name} (@{u.username})" if (u and is_signed_in) else "—",
             "signed_in_role": u.role if (u and is_signed_in) else "—",
             "login_time": u.last_login.strftime("%H:%M SAST") if (u and is_signed_in and u.last_login) else "—",
-            "status": "ONLINE & SIGNED IN" if is_signed_in else ("STANDBY" if u else "OFFLINE"),
-            "status_color": "#10b981" if is_signed_in else "#64748b"
+            "status": "ONLINE & SIGNED IN" if is_signed_in else ("IDLE / STANDBY" if is_hw_online else "OFFLINE"),
+            "status_color": "#10b981" if is_signed_in else ("#f59e0b" if is_hw_online else "#ef4444")
         })
     return bindings
 

@@ -571,7 +571,7 @@
       <tr>
         <td><strong style="color:#ffffff;">{{ wb.hostname }}</strong></td>
         <td><code style="color:var(--iu-bronze); font-size:11px;">{{ wb.serial }}</code></td>
-        <td><span class="badge {% if wb.type == 'Laptop' %}b-amber{% else %}b-blue{% endif %}">{{ wb.type }}</span></td>
+        <td><span class="badge {{ wb.node_color }}">{{ wb.type }}</span></td>
         <td><span style="font-family:monospace; color:#38bdf8;">{{ wb.ts_ip }}</span></td>
         <td>{{ wb.assigned_name }} <span style="font-size:10px; color:#94a3b8;">({{ wb.assigned_tier }})</span></td>
         <td>
