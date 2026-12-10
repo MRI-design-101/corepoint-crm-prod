@@ -1,0 +1,273 @@
+<div id="cps-boot-loader" class="cps-loader-overlay" aria-live="polite" aria-label="Loading CorePoint CRM">
+  <div class="cps-wave cps-wave-tl"></div>
+  <div class="cps-wave cps-wave-br"></div>
+  <div class="cps-floor-glow"></div>
+
+  <div class="cps-loader-core">
+    <div class="cps-ray-rig">
+      <svg class="cps-ray-svg" viewBox="0 0 340 340" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="cpsBlueRay" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#38e8ff" stop-opacity="1"/>
+            <stop offset="42%" stop-color="#0077ff" stop-opacity="0.9"/>
+            <stop offset="78%" stop-color="#0033aa" stop-opacity="0.15"/>
+            <stop offset="100%" stop-color="#00d4ff" stop-opacity="0"/>
+          </linearGradient>
+          <linearGradient id="cpsBlueRayCounter" x1="100%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#7ceeff" stop-opacity="0.95"/>
+            <stop offset="50%" stop-color="#0066ff" stop-opacity="0.4"/>
+            <stop offset="100%" stop-color="#001133" stop-opacity="0"/>
+          </linearGradient>
+          <filter id="cpsRayGlow" x="-35%" y="-35%" width="170%" height="170%">
+            <feGaussianBlur stdDeviation="5.5" result="blur"/>
+            <feMerge>
+              <feMergeNode in="blur"/>
+              <feMergeNode in="SourceGraphic"/>
+            </feMerge>
+          </filter>
+        </defs>
+
+        <circle cx="170" cy="170" r="154" stroke="rgba(0, 145, 255, 0.16)" stroke-width="1.5"/>
+        <circle class="cps-ray-arc-primary" cx="170" cy="170" r="154"
+                stroke="url(#cpsBlueRay)" stroke-width="3.8" stroke-linecap="round"
+                stroke-dasharray="285 682" filter="url(#cpsRayGlow)"/>
+        <circle class="cps-ray-arc-secondary" cx="170" cy="170" r="144"
+                stroke="url(#cpsBlueRayCounter)" stroke-width="2.2" stroke-linecap="round"
+                stroke-dasharray="165 740" filter="url(#cpsRayGlow)"/>
+      </svg>
+
+      <div class="cps-brand-center">
+        <div class="cps-wordmark-row">
+          <span class="cps-letter">C</span>
+          <svg class="cps-atom-icon" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <ellipse cx="50" cy="50" rx="42" ry="16" transform="rotate(-30 50 50)" stroke="#1e90ff" stroke-width="2.6"/>
+            <ellipse cx="50" cy="50" rx="42" ry="16" transform="rotate(30 50 50)" stroke="#00bfff" stroke-width="2.6"/>
+            <ellipse cx="50" cy="50" rx="42" ry="16" transform="rotate(90 50 50)" stroke="#0066ff" stroke-width="2.6"/>
+            <circle cx="50" cy="50" r="7.5" fill="#1e90ff"/>
+            <circle cx="84" cy="30" r="3.6" fill="#66e0ff"/>
+            <circle cx="16" cy="70" r="3.6" fill="#1e90ff"/>
+            <circle cx="50" cy="8" r="3.6" fill="#00bfff"/>
+          </svg>
+          <span class="cps-letter">RE</span>
+        </div>
+
+        <div class="cps-sub-bar">
+          <span class="cps-accent-dash"></span>
+          <span class="cps-sub-title">POINT &nbsp; SOLUTIONS</span>
+          <span class="cps-accent-dash"></span>
+        </div>
+
+        <div class="cps-tagline">CONNECT &nbsp;&nbsp; SOLVE &nbsp;&nbsp; EMPOWER</div>
+        <div class="cps-system-label">CRM &nbsp; SYSTEM</div>
+      </div>
+    </div>
+
+    <div class="cps-module-strip" aria-hidden="true">
+      <span class="cps-mod-dot"></span>
+      <span class="cps-mod-sep"></span>
+      <span class="cps-mod-dot"></span>
+      <span class="cps-mod-sep"></span>
+      <span class="cps-mod-dot"></span>
+      <span class="cps-mod-sep"></span>
+      <span class="cps-mod-dot"></span>
+      <span class="cps-mod-sep"></span>
+      <span class="cps-mod-dot"></span>
+    </div>
+  </div>
+</div>
+
+<style>
+  .cps-loader-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at 50% 45%, #031530 0%, #010814 58%, #000308 100%);
+    overflow: hidden;
+    transition: opacity 0.45s ease, visibility 0.45s ease;
+  }
+  .cps-loader-overlay.is-hidden {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .cps-wave {
+    position: absolute;
+    width: 58vw;
+    height: 58vw;
+    border-radius: 46%;
+    pointer-events: none;
+    filter: blur(28px);
+    opacity: 0.55;
+  }
+  .cps-wave-tl {
+    top: -28vw;
+    left: -18vw;
+    background: conic-gradient(from 120deg, transparent 0%, #0066ff 35%, #00d4ff 52%, transparent 75%);
+    animation: cpsWaveFloat 9s ease-in-out infinite alternate;
+  }
+  .cps-wave-br {
+    bottom: -30vw;
+    right: -18vw;
+    background: conic-gradient(from 300deg, transparent 0%, #0055ee 35%, #00c8ff 52%, transparent 75%);
+    animation: cpsWaveFloat 11s ease-in-out infinite alternate-reverse;
+  }
+  .cps-floor-glow {
+    position: absolute;
+    bottom: -60px;
+    left: 10%;
+    right: 10%;
+    height: 120px;
+    background: radial-gradient(ellipse at center, rgba(0, 145, 255, 0.35) 0%, transparent 72%);
+    pointer-events: none;
+  }
+  .cps-loader-core {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+  }
+  .cps-ray-rig {
+    position: relative;
+    width: 350px;
+    height: 350px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .cps-ray-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .cps-ray-arc-primary {
+    transform-origin: 170px 170px;
+    animation: cpsOrbitCW 2.2s linear infinite;
+  }
+  .cps-ray-arc-secondary {
+    transform-origin: 170px 170px;
+    animation: cpsOrbitCCW 3.4s linear infinite;
+  }
+  .cps-brand-center {
+    position: relative;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    user-select: none;
+  }
+  .cps-wordmark-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+    font-weight: 900;
+    font-size: 46px;
+    letter-spacing: 2px;
+    line-height: 1;
+    background: linear-gradient(180deg, #33bbff 0%, #0066ee 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 0 18px rgba(0, 140, 255, 0.45));
+  }
+  .cps-atom-icon {
+    width: 58px;
+    height: 58px;
+    filter: drop-shadow(0 0 10px rgba(0, 180, 255, 0.6));
+  }
+  .cps-sub-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 6px;
+  }
+  .cps-accent-dash {
+    width: 24px;
+    height: 3px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, #0066ff, #00d4ff);
+    box-shadow: 0 0 8px #00bfff;
+  }
+  .cps-sub-title {
+    color: #dbeeff;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 3.5px;
+  }
+  .cps-tagline {
+    margin-top: 5px;
+    color: #8ab8e6;
+    font-size: 8.5px;
+    font-weight: 600;
+    letter-spacing: 2.6px;
+  }
+  .cps-system-label {
+    margin-top: 12px;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 4.5px;
+    text-shadow: 0 0 12px rgba(0, 170, 255, 0.6);
+  }
+  .cps-module-strip {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    opacity: 0.78;
+  }
+  .cps-mod-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #00bfff;
+    box-shadow: 0 0 10px #00d4ff;
+    animation: cpsPulseDot 1.6s ease-in-out infinite;
+  }
+  .cps-mod-dot:nth-child(3) { animation-delay: 0.25s; }
+  .cps-mod-dot:nth-child(5) { animation-delay: 0.5s; }
+  .cps-mod-dot:nth-child(7) { animation-delay: 0.75s; }
+  .cps-mod-dot:nth-child(9) { animation-delay: 1.0s; }
+  .cps-mod-sep {
+    width: 1px;
+    height: 12px;
+    background: rgba(130, 195, 255, 0.28);
+  }
+  @keyframes cpsOrbitCW {
+    from { transform: rotate(0deg); }
+    to   { transform: rotate(360deg); }
+  }
+  @keyframes cpsOrbitCCW {
+    from { transform: rotate(360deg); }
+    to   { transform: rotate(0deg); }
+  }
+  @keyframes cpsWaveFloat {
+    from { transform: translate(0, 0) rotate(0deg); }
+    to   { transform: translate(24px, 18px) rotate(12deg); }
+  }
+  @keyframes cpsPulseDot {
+    0%, 100% { opacity: 0.35; transform: scale(0.9); }
+    50%      { opacity: 1;    transform: scale(1.25); }
+  }
+</style>
+
+<script>
+  window.CPSLoader = {
+    el: () => document.getElementById('cps-boot-loader'),
+    show() {
+      const el = this.el();
+      if (el) el.classList.remove('is-hidden');
+    },
+    hide(delayMs = 550) {
+      const el = this.el();
+      if (!el) return;
+      setTimeout(() => el.classList.add('is-hidden'), delayMs);
+    }
+  };
+  window.addEventListener('load', () => window.CPSLoader.hide(650));
+</script>

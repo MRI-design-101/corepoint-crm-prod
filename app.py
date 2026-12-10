@@ -2818,6 +2818,11 @@ def page_wallboard() -> Any:
     return render_template("wallboard.html")
 
 
+
+@app.route('/onboarding')
+def station_onboarding():
+    return render_template('onboarding.html')
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5050, debug=False)
 
