@@ -138,75 +138,10 @@
         <div><label>Airtime Billing URL</label><input type="text" name="airtime_url" value="{{ config.get('airtime_url', '') }}" /></div>
       </div>
 
-      {% if current_user.role == 'ROOT' %}
-      <div style="border-top:1px solid var(--border); padding-top:10px; margin-top:10px;">
-        <label style="color:var(--red);">IU Root Override · Section 8.1 Hard-Lock Switch</label>
-        <div class="form-grid">
-          <select name="system_locked">
-            <option value="0" {% if config.get('system_locked') == '0' %}selected{% endif %}>UNLOCKED (OPERATIONAL)</option>
-            <option value="1" {% if config.get('system_locked') == '1' %}selected{% endif %}>HARD-LOCKED (DELINQUENCY)</option>
-          </select>
-          <input type="text" name="lock_reason" value="{{ config.get('lock_reason', '') }}" />
-        </div>
-      </div>
-      {% endif %}
-
       <button type="submit" class="btn" style="margin-top:10px; width:100%;">SAVE CONFIGURATION</button>
     </form>
   </div>
 </div>
-
-{% if incidents and current_user.role == 'ROOT' %}
-<div class="card">
-  <div class="card-title">IU Engineering · Async AI Error Triage Log</div>
-  <table>
-    <thead><tr><th>Hash</th><th>Route</th><th>Count</th><th>Last Seen</th><th>AI Root-Cause Diagnosis</th></tr></thead>
-    <tbody>
-      {% for inc in incidents %}
-      <tr>
-        <td><code>{{ inc.error_hash }}</code></td>
-        <td>{{ inc.route }}</td>
-        <td>{{ inc.occurrence_count }}</td>
-        <td>{{ inc.last_seen.strftime('%d %b %H:%M') }}</td>
-        <td style="white-space:pre-wrap; font-size:11.5px;">{{ inc.ai_diagnosis }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</div>
-{% endif %}
-
-{% if current_user and current_user.role == 'ROOT' %}
-<div class="card" style="margin-top:16px; border:2px solid #ef4444; background:#1a0b12;">
-  <div class="card-title" style="color:#f87171;">ROOT_IU EXCLUSIVE &middot; INTELLIGENCE SIPING UNCENSORED (IU-SIP) RENTAL KILL-SWITCH</div>
-  <div style="font-size:12px; color:#cbd5e1; margin-bottom:10px;">
-    Current Status: <strong style="color:#0088ff;">{{ iu_sip.license }}</strong> &middot;
-    Mode: <strong style="color:#fbbf24;">{{ iu_sip.mode }}</strong> &middot;
-    Expiry: <strong>{{ iu_sip.expiry }}</strong> ({{ iu_sip.days_left }} days left)
-  </div>
-  <form method="POST" action="/root/iu-sip-control" style="display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end;">
-    <div>
-      <label style="display:block; font-size:11px; color:#94a3b8;">License State</label>
-      <select name="iu_sip_license" style="background:#0f172a; color:#fff; border:1px solid #334155; padding:6px; border-radius:6px;">
-        <option value="TRIAL" {% if iu_sip.license=='TRIAL' %}selected{% endif %}>TRIAL (4-Week Countdown)</option>
-        <option value="ACTIVE_RENTAL" {% if iu_sip.license=='ACTIVE_RENTAL' %}selected{% endif %}>ACTIVE_RENTAL (Paid)</option>
-        <option value="LOCKED" {% if iu_sip.license=='LOCKED' %}selected{% endif %}>LOCKED (Floor Standby)</option>
-      </select>
-    </div>
-    <div>
-      <label style="display:block; font-size:11px; color:#94a3b8;">Voice Mode</label>
-      <select name="iu_sip_mode" style="background:#0f172a; color:#fff; border:1px solid #334155; padding:6px; border-radius:6px;">
-        <option value="IU_SIP_ONLY" {% if iu_sip.mode=='IU_SIP_ONLY' %}selected{% endif %}>IU_SIP_PRODUCTION</option>
-      </select>
-    </div>
-    <div>
-      <label style="display:block; font-size:11px; color:#94a3b8;">Reset / Extend Days (Optional)</label>
-      <input type="number" name="extend_days" placeholder="e.g. 28" style="width:100px; background:#0f172a; color:#fff; border:1px solid #334155; padding:6px; border-radius:6px;" />
-    </div>
-    <button type="submit" style="background:#ef4444; color:#fff; border:none; border-radius:6px; padding:7px 14px; font-weight:800; cursor:pointer;">APPLY KILL-SWITCH</button>
-  </form>
-</div>
-{% endif %}
 
 
 <div class="card" style="margin-top:16px; border:1px solid #f59e0b;">

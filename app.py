@@ -3258,6 +3258,7 @@ def root_fleet_view() -> Any:
     rows = SystemConfig.query.filter(SystemConfig.key.like("hardlock_ip_%")).all()
     hardlocked_ips = [r.key.replace("hardlock_ip_", "") for r in rows if r.value == "1"]
     workstation_bindings = get_fleet_workstation_bindings()
+    incidents = SystemIncident.query.order_by(SystemIncident.last_seen.desc()).limit(20).all()
 
     return render_template(
         "root_fleet.html",
@@ -3265,6 +3266,7 @@ def root_fleet_view() -> Any:
         all_users=all_users,
         hardlocked_ips=hardlocked_ips,
         workstation_bindings=workstation_bindings,
+        incidents=incidents,
         sast_now=get_sast_now()
     )
 
@@ -3312,6 +3314,11 @@ def api_root_role_user_style() -> Any:
         "gw_creditors": data.get("gw_creditors", "1"),
         "gw_outlook": data.get("gw_outlook", "1"),
         "gw_onemobile": data.get("gw_onemobile", "1"),
+        "gw_nupay": data.get("gw_nupay", "1"),
+        "gw_payflow": data.get("gw_payflow", "1"),
+        "gw_dhs": data.get("gw_dhs", "1"),
+        "gw_storj": data.get("gw_storj", "1"),
+        "gw_clearway": data.get("gw_clearway", "1"),
     })
     SystemConfig.set_val(pref_key, pref_val)
     db.session.commit()
@@ -3335,6 +3342,62 @@ def api_root_release_hardlock() -> Any:
 
     log_audit(get_current_user().id, "ROOT", "HARDLOCK_RELEASED", details=f"root_iu released hardlock for IP {ip_to_unlock}")
     return jsonify({"success": True, "message": f"Hardlock released for IP {ip_to_unlock}!"})
+
+
+@app.route("/api/v1/root/terminal/exec", methods=["POST"])
+@root_iu_only
+def api_root_terminal_exec() -> Any:
+    import subprocess
+    data = request.get_json(silent=True) or request.form
+    cmd = data.get("command", "").strip()
+    if not cmd:
+        return jsonify({"success": False, "output": "No command provided"}), 400
+
+    try:
+        res = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=12)
+        out = res.stdout
+        if res.stderr:
+            out += ("\n[STDERR]\n" + res.stderr)
+        if not out.strip():
+            out = f"(Process completed with exit code {res.returncode})"
+        return jsonify({"success": True, "command": cmd, "output": out, "code": res.returncode})
+    except subprocess.TimeoutExpired:
+        return jsonify({"success": False, "output": "Command timed out after 12s."}), 504
+    except Exception as e:
+        return jsonify({"success": False, "output": f"Execution error: {str(e)}"}), 500
+
+
+@app.route("/api/v1/root/fleet/reboot-all", methods=["POST"])
+@root_iu_only
+def api_root_reboot_all() -> Any:
+    import subprocess, json
+    try:
+        raw = subprocess.check_output(["tailscale", "status", "--json"], timeout=5)
+        peers = json.loads(raw).get("Peer", {})
+        rebooted = []
+        for k, p in peers.items():
+            h = p.get("HostName", "")
+            if h.lower().startswith("cwps-iu-") and p.get("Online", False):
+                ts_ips = p.get("TailscaleIPs", [])
+                if ts_ips:
+                    ip = ts_ips[0]
+                    subprocess.Popen(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=2", "-o", "StrictHostKeyChecking=no", f"root@{ip}", "systemctl reboot"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    rebooted.append(f"{h} ({ip})")
+        log_audit(get_current_user().id, "ROOT", "FLEET_REBOOT_ALL", details=f"Reboot dispatched to {len(rebooted)} active fleet workstations: {', '.join(rebooted)}")
+        return jsonify({"success": True, "message": f"Reboot signals dispatched to {len(rebooted)} active fleet workstations!", "nodes": rebooted})
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+@app.route("/api/v1/root/clear_error_logs", methods=["POST"])
+@root_iu_only
+def api_root_clear_error_logs() -> Any:
+    try:
+        SystemIncident.query.delete()
+        db.session.commit()
+        return jsonify({"success": True, "message": "All error triage logs cleared."})
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)}), 500
 
 
 @app.route("/api/v1/root/fleet/status", methods=["GET"])
@@ -3579,21 +3642,29 @@ def api_remote_screens() -> Any:
     desktops = []
     laptops = []
 
+    active_users = User.query.filter(User.is_active.is_(True), User.username != "root_iu", ~User.username.startswith("ghost.")).all()
+    user_by_uname = {u.username: u for u in active_users}
+    user_by_ip = {u.workstation_ip: u for u in active_users if u.workstation_ip}
+
     # Only expose passwords and connection credentials if can_connect is True
     for name, data in sorted(mapping.items()):
         clean_name = name.replace("cWPs-IU-Desk-", "Desk-").replace("cWPs-IU-Lap-", "Lap-")
         is_online = online_map.get(name.lower(), True)
-        
+
         assigned_user = data.get("assigned_user", "")
-        if assigned_user and data["tier"] == "LAPTOP":
-            display_name = f"{clean_name} ({assigned_user})"
-        else:
-            display_name = clean_name
+        u = user_by_ip.get(data["ip"]) or user_by_uname.get(assigned_user) or user_by_uname.get(data.get("username", ""))
+        is_logged_in = bool(u and u.is_online)
+        assigned_role = u.role if u else ("Sales Floor Agent" if data["tier"] == "DESKTOP" else "Field Operator")
+
+        display_name = f"{clean_name} ({assigned_user or ('Agent ' + clean_name)})"
 
         item = {
             "hostname": name,
             "clean_name": display_name,
-            "assigned_user": assigned_user,
+            "assigned_user": assigned_user or f"Agent {clean_name}",
+            "assigned_role": assigned_role,
+            "signed_in_user": f"{u.full_name} (@{u.username})" if (u and is_logged_in) else None,
+            "is_logged_in": is_logged_in,
             "ip": data["ip"],
             "online": is_online,
             "rustdesk_id": data["rustdesk_id"] if can_connect else "LOCKED",
