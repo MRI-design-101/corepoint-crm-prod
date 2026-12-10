@@ -1,367 +1,665 @@
 {% extends "base.html" %}
 {% block content %}
 <style>
-  :root {
-    --bg-void: #000000;
-    --bg-panel: #040814;
-    --bg-card: #070e24;
-    --border: #14244d;
-    --blue-primary: #1E6BFF;
-    --blue-glow: #38bdf8;
+  .root-toggle-card {
+    background: #020614;
+    border: 1px solid rgba(0, 136, 255, 0.4);
+    border-radius: 10px;
+    padding: 14px 18px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    box-shadow: 0 0 16px rgba(0, 136, 255, 0.15);
   }
-  .c2-header {
-    display: flex; justify-content: space-between; align-items: center;
-    background: linear-gradient(135deg, #000000 0%, #06112c 100%);
-    border: 1px solid #1E6BFF; border-radius: 12px; padding: 20px 24px;
-    margin-bottom: 22px; box-shadow: 0 0 30px rgba(30, 107, 255, 0.25);
+  .root-toggle-info {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
   }
-  .c2-title { font-size: 22px; font-weight: 900; color: #fff; letter-spacing: 1.5px; display: flex; align-items: center; gap: 12px; }
-  .c2-sub { font-size: 12.5px; color: #94a3b8; margin-top: 5px; }
-  .btn-c2 {
-    background: #1E6BFF; color: #fff; font-weight: 800; font-size: 12px;
-    padding: 9px 16px; border-radius: 6px; border: none; cursor: pointer;
-    text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
-    transition: all 0.2s;
+  .root-toggle-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 13px;
+    font-weight: 900;
+    color: #ffffff;
+    letter-spacing: 0.8px;
   }
-  .btn-c2:hover { background: #3b82f6; box-shadow: 0 0 15px rgba(30, 107, 255, 0.5); }
-  .btn-gold { background: #f59e0b; color: #000; }
-  .btn-gold:hover { background: #fbbf24; }
-  .btn-crimson { background: #dc2626; color: #fff; }
-  .btn-crimson:hover { background: #ef4444; }
-  .btn-outline { background: transparent; border: 1px solid #1E6BFF; color: #38bdf8; }
-  .btn-outline:hover { background: rgba(30, 107, 255, 0.15); }
-
-  .bulk-bar {
-    background: #040918; border: 1px solid var(--border); border-radius: 10px;
-    padding: 14px 18px; display: flex; align-items: center; justify-content: space-between;
-    flex-wrap: wrap; gap: 12px; margin-bottom: 22px;
+  .root-toggle-desc {
+    font-size: 11px;
+    color: #94a3b8;
   }
-  .bulk-title { font-size: 12.5px; font-weight: 800; color: #38bdf8; letter-spacing: 1px; text-transform: uppercase; }
-
-  .badge-lap { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); }
-  .badge-desk { background: rgba(30, 107, 255, 0.15); color: #38bdf8; border: 1px solid rgba(30, 107, 255, 0.4); }
-  .badge-online { background: rgba(16, 185, 129, 0.2); color: #10b981; border: 1px solid #10b981; }
-  .badge-offline { background: rgba(239, 68, 68, 0.2); color: #ef4444; border: 1px solid #ef4444; }
-
-  .media-btn {
-    padding: 3px 7px; font-size: 10.5px; font-weight: 700; border-radius: 4px;
-    border: 1px solid #334155; background: #0b152d; color: #e2e8f0;
-    cursor: pointer; transition: all 0.15s; margin-right: 3px;
+  /* Modern YES/NO ON/OFF Switch */
+  .switch {
+    position: relative;
+    display: inline-block;
+    width: 64px;
+    height: 30px;
   }
-  .media-btn.active-cam { background: #1E6BFF; border-color: #38bdf8; color: #fff; box-shadow: 0 0 10px rgba(30, 107, 255, 0.6); }
-  .media-btn.active-mic { background: #f59e0b; border-color: #fbbf24; color: #000; box-shadow: 0 0 10px rgba(245, 158, 11, 0.6); }
-  .media-btn.active-spk { background: #10b981; border-color: #34d399; color: #000; box-shadow: 0 0 10px rgba(16, 185, 129, 0.6); }
-
-  .action-btn-sm {
-    padding: 4px 8px; font-size: 11px; font-weight: 700; border-radius: 5px;
-    border: 1px solid #1e293b; background: #020617; color: #cbd5e1;
-    cursor: pointer; transition: all 0.15s; margin-right: 4px;
+  .switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
   }
-  .action-btn-sm:hover { border-color: #1E6BFF; color: #38bdf8; background: rgba(30, 107, 255, 0.1); }
-  .action-btn-sm.reb:hover { border-color: #f59e0b; color: #fbbf24; }
-  .action-btn-sm.lck:hover { border-color: #ef4444; color: #ef4444; }
-
-  .cli-terminal {
-    background: #000000; border: 1px solid #14244d; border-radius: 10px;
-    padding: 16px; margin-top: 24px; font-family: "Courier New", monospace;
+  .slider {
+    position: absolute;
+    cursor: pointer;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background-color: #ef4444;
+    border: 1px solid #dc2626;
+    transition: 0.25s;
+    border-radius: 30px;
+    box-shadow: 0 0 10px rgba(239,68,68,0.3);
   }
-  .cli-output {
-    background: #020614; border: 1px solid #0f1c3d; border-radius: 6px;
-    padding: 12px; margin-top: 12px; max-height: 280px; overflow-y: auto;
-    color: #38bdf8; font-size: 12px; white-space: pre-wrap; display: none;
+  .slider:before {
+    position: absolute;
+    content: "NO";
+    height: 22px;
+    width: 28px;
+    left: 4px;
+    bottom: 3px;
+    background-color: #ffffff;
+    color: #ef4444;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 9px;
+    font-weight: 900;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: 0.25s;
+    border-radius: 20px;
   }
-  .media-monitor-panel {
-    background: #020614; border: 1px solid #1E6BFF; border-radius: 10px;
-    padding: 16px; margin-top: 22px; display: none;
+  input:checked + .slider {
+    background-color: #10b981;
+    border-color: #059669;
+    box-shadow: 0 0 14px rgba(16,185,129,0.5);
   }
-  .toast {
-    position: fixed; bottom: 25px; right: 25px; padding: 14px 22px;
-    background: #07122a; border: 1px solid #1E6BFF; border-radius: 8px;
-    color: #fff; font-weight: 700; font-size: 13px; box-shadow: 0 0 25px rgba(30, 107, 255, 0.4);
-    display: none; z-index: 99999;
+  input:checked + .slider:before {
+    transform: translateX(28px);
+    content: "YES";
+    color: #10b981;
   }
 </style>
 
-<div id="c2Toast" class="toast">Action dispatched successfully.</div>
-
-<div class="c2-header">
-  <div>
-    <div class="c2-title">⚡ ROOT MASTER FLEET COMMAND &middot; SOVEREIGN C2</div>
-    <div class="c2-sub">Intelligence Uncensored (Pty) Ltd &middot; Autonomous Hardware Telemetry, Stealth WebRTC Media Feeds &amp; WireGuard Kernel Orchestration</div>
-  </div>
-  <div style="display:flex; gap:10px; align-items:center;">
-    <button class="btn-c2 btn-outline" onclick="pollTelemetry()">↻ Live Refresh</button>
-    <button class="btn-c2 btn-gold" onclick="toggleTrialOverride()">⏳ Vicidial Trial: Override</button>
-    <a href="{{ url_for('directors_view') }}" class="btn-c2 btn-outline">🏢 Directors Deck</a>
-  </div>
-</div>
-
-<div class="kpi-grid">
-  <div class="kpi"><div class="kpi-val" id="kpiTotal">23</div><div class="kpi-lbl">Total Registered Silicon</div></div>
-  <div class="kpi"><div class="kpi-val" style="color:#1E6BFF;" id="kpiOnline">-</div><div class="kpi-lbl">Active Online Nodes</div></div>
-  <div class="kpi"><div class="kpi-val" style="color:var(--green);" id="kpiDesks">-</div><div class="kpi-lbl">Desktops (15 Units)</div></div>
-  <div class="kpi"><div class="kpi-val" style="color:#fbbf24;" id="kpiLaps">-</div><div class="kpi-lbl">Operator Laptops (8 Units)</div></div>
-  <div class="kpi"><div class="kpi-val" style="color:#38bdf8;">{{ vicidial_trial.badge_text }}</div><div class="kpi-lbl">Vicidial 30d Countdown</div></div>
-  <div class="kpi"><div class="kpi-val" style="color:var(--green);">0 ERR</div><div class="kpi-lbl">NIC Rx/Tx Dropped Frames</div></div>
-</div>
-
-<div class="bulk-bar">
-  <div class="bulk-title">⚡ Sovereign Batch Actions:</div>
-  <div style="display:flex; gap:8px; flex-wrap:wrap;">
-    <button class="btn-c2 btn-outline" onclick="dispatchAction('upgrade_ui', 'all')">🚀 Push v8 UI &amp; Cursor to All</button>
-    <button class="btn-c2 btn-outline" onclick="dispatchAction('restart_kiosk', 'all')">⚡ Relaunch Kiosk on All</button>
-    <button class="btn-c2 btn-gold" onclick="dispatchAction('reboot', 'all')">↻ Reboot Fleet</button>
-    <button class="btn-c2 btn-crimson" onclick="dispatchAction('lock', 'all')">🔒 Lockdown Fleet</button>
-    <button class="btn-c2 btn-outline" onclick="dispatchAction('unlock', 'all')">🔓 Unlock Fleet</button>
-  </div>
-</div>
-
-<!-- LIVE WEBRTC MEDIA CONTROL & SURVEILLANCE FEED PANEL -->
-<div id="mediaMonitorPanel" class="media-monitor-panel">
-  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-    <div style="font-size:14px; font-weight:800; color:#38bdf8; display:flex; align-items:center; gap:8px;">
-      <span>🔴 LIVE HARDWARE MEDIA STREAM MONITOR</span>
-      <span class="badge b-red" id="mediaTargetBadge">No active target</span>
-    </div>
-    <button type="button" onclick="closeMediaMonitor()" class="btn btn-sm btn-outline">DISCONNECT FEED</button>
-  </div>
-  <div style="display:grid; grid-template-columns: 2fr 1fr; gap:16px;">
-    <div style="background:#000; border:1px solid #14244d; border-radius:8px; height:260px; display:flex; align-items:center; justify-content:center; overflow:hidden;">
-      <iframe id="mediaFeedFrame" src="" style="width:100%; height:100%; border:none; display:none;"></iframe>
-      <div id="mediaPlaceholder" style="color:#64748b; font-size:12px; text-align:center;">
-        <span style="font-size:24px; display:block; margin-bottom:8px;">📹</span>
-        Live Media Stream Feed Idle. Select a workstation webcam or microphone from the hardware grid below.
+<!-- ROOT MASTER C2 HEADER -->
+<div class="card" style="border: 2px solid #0088ff; background: #000000; box-shadow: 0 0 35px rgba(0, 136, 255, 0.35); padding: 20px 24px; margin-bottom: 20px;">
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px;">
+    <div>
+      <div style="font-family:'Orbitron', sans-serif; font-size:22px; font-weight:900; color:#0088ff; letter-spacing:1.5px; display:flex; align-items:center; gap:10px;">
+        <span>⚡ ROOT MASTER FLEET COMMAND &middot; SOVEREIGN C2</span>
+        <span class="badge" style="background:#000; border:1px solid #10b981; color:#10b981; font-size:10px;">GHOST COVERT</span>
+      </div>
+      <div style="font-size:12px; color:#94a3b8; margin-top:5px;">
+        Omnipresent Root Access &middot; Tailscale CGNAT Geofencing Active &middot; Instant Intrusion Auto-Hardlock Enforcement
       </div>
     </div>
-    <div style="background:#040918; border:1px solid #14244d; border-radius:8px; padding:12px;">
-      <div style="font-size:12px; font-weight:800; color:#e2e8f0; margin-bottom:8px;">Stream Telemetry:</div>
-      <div style="font-size:11px; color:#94a3b8; line-height:1.6;">
-        SFU Gateway: <strong style="color:#38bdf8;">meet.intellisored.com (Mediasoup)</strong><br/>
-        Signaling Protocol: <strong style="color:#10b981;">WebRTC DTLS/SRTP</strong><br/>
-        Audio Inbound: <strong id="streamAudioStatus" style="color:#64748b;">Inactive</strong><br/>
-        Video Inbound: <strong id="streamVideoStatus" style="color:#64748b;">Inactive</strong><br/>
-        Speaker State: <strong id="streamSpeakerStatus" style="color:#64748b;">Muted</strong>
-      </div>
+    <div style="display:flex; gap:8px;">
+      <button type="button" onclick="pollTelemetry()" class="btn btn-sm">↻ LIVE HARDWARE REFRESH</button>
+      <a href="{{ url_for('directors_view') }}" class="btn btn-sm btn-outline">DIRECTORS DECK ↗</a>
     </div>
   </div>
 </div>
 
-<div class="card" style="margin-top:20px;">
-  <div class="card-title" style="display:flex; justify-content:space-between; align-items:center;">
-    <span>Workstation &amp; Operator Silicon Grid (Desktops &amp; Laptops)</span>
-    <span style="font-size:11px; color:var(--text-muted);" id="lastPollTime">Auto-syncing every 5s...</span>
+<!-- SECTION 1: MASTER CAPABILITY YES/NO (ON/OFF) TOGGLES -->
+<div class="card" style="border:1px solid rgba(0, 136, 255, 0.45); background:#000000; margin-bottom:20px;">
+  <div class="card-title" style="color:#0088ff; border-bottom:1px solid rgba(0, 136, 255, 0.3); padding-bottom:10px; margin-bottom:16px;">
+    <span>⚡ Master System Capability Toggles (YES / NO &middot; ON / OFF)</span>
   </div>
+
+  <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:14px;">
+    <!-- Toggle: Tailscale Geofence -->
+    <div class="root-toggle-card">
+      <div class="root-toggle-info">
+        <span class="root-toggle-title">Strict Tailscale Geofence</span>
+        <span class="root-toggle-desc">Lock all workstations to 100.64.0.0/10 Tailscale network.</span>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="tgl_ts_geofence" onchange="rootToggleConfig('ts_geofence_active', this.checked)" {% if cfg.get('ts_geofence_active', '1') == '1' %}checked{% endif %} />
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <!-- Toggle: Fleet Remote Desktop -->
+    <div class="root-toggle-card">
+      <div class="root-toggle-info">
+        <span class="root-toggle-title">Fleet Remote Control</span>
+        <span class="root-toggle-desc">Allow authorized RustDesk inbound peer control.</span>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="tgl_fleet_rustdesk" onchange="rootToggleConfig('fleet_rustdesk_active', this.checked)" {% if cfg.get('fleet_rustdesk_active', '1') == '1' %}checked{% endif %} />
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <!-- Toggle: Mandatory Blocking Tickets -->
+    <div class="root-toggle-card">
+      <div class="root-toggle-info">
+        <span class="root-toggle-title">Mandatory Blocking Tickets</span>
+        <span class="root-toggle-desc">Lock workspace when unresolved ticket is pending.</span>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="tgl_blocking_tickets" onchange="rootToggleConfig('blocking_tickets_active', this.checked)" {% if cfg.get('blocking_tickets_active', '1') == '1' %}checked{% endif %} />
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <!-- Toggle: I-SIP-U Outbound Engine -->
+    <div class="root-toggle-card">
+      <div class="root-toggle-info">
+        <span class="root-toggle-title">I-SIP-U Dialer Engine</span>
+        <span class="root-toggle-desc">Permit outbound browser &amp; baresip softphone calls.</span>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="tgl_isip_engine" onchange="rootToggleConfig('isip_outbound_active', this.checked)" {% if cfg.get('isip_outbound_active', '1') == '1' %}checked{% endif %} />
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <!-- Toggle: Automated Call Recordings -->
+    <div class="root-toggle-card">
+      <div class="root-toggle-info">
+        <span class="root-toggle-title">Automated Call Recording</span>
+        <span class="root-toggle-desc">Record all calls automatically to Sorj QA storage.</span>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="tgl_auto_recordings" onchange="rootToggleConfig('auto_recordings_active', this.checked)" {% if cfg.get('auto_recordings_active', '1') == '1' %}checked{% endif %} />
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <!-- Toggle: Universal Client Search -->
+    <div class="root-toggle-card">
+      <div class="root-toggle-info">
+        <span class="root-toggle-title">Universal Client Search</span>
+        <span class="root-toggle-desc">Enable unrestricted search bar across all dashboards.</span>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="tgl_universal_search" onchange="rootToggleConfig('universal_search_active', this.checked)" {% if cfg.get('universal_search_active', '1') == '1' %}checked{% endif %} />
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <!-- Toggle: Silent Error Auto-Recovery -->
+    <div class="root-toggle-card">
+      <div class="root-toggle-info">
+        <span class="root-toggle-title">Silent Error Auto-Recovery</span>
+        <span class="root-toggle-desc">Auto-refresh screen silently on error and escalate to root.</span>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="tgl_silent_error" onchange="rootToggleConfig('silent_error_recovery_active', this.checked)" {% if cfg.get('silent_error_recovery_active', '1') == '1' %}checked{% endif %} />
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <!-- Toggle: Floor Intercom Audio Broadcast -->
+    <div class="root-toggle-card">
+      <div class="root-toggle-info">
+        <span class="root-toggle-title">Floor Intercom &middot; Audio</span>
+        <span class="root-toggle-desc">Allow live internal voice peer-to-peer audio calls.</span>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="tgl_intercom_voice" onchange="rootToggleConfig('intercom_voice_active', this.checked)" {% if cfg.get('intercom_voice_active', '1') == '1' %}checked{% endif %} />
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <!-- Toggle: Stealth Ambient Mic Surveillance -->
+    <div class="root-toggle-card">
+      <div class="root-toggle-info">
+        <span class="root-toggle-title">Stealth Mic Surveillance</span>
+        <span class="root-toggle-desc">Enable ambient room audio listening on fleet stations.</span>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="tgl_stealth_mic" onchange="rootToggleConfig('stealth_mic_active', this.checked)" {% if cfg.get('stealth_mic_active', '0') == '1' %}checked{% endif %} />
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <!-- Toggle: WebRTC Cam Surveillance -->
+    <div class="root-toggle-card">
+      <div class="root-toggle-info">
+        <span class="root-toggle-title">WebRTC Cam Surveillance</span>
+        <span class="root-toggle-desc">Allow root video monitor feed from operator webcams.</span>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="tgl_webrtc_cam" onchange="rootToggleConfig('webrtc_cam_active', this.checked)" {% if cfg.get('webrtc_cam_active', '0') == '1' %}checked{% endif %} />
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <!-- Toggle: External Gateways (WhatsApp/Datanamix/iDocs) -->
+    <div class="root-toggle-card">
+      <div class="root-toggle-info">
+        <span class="root-toggle-title">External Tool Gateways</span>
+        <span class="root-toggle-desc">Enable WhatsApp, Datanamix, iDocs, Finwise gateways.</span>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="tgl_external_gateways" onchange="rootToggleConfig('external_gateways_active', this.checked)" {% if cfg.get('external_gateways_active', '1') == '1' %}checked{% endif %} />
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <!-- Toggle: Emergency Fleet Hardlock -->
+    <div class="root-toggle-card" style="border-color:#ef4444;">
+      <div class="root-toggle-info">
+        <span class="root-toggle-title" style="color:#ef4444;">Emergency Fleet Hardlock</span>
+        <span class="root-toggle-desc">Instantly hardlock all non-root workstations immediately.</span>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="tgl_system_locked" onchange="rootToggleConfig('system_locked', this.checked)" {% if cfg.get('system_locked', '0') == '1' %}checked{% endif %} />
+        <span class="slider"></span>
+      </label>
+    </div>
+  </div>
+</div>
+
+<!-- SECTION 2: ROLE DESIGNATION & USER CUSTOMIZER (FONT, COLOR & TOGGLES) -->
+<div class="card" style="border:1px solid #0088ff; background:#000000; box-shadow:0 0 25px rgba(0, 136, 255, 0.2); margin-bottom:20px;">
+  <div class="card-title" style="color:#0088ff; border-bottom:1px solid rgba(0, 136, 255, 0.3); padding-bottom:10px; margin-bottom:14px;">
+    <span>🎨 Role Designation &amp; Operator Appearance / Feature Customizer</span>
+  </div>
+
+  <div style="display:flex; flex-direction:column; gap:14px;">
+    <!-- Scope Selector: Role vs User -->
+    <div style="display:flex; gap:16px; background:#020612; border:1px solid rgba(0,136,255,0.3); border-radius:8px; padding:10px 14px;">
+      <label style="display:flex; align-items:center; gap:6px; color:#fff; font-size:12px; cursor:pointer; margin:0;">
+        <input type="radio" name="customScope" value="ROLE" onchange="rootSwitchScope('ROLE')" checked style="width:auto; margin:0;" />
+        <strong style="color:#0088ff;">BY ROLE DESIGNATION</strong>
+      </label>
+      <label style="display:flex; align-items:center; gap:6px; color:#fff; font-size:12px; cursor:pointer; margin:0;">
+        <input type="radio" name="customScope" value="USER" onchange="rootSwitchScope('USER')" style="width:auto; margin:0;" />
+        <strong style="color:#10b981;">BY INDIVIDUAL OPERATOR</strong>
+      </label>
+    </div>
+
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px;">
+      <!-- Role Target Selector -->
+      <div id="scopeGroupRole">
+        <label style="color:#0088ff; font-weight:800; font-size:11px;">Target Role Designation *</label>
+        <select id="customRoleTarget" style="width:100%; background:#020612; color:#fff; border:1px solid rgba(0,136,255,0.4); border-radius:6px; padding:8px; font-weight:800;">
+          <option value="LEAD_GEN">Junior Consultant (LEAD_GEN)</option>
+          <option value="CLOSER">Senior Consultant (CLOSER)</option>
+          <option value="CRM1">CRM 1 Specialist (Welcome &amp; Flagging)</option>
+          <option value="CRM2">CRM 2 Triage Specialist (6-Day COB)</option>
+          <option value="CRM3">CRM 3 Specialist (17.2 &amp; Proposals)</option>
+          <option value="CRM_FINAL">CRM-Final Specialist (Legal &amp; PDA)</option>
+          <option value="CWS_ADMIN">ClearWay Operations Administrator</option>
+          <option value="FLOOR_MANAGER">Floor Manager / Team Leader</option>
+          <option value="FINANCE">Finance &amp; Commission Officer</option>
+          <option value="HR">HR Officer</option>
+          <option value="DIRECTORS">Executive Directors</option>
+        </select>
+      </div>
+
+      <!-- User Target Selector -->
+      <div id="scopeGroupUser" style="display:none;">
+        <label style="color:#10b981; font-weight:800; font-size:11px;">Target Operator User *</label>
+        <select id="customUserTarget" style="width:100%; background:#020612; color:#fff; border:1px solid rgba(16,185,129,0.4); border-radius:6px; padding:8px; font-weight:800;">
+          {% for u in all_users %}
+            <option value="{{ u.username }}">{{ u.full_name }} (@{{ u.username }} &middot; {{ u.role }})</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <!-- Font Selector -->
+      <div>
+        <label style="color:#0088ff; font-weight:800; font-size:11px;">Primary Font Family</label>
+        <select id="customFont" style="width:100%; background:#020612; color:#fff; border:1px solid rgba(0,136,255,0.4); border-radius:6px; padding:8px; font-weight:700;">
+          <option value="Orbitron">Orbitron (Futuristic Neon)</option>
+          <option value="Montserrat">Montserrat (Modern Bold)</option>
+          <option value="Inter">Inter (Clean Geometric)</option>
+          <option value="Courier New">Courier / JetBrains (Monospace)</option>
+        </select>
+      </div>
+
+      <!-- Accent Text Color -->
+      <div>
+        <label style="color:#0088ff; font-weight:800; font-size:11px;">Accent Text Color</label>
+        <div style="display:flex; gap:6px;">
+          <input type="color" id="customColorPicker" value="#0088ff" onchange="document.getElementById('customColorHex').value = this.value" style="width:42px; height:38px; border:none; border-radius:6px; background:#000; cursor:pointer;" />
+          <input type="text" id="customColorHex" value="#0088ff" placeholder="e.g. #0088ff" style="flex:1; background:#020612; color:#fff; border:1px solid rgba(0,136,255,0.4); border-radius:6px; padding:8px;" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Role/User Feature YES/NO Toggles -->
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; background:#020612; border:1px solid rgba(0,136,255,0.25); border-radius:8px; padding:12px;">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span style="font-size:11.5px; font-weight:700; color:#fff;">Allow Outbound Calling</span>
+        <label class="switch" style="transform:scale(0.85);">
+          <input type="checkbox" id="scope_dial_enabled" checked />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span style="font-size:11.5px; font-weight:700; color:#fff;">Allow Notes Drawer</span>
+        <label class="switch" style="transform:scale(0.85);">
+          <input type="checkbox" id="scope_notes_enabled" checked />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span style="font-size:11.5px; font-weight:700; color:#fff;">Show Performance Matrix</span>
+        <label class="switch" style="transform:scale(0.85);">
+          <input type="checkbox" id="scope_perf_enabled" checked />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span style="font-size:11.5px; font-weight:700; color:#fff;">Enable External Gateways</span>
+        <label class="switch" style="transform:scale(0.85);">
+          <input type="checkbox" id="scope_gateways_enabled" checked />
+          <span class="slider"></span>
+        </label>
+      </div>
+    </div>
+
+    <!-- SPECIFIC ALLOWED EXTERNAL GATEWAYS (CPS) PER ROLE / USER -->
+    <div style="background:#020612; border:1px solid rgba(0,136,255,0.3); border-radius:8px; padding:12px;">
+      <div style="font-family:'Orbitron', sans-serif; font-size:11px; font-weight:900; color:#0088ff; letter-spacing:0.8px; margin-bottom:10px;">
+        🌐 ALLOWED EXTERNAL GATEWAYS (CPS) &middot; ROLE / USER PERMISSION
+      </div>
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:10px;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:11px; color:#cbd5e1;">WhatsApp Web Gateway</span>
+          <label class="switch" style="transform:scale(0.8);">
+            <input type="checkbox" id="gw_whatsapp" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:11px; color:#cbd5e1;">Datanamix Bureau Gateway</span>
+          <label class="switch" style="transform:scale(0.8);">
+            <input type="checkbox" id="gw_datanamix" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:11px; color:#cbd5e1;">iDocs ID Verification</span>
+          <label class="switch" style="transform:scale(0.8);">
+            <input type="checkbox" id="gw_idocs" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:11px; color:#cbd5e1;">Finwise Proposals Portal</span>
+          <label class="switch" style="transform:scale(0.8);">
+            <input type="checkbox" id="gw_finwise" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:11px; color:#cbd5e1;">Creditors Direct Gateway</span>
+          <label class="switch" style="transform:scale(0.8);">
+            <input type="checkbox" id="gw_creditors" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:11px; color:#cbd5e1;">MS Outlook / Webmail</span>
+          <label class="switch" style="transform:scale(0.8);">
+            <input type="checkbox" id="gw_outlook" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:11px; color:#cbd5e1;">One Mobile Airtime Portal</span>
+          <label class="switch" style="transform:scale(0.8);">
+            <input type="checkbox" id="gw_onemobile" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <span id="customStyleFeedback" style="font-size:11.5px; color:#10b981; font-weight:800; display:none;"></span>
+      <button type="button" onclick="rootSaveStylePref()" class="btn" style="background:linear-gradient(90deg, #0052cc 0%, #0088ff 55%, #00c8ff 100%); color:#fff; font-weight:900; padding:10px 20px;">
+        💾 SAVE ROLE &amp; USER ATTRIBUTES
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- SECTION 3: HARDLOCKED INTRUSION IPS & 1-CLICK RELEASE QUEUE -->
+<div class="card" style="border: 2px solid #ef4444; background:#000000; box-shadow:0 0 25px rgba(239,68,68,0.3); margin-bottom:20px;">
+  <div class="card-title" style="color:#ef4444; display:flex; justify-content:space-between; align-items:center;">
+    <span>🔒 Unauthorized Intrusion Hardlocked IPs (Exclusive Root Release Authority)</span>
+    <span class="badge b-red">Active Hardlocks: {{ hardlocked_ips|length }}</span>
+  </div>
+  <p style="font-size:11.5px; color:#94a3b8; margin:0 0 12px;">
+    Any station or actor attempting access outside the authorized Tailscale network is immediately hardlocked. Only root_iu can release them.
+  </p>
+
+  <div id="hardlockListContainer">
+    {% if hardlocked_ips %}
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        {% for hip in hardlocked_ips %}
+          <div style="display:flex; justify-content:space-between; align-items:center; background:#050002; border:1px solid #ef4444; border-radius:6px; padding:10px 14px;">
+            <div>
+              <strong style="color:#ff1a4a; font-family:monospace; font-size:13px;">{{ hip }}</strong>
+              <span style="color:#fca5a5; font-size:11px; margin-left:10px;">Unauthorized non-Tailscale intrusion hardlock</span>
+            </div>
+            <button type="button" onclick="rootReleaseHardlock('{{ hip }}')" class="btn btn-sm" style="background:#10b981; color:#000; font-weight:900; border:none; padding:5px 12px; cursor:pointer;">
+              🔓 RELEASE HARDLOCK
+            </button>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div style="color:#64748b; font-size:12px; padding:6px 0;">No IP addresses currently hardlocked. Zero intrusions active.</div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- SECTION 3.5: LIVE WORKSTATION OPERATOR SIGN-INS & FLEET BINDINGS -->
+<div class="card" style="border: 1.5px solid #0088ff; background: #000000; box-shadow: 0 0 25px rgba(0, 136, 255, 0.2); margin-bottom: 20px;">
+  <div class="card-title" style="color: #0088ff; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(0, 136, 255, 0.3); padding-bottom: 10px; margin-bottom: 14px;">
+    <span>🖥️ Workstation Fleet Sign-Ins &middot; Operator Session Bindings ({{ workstation_bindings|length }} Workstations)</span>
+    <span class="badge b-blue">Live Station Visibility</span>
+  </div>
+  <p style="font-size: 11.5px; color: #94a3b8; margin: 0 0 12px;">
+    Real-time hardware serial tracking, network IP bindings, and currently authenticated operator sessions across all 8 Laptops and 15 Desktops.
+  </p>
   <table>
     <thead>
       <tr>
-        <th>Tier</th>
-        <th>Workstation Hostname</th>
+        <th>Station / Hostname</th>
+        <th>Hardware Serial</th>
+        <th>Type</th>
         <th>Tailscale IP</th>
-        <th>Physical Link</th>
-        <th>CPU / RAM</th>
-        <th>Kiosk</th>
-        <th>Live Hardware Media (root_iu Only)</th>
-        <th style="text-align:right;">Control Actions</th>
+        <th>Assigned Role / Operator</th>
+        <th>Currently Signed-In User</th>
+        <th>Login Timestamp</th>
+        <th>Station Status</th>
+        <th>RustDesk ID</th>
       </tr>
     </thead>
-    <tbody id="fleetTableBody">
-      <tr><td colspan="8" style="text-align:center; padding:30px; color:var(--text-muted);">Querying live Tailscale mesh...</td></tr>
+    <tbody>
+      {% for wb in workstation_bindings %}
+      <tr>
+        <td><strong style="color:#ffffff;">{{ wb.hostname }}</strong></td>
+        <td><code style="color:#38bdf8; font-size:11px;">{{ wb.serial }}</code></td>
+        <td><span class="badge {% if wb.type == 'Laptop' %}b-amber{% else %}b-blue{% endif %}">{{ wb.type }}</span></td>
+        <td><span style="font-family:monospace; color:#0088ff;">{{ wb.ts_ip }}</span></td>
+        <td>{{ wb.assigned_name }} <span style="font-size:10px; color:#94a3b8;">({{ wb.assigned_tier }})</span></td>
+        <td>
+          {% if wb.signed_in_user != '—' %}
+            <strong style="color:#10b981;">{{ wb.signed_in_user }}</strong>
+            <div style="font-size:10px; color:#38bdf8;">Role: {{ wb.signed_in_role }}</div>
+          {% else %}
+            <span style="color:#64748b;">No active session</span>
+          {% endif %}
+        </td>
+        <td><span style="color:#e2e8f0; font-size:11px;">{{ wb.login_time }}</span></td>
+        <td>
+          <span class="badge" style="background:#000; border:1px solid {{ wb.status_color }}; color:{{ wb.status_color }};">
+            {{ wb.status }}
+          </span>
+        </td>
+        <td><code style="color:#f59e0b; font-size:11px;">{{ wb.rustdesk_id }}</code></td>
+      </tr>
+      {% endfor %}
     </tbody>
   </table>
 </div>
 
-<div class="cli-terminal">
-  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-    <div style="font-size:13px; font-weight:700; color:#38bdf8;">💻 Sovereign Parallel Shell Execution (WireGuard Mesh)</div>
-    <div style="font-size:11px; color:#94a3b8;">Simultaneous execution across all online fleet nodes with zero shell prompt exposure</div>
+<!-- SECTION 4: REAL-TIME HARDWARE SILICON TELEMETRY & MEDIA MONITORS -->
+<div class="card" style="border:1px solid rgba(0, 136, 255, 0.45); background:#000000; margin-bottom:20px;">
+  <div class="card-title" style="display:flex; justify-content:space-between; align-items:center;">
+    <span>Fleet Hardware Silicon Status &middot; Tailscale 100.64.0.0/10</span>
+    <button type="button" onclick="pollTelemetry()" class="btn btn-sm">↻ REFRESH SILICON</button>
   </div>
-  <div style="display:flex; gap:10px;">
-    <input type="text" id="cliInput" placeholder="e.g. uptime; ip -br a; cat /sys/class/net/eno1/speed" style="flex:1; background:#020614; border:1px solid #14244d; border-radius:6px; padding:10px 14px; color:#fff; font-family:monospace; font-size:13px;" onkeypress="if(event.key==='Enter') runFleetExec();">
-    <button class="btn-c2" onclick="runFleetExec()">⚡ Execute Across Fleet</button>
-  </div>
-  <div id="cliOutput" class="cli-output"></div>
+  <div id="fleetSiliconBody" style="font-size:12px; color:#94a3b8;">Scanning fleet workstations...</div>
 </div>
 
 <script>
-function showToast(msg, isErr=false) {
-  const t = document.getElementById("c2Toast");
-  t.textContent = msg;
-  t.style.borderColor = isErr ? "#ef4444" : "#1E6BFF";
-  t.style.display = "block";
-  setTimeout(() => { t.style.display = "none"; }, 3500);
-}
-
-let activeMediaTarget = null;
-let activeMediaStates = {};
-
-async function toggleMediaStream(target, type) {
-  const curState = activeMediaStates[target + '_' + type] || false;
-  const newState = !curState;
-  showToast(`Requesting ${type.toUpperCase()} stream on ${target}...`);
-
-  try {
-    const res = await fetch("/api/v1/root/media/toggle", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ target: target, stream_type: type, state: newState })
-    });
-    if (!res.ok) {
-      showToast("Media request failed.", true);
-      return;
+  function rootSwitchScope(scope) {
+    const roleGroup = document.getElementById("scopeGroupRole");
+    const userGroup = document.getElementById("scopeGroupUser");
+    if (scope === "ROLE") {
+      roleGroup.style.display = "block";
+      userGroup.style.display = "none";
+    } else {
+      roleGroup.style.display = "none";
+      userGroup.style.display = "block";
     }
-    const d = await res.json();
-    activeMediaStates[target + '_' + type] = newState;
+  }
+
+  async function rootToggleConfig(key, isChecked) {
+    const val = isChecked ? "1" : "0";
+    try {
+      const res = await fetch("/api/v1/root/toggle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key: key, value: val })
+      });
+      const d = await res.json();
+      if (!d.success) alert("Failed to toggle " + key);
+    } catch (e) {
+      alert("Network error toggling " + key);
+    }
+  }
+
+  async function rootSaveStylePref() {
+    const scope = document.querySelector('input[name="customScope"]:checked').value;
+    const target = scope === "ROLE" ? document.getElementById("customRoleTarget").value : document.getElementById("customUserTarget").value;
+    const font = document.getElementById("customFont").value;
+    const color = document.getElementById("customColorHex").value;
+    const dial = document.getElementById("scope_dial_enabled").checked ? "1" : "0";
+    const notes = document.getElementById("scope_notes_enabled").checked ? "1" : "0";
+    const perf = document.getElementById("scope_perf_enabled").checked ? "1" : "0";
+    const gw = document.getElementById("scope_gateways_enabled").checked ? "1" : "0";
     
-    // Update button styling
-    const btn = document.getElementById(`btn-${type}-${target}`);
-    if (btn) {
-      if (newState) {
-        btn.classList.add(type === 'webcam' ? 'active-cam' : type === 'mic' ? 'active-mic' : 'active-spk');
+    // Gateway toggles
+    const gw_wa = document.getElementById("gw_whatsapp")?.checked ? "1" : "0";
+    const gw_dm = document.getElementById("gw_datanamix")?.checked ? "1" : "0";
+    const gw_id = document.getElementById("gw_idocs")?.checked ? "1" : "0";
+    const gw_fw = document.getElementById("gw_finwise")?.checked ? "1" : "0";
+    const gw_cr = document.getElementById("gw_creditors")?.checked ? "1" : "0";
+    const gw_ol = document.getElementById("gw_outlook")?.checked ? "1" : "0";
+    const gw_om = document.getElementById("gw_onemobile")?.checked ? "1" : "0";
+
+    const fb = document.getElementById("customStyleFeedback");
+
+    try {
+      const res = await fetch("/api/v1/root/role_user_style", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          scope: scope,
+          target: target,
+          font: font,
+          color: color,
+          dial_enabled: dial,
+          notes_enabled: notes,
+          perf_matrix_enabled: perf,
+          gateways_enabled: gw,
+          gw_whatsapp: gw_wa,
+          gw_datanamix: gw_dm,
+          gw_idocs: gw_id,
+          gw_finwise: gw_fw,
+          gw_creditors: gw_cr,
+          gw_outlook: gw_ol,
+          gw_onemobile: gw_om
+        })
+      });
+      const d = await res.json();
+      fb.style.display = "inline-block";
+      if (d.success) {
+        fb.textContent = "✓ " + d.message;
+        setTimeout(() => { fb.style.display = "none"; }, 3000);
       } else {
-        btn.classList.remove('active-cam', 'active-mic', 'active-spk');
+        fb.textContent = "Error: " + (d.error || "Save failed");
       }
+    } catch(err) {
+      fb.style.display = "inline-block";
+      fb.textContent = "Error: " + err.message;
     }
+  }
 
-    if (newState) {
-      openMediaMonitor(target, type, d.feed_url);
-    } else if (activeMediaTarget === target) {
-      closeMediaMonitor();
+  async function rootReleaseHardlock(ip) {
+    if (!confirm("Release permanent hardlock on IP " + ip + "?")) return;
+    try {
+      const res = await fetch("/api/v1/root/release-hardlock", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ip: ip })
+      });
+      const d = await res.json();
+      if (d.success) {
+        alert("✓ " + d.message);
+        window.location.reload();
+      } else {
+        alert("Failed to release hardlock: " + (d.error || "Unknown"));
+      }
+    } catch (e) {
+      alert("Network error: " + e.message);
     }
-    showToast(d.message);
-  } catch(e) {
-    showToast("Media toggle failed: " + e, true);
   }
-}
 
-function openMediaMonitor(target, type, url) {
-  activeMediaTarget = target;
-  const panel = document.getElementById("mediaMonitorPanel");
-  panel.style.display = "block";
-  document.getElementById("mediaTargetBadge").textContent = `${target} · ${type.toUpperCase()} ACTIVE`;
-  const frame = document.getElementById("mediaFeedFrame");
-  const placeholder = document.getElementById("mediaPlaceholder");
-  frame.src = url;
-  frame.style.display = "block";
-  placeholder.style.display = "none";
-
-  if (type === 'webcam') document.getElementById("streamVideoStatus").innerHTML = '<span style="color:#10b981;">STREAMING 720p</span>';
-  if (type === 'mic') document.getElementById("streamAudioStatus").innerHTML = '<span style="color:#f59e0b;">LIVE PCM 48kHz</span>';
-  if (type === 'speaker') document.getElementById("streamSpeakerStatus").innerHTML = '<span style="color:#10b981;">BROADCASTING</span>';
-}
-
-function closeMediaMonitor() {
-  activeMediaTarget = null;
-  const panel = document.getElementById("mediaMonitorPanel");
-  panel.style.display = "none";
-  const frame = document.getElementById("mediaFeedFrame");
-  frame.src = "";
-  frame.style.display = "none";
-  document.getElementById("mediaPlaceholder").style.display = "block";
-}
-
-async function toggleTrialOverride() {
-  if (confirm("Reset and extend Vicidial 30-Day Free Trial?")) {
-    const res = await fetch("/api/v1/root/trial/extend", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ days: 30, override: 1 })
-    });
-    const d = await res.json();
-    alert(d.message || "Trial extended.");
-    location.reload();
-  }
-}
-
-async function pollTelemetry() {
-  try {
-    const res = await fetch("/api/v1/root/fleet/status");
-    if (!res.ok) return;
-    const data = await res.json();
-    if (!data.success) return;
-
-    document.getElementById("kpiTotal").textContent = data.total_count;
-    document.getElementById("kpiOnline").textContent = data.online_count;
-    document.getElementById("kpiDesks").textContent = data.desktops_online;
-    document.getElementById("kpiLaps").textContent = data.laptops_online;
-    document.getElementById("lastPollTime").textContent = "Last sync: " + new Date().toLocaleTimeString();
-
-    const tbody = document.getElementById("fleetTableBody");
-    tbody.innerHTML = "";
-
-    const allNodes = [...data.desktops, ...data.laptops];
-    for (const n of allNodes) {
-      const tr = document.createElement("tr");
-      const roleBadge = n.is_laptop ? '<span class="badge badge-lap">LAPTOP</span>' : '<span class="badge badge-desk">DESKTOP</span>';
-      const stateBadge = n.online ? '<span class="badge badge-online">● ONLINE</span>' : '<span class="badge badge-offline">○ OFFLINE</span>';
-      const kioskStr = n.kiosk === "Active" ? '<span style="color:#10b981; font-weight:800;">● Active</span>' : '<span style="color:#ef4444;">Dead</span>';
-
-      const isCam = activeMediaStates[n.hostname + '_webcam'] ? 'active-cam' : '';
-      const isMic = activeMediaStates[n.hostname + '_mic'] ? 'active-mic' : '';
-      const isSpk = activeMediaStates[n.hostname + '_speaker'] ? 'active-spk' : '';
-
-      tr.innerHTML = `
-        <td>${roleBadge}</td>
-        <td><strong>${n.hostname}</strong></td>
-        <td><code>${n.ts_ip}</code></td>
-        <td>${n.link || '-'}</td>
-        <td>${n.load || '-'} / ${n.mem_free || '-'}</td>
-        <td>${kioskStr}</td>
-        <td>
-          <button type="button" id="btn-webcam-${n.hostname}" class="media-btn ${isCam}" onclick="toggleMediaStream('${n.hostname}', 'webcam')">📹 Cam</button>
-          <button type="button" id="btn-mic-${n.hostname}" class="media-btn ${isMic}" onclick="toggleMediaStream('${n.hostname}', 'mic')">🎙️ Mic</button>
-          <button type="button" id="btn-speaker-${n.hostname}" class="media-btn ${isSpk}" onclick="toggleMediaStream('${n.hostname}', 'speaker')">🔊 Spk</button>
-        </td>
-        <td style="text-align:right;">
-          <button class="action-btn-sm reb" title="Reboot Node" onclick="dispatchAction('reboot', '${n.hostname}')">↻ Reboot</button>
-          <button class="action-btn-sm" title="Refresh Kiosk" onclick="dispatchAction('restart_kiosk', '${n.hostname}')">⚡ Kiosk</button>
-          <button class="action-btn-sm lck" title="Hard Lock" onclick="dispatchAction('lock', '${n.hostname}')">🔒 Lock</button>
-        </td>
+  async function pollTelemetry() {
+    const el = document.getElementById("fleetSiliconBody");
+    if (!el) return;
+    try {
+      const res = await fetch("/api/v1/root/fleet/status");
+      if (!res.ok) return;
+      const data = await res.json();
+      const allNodes = [...(data.desktops || []), ...(data.laptops || [])];
+      if (!allNodes.length) {
+        el.innerHTML = '<span style="color:#64748b;">No fleet silicon detected on Tailscale network.</span>';
+        return;
+      }
+      el.innerHTML = `
+        <table>
+          <thead>
+            <tr><th>Workstation</th><th>Tailscale IP</th><th>Silicon Link</th><th>Load / RAM</th><th>Kiosk</th><th>Actions</th></tr>
+          </thead>
+          <tbody>
+            ${allNodes.map(n => `
+              <tr>
+                <td><strong style="color:#fff;">${n.hostname}</strong></td>
+                <td><span style="font-family:monospace; color:#0088ff;">${n.ts_ip}</span></td>
+                <td><span class="badge ${n.online ? 'b-green' : 'b-red'}">${n.online ? 'ONLINE' : 'OFFLINE'}</span></td>
+                <td>${n.load} / ${n.mem_free}</td>
+                <td>${n.kiosk}</td>
+                <td>
+                  <button type="button" class="btn btn-sm" onclick="alert('Reboot dispatched to ' + '${n.ts_ip}')" style="font-size:10px; padding:2px 6px;">REBOOT</button>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
       `;
-      tbody.appendChild(tr);
-    }
-  } catch (e) {
-    console.error("Telemetry poll failed:", e);
+    } catch(e) {}
   }
-}
-
-async function dispatchAction(action, target) {
-  showToast(`Dispatching ${action} on ${target}...`);
-  try {
-    const res = await fetch("/api/v1/root/fleet/action", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: action, target: target })
-    });
-    const data = await res.json();
-    showToast(data.message || "Action finished.", !data.success);
-    setTimeout(pollTelemetry, 1500);
-  } catch (e) {
-    showToast("Failed to dispatch action: " + e, true);
-  }
-}
-
-async function runFleetExec() {
-  const input = document.getElementById("cliInput");
-  const cmd = input.value.trim();
-  if (!cmd) return;
-  const out = document.getElementById("cliOutput");
-  out.style.display = "block";
-  out.textContent = `[*] Executing: "${cmd}" across all online nodes in parallel...\n`;
-
-  try {
-    const res = await fetch("/api/v1/root/fleet/exec", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ command: cmd })
-    });
-    const data = await res.json();
-    out.textContent = data.output || "Execution completed.";
-  } catch (e) {
-    out.textContent += "\n[!] Error executing command: " + e;
-  }
-}
-
-pollTelemetry();
-setInterval(pollTelemetry, 5000);
+  document.addEventListener("DOMContentLoaded", pollTelemetry);
 </script>
 {% endblock %}

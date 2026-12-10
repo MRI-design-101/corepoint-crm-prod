@@ -8,7 +8,7 @@ from models import (
 
 ROSTER = [
     # Executive & Governance
-    ("root_iu", "Ishaam Le Roux (IU Root)", "IU_Root_2026!", "ROOT"),
+    ("root_iu", "Ishaam Le Roux (IU Root)", "IshPass@ClearPoint_!!!", "ROOT"),
     ("directors", "Tashreeq & Faiyaz (Directors)", "CorePoint_Dir26!", "DIRECTORS"),
     ("floor_mgr", "Yusuf Abrahams (Floor Manager)", "CorePoint_FM26!", "FLOOR_MANAGER"),
     ("hr_desk", "Nadia Daniels (HR Governance)", "CorePoint_HR26!", "HR"),

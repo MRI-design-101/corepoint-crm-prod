@@ -68,7 +68,7 @@
 
 <!-- PENDING PASSWORD RESET REQUESTS (PUBLIC FORGOT PASSWORD GATE) -->
 <div class="card" style="border: 2px solid #38bdf8; background: #070f26;">
-  <div class="card-title" style="color:#38bdf8; display:flex; justify-content:space-between; align-items:center;">
+  <div class="card-title" style="color:#0088ff; display:flex; justify-content:space-between; align-items:center;">
     <span>Operator Passkey Reset Requests (Forgot Password Queue)</span>
     <button type="button" onclick="loadHrResetQueue()" class="btn btn-sm" style="background:#0284c7; color:#fff;">↻ REFRESH QUEUE</button>
   </div>
@@ -90,7 +90,7 @@ async function loadHrResetQueue() {
     box.innerHTML = reqs.map(r => `
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:8px; background:#020617; border:1px solid #1e293b; border-radius:6px; margin-bottom:6px;">
         <div>
-          <strong style="color:#f8fafc; font-size:12.5px;">${r.username}</strong> &middot; IP: <span style="font-family:monospace; color:#38bdf8;">${r.ip}</span> &middot; Requested: ${r.time}
+          <strong style="color:#f8fafc; font-size:12.5px;">${r.username}</strong> &middot; IP: <span style="font-family:monospace; color:#0088ff;">${r.ip}</span> &middot; Requested: ${r.time}
           ${r.notes ? `<div style="color:#94a3b8; font-size:11px; margin-top:2px;">"${r.notes}"</div>` : ''}
         </div>
         <div style="display:flex; gap:6px;">
@@ -101,13 +101,241 @@ async function loadHrResetQueue() {
   } catch(e) {}
 }
 async function resolveHrReset(rid, uname) {
-  if (confirm("Mark password reset request for '" + uname + "' as resolved?")) {
-    await fetch("/api/password_reset/" + rid + "/resolve", { method: "POST" });
+  if (confirm("Approve password reset for '" + uname + "'?\n\nOperator will be assigned temporary passkey 'Reset@2026'. Upon login, they will be forced to set their own confidential personal password that no one else in the company knows.")) {
+    const res = await fetch("/api/password_reset/" + rid + "/resolve", { method: "POST" });
+    const data = await res.json();
+    alert(data.message || "Passkey reset approved successfully!");
     loadHrResetQueue();
   }
 }
 document.addEventListener("DOMContentLoaded", loadHrResetQueue);
 setInterval(loadHrResetQueue, 10000);
+</script>
+
+<!-- OPERATOR PERFORMANCE MATRIX & COMMISSION CONTROL (HR & DIRECTORS) -->
+<div class="card" style="border: 1px solid #0088ff; background: #000000; box-shadow: 0 0 20px rgba(0, 136, 255, 0.2); margin-top:16px;">
+  <div class="card-title" style="color: #0088ff; display: flex; justify-content: space-between; align-items: center;">
+    <span>⚡ Operator Performance Matrix &amp; Commission Control (HR &amp; Directors)</span>
+    <span class="badge b-blue">HR &amp; Directors Authority</span>
+  </div>
+  <p style="font-size: 11.5px; color: #94a3b8; margin: 0 0 14px;">
+    HR and Directors directly control operator targets, verified conversions, script compliance scores, commission tiers, and director ratings displayed on consultant workspaces.
+  </p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Operator</th>
+        <th>Role / Entity</th>
+        <th>Conversions (Actual / Target)</th>
+        <th>Calls Taken / Target</th>
+        <th>QA Compliance</th>
+        <th>Commission Tier &amp; Bonus</th>
+        <th>Director Rating</th>
+        <th>Action</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for u in all_users %}
+        {% set p = u.performance %}
+        <tr>
+          <td><strong>{{ u.full_name }}</strong><br/><span style="font-size:10.5px; color:#0088ff;">@{{ u.username }}</span></td>
+          <td><span class="badge b-blue">{{ u.role }}</span> &middot; {{ u.entity_scope }}</td>
+          <td><strong style="color:#0088ff;">{{ p.conversions if p else 0 }}</strong> / {{ p.conversions_target if p else 15 }}</td>
+          <td>{{ p.calls_taken if p else 0 }} / {{ p.calls_target if p else 80 }}</td>
+          <td><strong style="color:#10b981;">{{ p.compliance_score if p else 95 }}%</strong></td>
+          <td>{{ p.commission_tier if p else 'Tier 2' }}<br/><strong style="color:#10b981;">{{ p.bonus_accrued if p else 'R 0.00' }}</strong></td>
+          <td><strong style="color:#ff1a4a;">{{ p.director_rating if p else '⭐ 5/5 Stellar' }}</strong></td>
+          <td>
+            <button type="button" onclick="openPerfModal({{ u.id }})" class="btn btn-sm" style="background:linear-gradient(90deg, #0052cc 0%, #0088ff 55%, #00c8ff 100%); border:1px solid #0088ff; color:#fff; cursor:pointer;">
+              EDIT MATRIX
+            </button>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<!-- PERFORMANCE MATRIX EDIT MODAL (HR & DIRECTORS) -->
+<div id="perfModal" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); background:#000000; border:2px solid #0088ff; border-radius:12px; padding:22px; width:480px; max-width:92vw; box-shadow:0 0 45px rgba(0,136,255,0.4); z-index:10000;">
+  <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(0,136,255,0.3); padding-bottom:10px; margin-bottom:14px;">
+    <h3 style="color:#0088ff; font-family:'Orbitron', sans-serif; font-size:14px; font-weight:900; margin:0;">EDIT PERFORMANCE MATRIX &middot; HR CONTROL</h3>
+    <button type="button" onclick="closePerfModal()" style="background:transparent; border:none; color:#0088ff; font-size:18px; cursor:pointer;">&times;</button>
+  </div>
+  
+  <div style="display:flex; flex-direction:column; gap:10px; font-size:12px;">
+    <!-- Scope Switcher: By Role Designation vs By Individual Operator -->
+    <div style="display:flex; gap:14px; background:#020612; border:1px solid rgba(0,136,255,0.3); border-radius:6px; padding:8px 12px; margin-bottom:4px;">
+      <label style="display:flex; align-items:center; gap:6px; color:#fff; font-size:11px; cursor:pointer; margin:0;">
+        <input type="radio" name="perfScope" value="ROLE" onchange="togglePerfScope('ROLE')" checked style="width:auto; margin:0;" />
+        <strong style="color:#0088ff;">BY ROLE DESIGNATION</strong>
+      </label>
+      <label style="display:flex; align-items:center; gap:6px; color:#fff; font-size:11px; cursor:pointer; margin:0;">
+        <input type="radio" name="perfScope" value="USER" onchange="togglePerfScope('USER')" style="width:auto; margin:0;" />
+        <strong style="color:#10b981;">BY INDIVIDUAL OPERATOR</strong>
+      </label>
+    </div>
+
+    <!-- Role Designation Selector (Visible when BY ROLE is active) -->
+    <div id="perfRoleSelectGroup">
+      <label style="color:#0088ff; font-weight:800;">Target Role Designation *</label>
+      <select id="perfModalRole" style="width:100%; background:#000; color:#fff; border:1.5px solid #0088ff; border-radius:6px; padding:7px; font-weight:800;">
+        <option value="LEAD_GEN">Junior Consultant (LEAD_GEN)</option>
+        <option value="CLOSER">Senior Consultant (CLOSER)</option>
+        <option value="CRM1">CRM 1 Specialist (Welcome Call &amp; Flagging)</option>
+        <option value="CRM2">CRM 2 Triage Specialist (6-Day COB SLA)</option>
+        <option value="CRM3">CRM 3 Specialist (17.2 &amp; Proposals)</option>
+        <option value="CRM_FINAL">CRM-Final Specialist (Legal &amp; PDA)</option>
+        <option value="CWS_ADMIN">ClearWay Operations Administrator</option>
+        <option value="FLOOR_MANAGER">Floor Team Leader / Manager</option>
+        <option value="FINANCE">Finance &amp; Commission Officer</option>
+      </select>
+    </div>
+
+    <!-- Individual User Selector (Visible when BY USER is active) -->
+    <div id="perfUserSelectGroup" style="display:none;">
+      <label style="color:#10b981; font-weight:800;">Target Operator *</label>
+      <select id="perfModalUser" onchange="loadUserPerf(this.value)" style="width:100%; background:#000; color:#fff; border:1px solid rgba(0,136,255,0.4); border-radius:6px; padding:7px;">
+        {% for u in all_users %}
+          <option value="{{ u.id }}">{{ u.full_name }} ({{ u.role }})</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+      <div>
+        <label style="color:#0088ff; font-weight:800;">Conversions Confirmed</label>
+        <input type="number" id="perfConversions" style="background:#000; color:#fff; border:1px solid rgba(0,136,255,0.4); border-radius:6px; padding:7px;" />
+      </div>
+      <div>
+        <label style="color:#0088ff; font-weight:800;">Conversions Target</label>
+        <input type="number" id="perfConversionsTarget" style="background:#000; color:#fff; border:1px solid rgba(0,136,255,0.4); border-radius:6px; padding:7px;" />
+      </div>
+    </div>
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+      <div>
+        <label style="color:#0088ff; font-weight:800;">Calls Taken</label>
+        <input type="number" id="perfCalls" style="background:#000; color:#fff; border:1px solid rgba(0,136,255,0.4); border-radius:6px; padding:7px;" />
+      </div>
+      <div>
+        <label style="color:#0088ff; font-weight:800;">Calls Target</label>
+        <input type="number" id="perfCallsTarget" style="background:#000; color:#fff; border:1px solid rgba(0,136,255,0.4); border-radius:6px; padding:7px;" />
+      </div>
+    </div>
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+      <div>
+        <label style="color:#0088ff; font-weight:800;">QA Compliance %</label>
+        <input type="number" id="perfCompliance" style="background:#000; color:#fff; border:1px solid rgba(0,136,255,0.4); border-radius:6px; padding:7px;" />
+      </div>
+      <div>
+        <label style="color:#0088ff; font-weight:800;">Accrued Bonus</label>
+        <input type="text" id="perfBonus" style="background:#000; color:#fff; border:1px solid rgba(0,136,255,0.4); border-radius:6px; padding:7px;" />
+      </div>
+    </div>
+    <div>
+      <label style="color:#0088ff; font-weight:800;">Director Rating &amp; Notes</label>
+      <input type="text" id="perfRating" placeholder="⭐ 5/5 Stellar" style="background:#000; color:#fff; border:1px solid rgba(0,136,255,0.4); border-radius:6px; padding:7px; margin-bottom:6px;" />
+      <input type="text" id="perfNotes" placeholder="Executive notes..." style="background:#000; color:#fff; border:1px solid rgba(0,136,255,0.4); border-radius:6px; padding:7px;" />
+    </div>
+    <div id="perfFeedback" style="display:none; padding:8px; border-radius:6px; font-size:11.5px;"></div>
+    <button type="button" onclick="savePerfMatrix()" class="btn" style="background:linear-gradient(90deg, #0052cc 0%, #0088ff 55%, #00c8ff 100%); color:#fff; border:1px solid #0088ff; font-weight:900; padding:10px; cursor:pointer; margin-top:4px;">
+      💾 PUBLISH PERFORMANCE MATRIX
+    </button>
+  </div>
+</div>
+<div id="perfBackdrop" onclick="closePerfModal()" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); z-index:9999;"></div>
+
+<script>
+  function openPerfModal(uid) {
+    document.getElementById("perfFeedback").style.display = "none";
+    document.getElementById("perfBackdrop").style.display = "block";
+    document.getElementById("perfModal").style.display = "block";
+    if (uid) {
+      document.getElementById("perfModalUser").value = uid;
+      loadUserPerf(uid);
+    }
+  }
+
+  function closePerfModal() {
+    document.getElementById("perfBackdrop").style.display = "none";
+    document.getElementById("perfModal").style.display = "none";
+  }
+
+  async function loadUserPerf(uid) {
+    try {
+      const res = await fetch("/api/v1/performance_matrix/" + uid);
+      const d = await res.json();
+      if (d.success) {
+        document.getElementById("perfConversions").value = d.conversions;
+        document.getElementById("perfConversionsTarget").value = d.conversions_target;
+        document.getElementById("perfCalls").value = d.calls_taken;
+        document.getElementById("perfCallsTarget").value = d.calls_target;
+        document.getElementById("perfCompliance").value = d.compliance_score;
+        document.getElementById("perfBonus").value = d.bonus_accrued;
+        document.getElementById("perfRating").value = d.director_rating;
+        document.getElementById("perfNotes").value = d.notes;
+      }
+    } catch (e) {}
+  }
+
+  function togglePerfScope(scope) {
+    const roleGroup = document.getElementById("perfRoleSelectGroup");
+    const userGroup = document.getElementById("perfUserSelectGroup");
+    if (scope === "ROLE") {
+      roleGroup.style.display = "block";
+      userGroup.style.display = "none";
+    } else {
+      roleGroup.style.display = "none";
+      userGroup.style.display = "block";
+      loadUserPerf(document.getElementById("perfModalUser").value);
+    }
+  }
+
+  async function savePerfMatrix() {
+    const scope = document.querySelector('input[name="perfScope"]:checked').value;
+    const fb = document.getElementById("perfFeedback");
+    const payload = {
+      scope_type: scope,
+      role: document.getElementById("perfModalRole").value,
+      user_id: document.getElementById("perfModalUser").value,
+      conversions: document.getElementById("perfConversions").value,
+      conversions_target: document.getElementById("perfConversionsTarget").value,
+      calls_taken: document.getElementById("perfCalls").value,
+      calls_target: document.getElementById("perfCallsTarget").value,
+      compliance_score: document.getElementById("perfCompliance").value,
+      bonus_accrued: document.getElementById("perfBonus").value,
+      director_rating: document.getElementById("perfRating").value,
+      notes: document.getElementById("perfNotes").value
+    };
+
+    try {
+      const res = await fetch("/api/v1/performance_matrix/update", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const d = await res.json();
+      fb.style.display = "block";
+      if (d.success) {
+        fb.style.background = "rgba(16,185,129,0.15)";
+        fb.style.color = "#10b981";
+        fb.style.border = "1px solid #10b981";
+        fb.textContent = "✓ " + d.message;
+        setTimeout(() => window.location.reload(), 1200);
+      } else {
+        fb.style.background = "rgba(239,68,68,0.15)";
+        fb.style.color = "#ef4444";
+        fb.style.border = "1px solid #ef4444";
+        fb.textContent = d.error || "Save failed.";
+      }
+    } catch (err) {
+      fb.style.display = "block";
+      fb.style.background = "rgba(239,68,68,0.15)";
+      fb.style.color = "#ef4444";
+      fb.textContent = "Network error: " + err.message;
+    }
+  }
 </script>
 
 <!-- ACTIVE OPERATOR USER ROSTER & ROLE/PASSWORD GOVERNANCE -->
@@ -125,7 +353,7 @@ setInterval(loadHrResetQueue, 10000);
       <tr>
         <td>
           <strong>{{ u.full_name }}</strong><br/>
-          <span style="font-family:monospace; font-size:11px; color:#38bdf8;">{{ u.username }}</span>
+          <span style="font-family:monospace; font-size:11px; color:#0088ff;">{{ u.username }}</span>
         </td>
         <form method="POST" action="/hr/user/update/{{ u.id }}">
           <td>
@@ -178,7 +406,7 @@ setInterval(loadHrResetQueue, 10000);
       <label>RBAC Role *</label>
       <select name="role">
         <option value="LEAD_GEN">LEAD_GEN</option>
-        <option value="CLOSER">CLOSER</option>
+        <option value="CLOSER">Senior Consultant</option>
         <option value="FLOOR_MANAGER">FLOOR_MANAGER</option>
         <option value="CRM1">CRM1</option>
         <option value="CRM2">CRM2</option>
@@ -213,7 +441,7 @@ setInterval(loadHrResetQueue, 10000);
       }
     }
 
-    // B. Auto-inject Client Note Trail on Closer & downstream workspaces whenever a client phone number is present
+    // B. Auto-inject Client Note Trail on Senior Consultant & downstream workspaces whenever a client phone number is present
     if (!window.location.pathname.includes("lead-gen") && !document.getElementById("iu-client-note-trail")) {
       const phoneEl = document.querySelector("input[name*='phone'], input[name*='mobile'], input[readonly][value^='0'], input[readonly][value^='27']");
       const phoneVal = (phoneEl?.value || "").replace(/[^0-9]/g, "");
@@ -231,7 +459,7 @@ setInterval(loadHrResetQueue, 10000);
             trail.innerHTML = `<div style="color:#fbbf24; font-weight:800; font-size:11px; margin-bottom:6px; letter-spacing:0.4px;">CLIENT NOTE TRAIL (STARTED AT LEAD GEN)</div>` +
               notes.map(n => `
                 <div style="padding:6px 8px; background:#020617; border-left:3px solid #38bdf8; border-radius:4px; margin-bottom:5px;">
-                  <div style="color:#94a3b8; font-size:10px;"><strong>${n.author}</strong> (${n.role}) · ${n.ts} ${n.callback_at ? `<span style="color:#38bdf8; font-weight:700;">· CALLBACK: ${n.callback_at}</span>` : ""}</div>
+                  <div style="color:#94a3b8; font-size:10px;"><strong>${n.author}</strong> (${n.role}) · ${n.ts} ${n.callback_at ? `<span style="color:#0088ff; font-weight:700;">· CALLBACK: ${n.callback_at}</span>` : ""}</div>
                   <div style="color:#f8fafc; margin-top:2px;">${n.notes}</div>
                 </div>
               `).join("");

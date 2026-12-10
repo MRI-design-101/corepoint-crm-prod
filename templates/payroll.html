@@ -71,7 +71,7 @@
       }
     }
 
-    // B. Auto-inject Client Note Trail on Closer & downstream workspaces whenever a client phone number is present
+    // B. Auto-inject Client Note Trail on Senior Consultant & downstream workspaces whenever a client phone number is present
     if (!window.location.pathname.includes("lead-gen") && !document.getElementById("iu-client-note-trail")) {
       const phoneEl = document.querySelector("input[name*='phone'], input[name*='mobile'], input[readonly][value^='0'], input[readonly][value^='27']");
       const phoneVal = (phoneEl?.value || "").replace(/[^0-9]/g, "");
@@ -89,7 +89,7 @@
             trail.innerHTML = `<div style="color:#fbbf24; font-weight:800; font-size:11px; margin-bottom:6px; letter-spacing:0.4px;">CLIENT NOTE TRAIL (STARTED AT LEAD GEN)</div>` +
               notes.map(n => `
                 <div style="padding:6px 8px; background:#020617; border-left:3px solid #38bdf8; border-radius:4px; margin-bottom:5px;">
-                  <div style="color:#94a3b8; font-size:10px;"><strong>${n.author}</strong> (${n.role}) · ${n.ts} ${n.callback_at ? `<span style="color:#38bdf8; font-weight:700;">· CALLBACK: ${n.callback_at}</span>` : ""}</div>
+                  <div style="color:#94a3b8; font-size:10px;"><strong>${n.author}</strong> (${n.role}) · ${n.ts} ${n.callback_at ? `<span style="color:#0088ff; font-weight:700;">· CALLBACK: ${n.callback_at}</span>` : ""}</div>
                   <div style="color:#f8fafc; margin-top:2px;">${n.notes}</div>
                 </div>
               `).join("");

@@ -36,11 +36,18 @@ class User(db.Model):
     entity_scope = db.Column(db.String(16), nullable=False, default="CPS")
     is_available = db.Column(db.Boolean, default=True)
     is_active = db.Column(db.Boolean, default=True)
+    must_change_password = db.Column(db.Boolean, default=False)
     last_login = db.Column(db.DateTime, nullable=True)
     last_seen = db.Column(db.DateTime, nullable=True)
     active_seconds_today = db.Column(db.Integer, default=0)
     last_active_date = db.Column(db.Date, nullable=True)
     workstation_ip = db.Column(db.String(64), nullable=True)
+
+    @property
+    def is_online(self) -> bool:
+        if not self.last_seen:
+            return False
+        return (datetime.utcnow() - self.last_seen).total_seconds() < 300
 
     def set_password(self, raw_password: str) -> None:
         self.password_hash = generate_password_hash(raw_password)
@@ -145,6 +152,8 @@ class DebtorAccount(db.Model):
 
     status_final_proposal = db.Column(db.String(32), default="PENDING")
     status_legal = db.Column(db.String(32), default="PENDING")
+    case_number = db.Column(db.String(64), default="")
+    court_date = db.Column(db.Date, nullable=True)
     status_pda = db.Column(db.String(16), default="NO")
 
     dc_amount = db.Column(db.Float, default=0.0)
@@ -193,6 +202,8 @@ class ClearwayCase(db.Model):
     proposal_due_date = db.Column(db.Date, nullable=True)
     acceptances_status = db.Column(db.String(32), default="PENDING")
     legal_status = db.Column(db.String(32), default="NONE")
+    case_number = db.Column(db.String(64), default="")
+    court_date = db.Column(db.Date, nullable=True)
     current_status = db.Column(db.String(32), default="ACTIVE")
     notes = db.Column(db.Text, default="")
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -385,3 +396,33 @@ class SuppressedNumber(db.Model):
                 added_by_id=user_id
             ))
             db.session.commit()
+
+
+class UserPerformance(db.Model):
+    __tablename__ = "user_performance"
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), unique=True, nullable=False, index=True)
+    calls_taken = db.Column(db.Integer, default=42)
+    calls_target = db.Column(db.Integer, default=80)
+    conversions = db.Column(db.Integer, default=8)
+    conversions_target = db.Column(db.Integer, default=15)
+    talk_time_minutes = db.Column(db.Integer, default=145)
+    talk_time_target = db.Column(db.Integer, default=180)
+    compliance_score = db.Column(db.Integer, default=96)
+    commission_tier = db.Column(db.String(64), default="Tier 2 - Senior Executive")
+    director_rating = db.Column(db.String(64), default="⭐ 5/5 Stellar")
+    bonus_accrued = db.Column(db.String(32), default="R 3,500.00")
+    notes = db.Column(db.String(255), default="High conversion velocity. Exceptional client engagement.")
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    user = db.relationship("User", backref=db.backref("performance", uselist=False))
+
+    @staticmethod
+    def get_or_create(user_id: int) -> "UserPerformance":
+        perf = UserPerformance.query.filter_by(user_id=user_id).first()
+        if not perf:
+            perf = UserPerformance(user_id=user_id)
+            db.session.add(perf)
+            db.session.commit()
+        return perf
+

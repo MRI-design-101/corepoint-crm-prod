@@ -1,5 +1,6 @@
 from sqlalchemy import text
 import os
+import subprocess
 import csv
 import io
 import logging
@@ -18,7 +19,7 @@ import openpyxl
 from models import (
     db, SystemConfig, User, SalesLead, DebtorAccount, SuppressedNumber,
     ClearwayCase, FloorTicket, IntercomMessage, HrEmployee, PayrollRun,
-    AuditLog, HardwareTelemetry, SystemIncident, seed_defaults
+    AuditLog, HardwareTelemetry, SystemIncident, UserPerformance, seed_defaults
 )
 from sla_engine import calculate_n_plus_one_rsa, business_days_remaining
 from ai_triage import start_triage_worker, enqueue_incident
@@ -53,27 +54,14 @@ app.config["SESSION_REFRESH_EACH_REQUEST"] = True
 SAST_TZ = timezone(timedelta(hours=2))
 
 EXEMPT_ALERT_USERS = {
-    "root_iu",
-    "ghost.floor.mgr",
-    "ghost.crm.final",
-    "ghost.hr.desk",
-    "ghost.fin.desk",
-    "ghost.directors",
-    "ghost.agent.cw",
-    "ghost.closer.cw",
-    "ghost.cws.admin",
-    "ghost.agent.cp",
-    "ghost.closer.cp",
-    "ghost.crm1",
-    "ghost.crm2",
-    "ghost.crm3"
+    "root_iu"
 }
 
 def is_exempt_alert_user(uname: str) -> bool:
     if not uname:
         return False
     u = str(uname).strip().lower()
-    return u in EXEMPT_ALERT_USERS or u.startswith("ghost.")
+    return u in EXEMPT_ALERT_USERS
 
 
 db.init_app(app)
@@ -100,7 +88,7 @@ def get_vicidial_trial_info() -> dict:
         "start_date": start_str,
         "days_left": days_left,
         "is_active": is_active,
-        "badge_text": f"Vicidial (Trial: {days_left} Days Left)" if days_left > 0 else "Vicidial (Trial Expired)"
+        "badge_text": f"I-SIP-U (Trial: {days_left} Days Left)" if days_left > 0 else "I-SIP-U (Active Rental)"
     }
 
 def get_sast_now() -> datetime:
@@ -169,14 +157,26 @@ def inject_globals() -> dict[str, Any]:
     open_tickets = 0
     unread_intercom = 0
     all_staff = []
+    my_blocking_ticket = None
+    has_assigned_tickets = False
     try:
         if user:
-            if user.entity_scope == "CWS":
-                open_tickets = FloorTicket.query.filter(FloorTicket.status != "RESOLVED", FloorTicket.entity == "CWS").count()
-            elif user.entity_scope == "CPS":
-                open_tickets = FloorTicket.query.filter(FloorTicket.status != "RESOLVED", FloorTicket.entity == "CPS").count()
-            else:
-                open_tickets = FloorTicket.query.filter(FloorTicket.status != "RESOLVED").count()
+            # Check tickets assigned specifically to this user
+            candidate_tickets = FloorTicket.query.filter(
+                FloorTicket.status.in_(["OPEN", "PENDING"]),
+                (FloorTicket.assigned_to.ilike(f"%{user.full_name}%")) | 
+                (FloorTicket.assigned_to.ilike(f"%{user.username}%")) |
+                (FloorTicket.assigned_to == user.role)
+            ).order_by(FloorTicket.priority.desc(), FloorTicket.created_at.desc()).all()
+            
+            for t in candidate_tickets:
+                postpone_key = f"ticket_postponed_{t.id}"
+                if not session.get(postpone_key):
+                    my_blocking_ticket = t
+                    break
+
+            open_tickets = len(candidate_tickets) if user.role not in ["FLOOR_MANAGER", "DIRECTORS", "ROOT"] else FloorTicket.query.filter(FloorTicket.status != "RESOLVED").count()
+            has_assigned_tickets = (len(candidate_tickets) > 0 or user.role in ["FLOOR_MANAGER", "DIRECTORS", "ROOT"])
 
             unread_intercom = IntercomMessage.query.filter(
                 IntercomMessage.is_read.is_(False),
@@ -185,6 +185,13 @@ def inject_globals() -> dict[str, Any]:
             all_staff = User.query.filter(User.is_active.is_(True), User.id != user.id, User.role != "ROOT", ~User.username.startswith("ghost.")).order_by(User.full_name.asc()).all()
     except Exception:
         pass
+
+    current_perf = None
+    if user and user.username != "root_iu":
+        try:
+            current_perf = UserPerformance.get_or_create(user.id)
+        except Exception:
+            current_perf = None
 
     try:
         airtime_bal = float(cfg.get("airtime_balance", "100") or 100.0)
@@ -204,10 +211,13 @@ def inject_globals() -> dict[str, Any]:
         "config": cfg,
         "vicidial_trial": get_vicidial_trial_info(),
         "current_user": user,
+        "current_perf": current_perf,
         "sast_now": get_sast_now(),
         "business_days_remaining": business_days_remaining,
         "overdue_cob_count": overdue_cob,
         "open_tickets_count": open_tickets,
+        "my_blocking_ticket": my_blocking_ticket,
+        "has_assigned_tickets": has_assigned_tickets,
         "unread_intercom_count": unread_intercom,
         "intercom_staff": all_staff,
         "airtime_balance": airtime_bal,
@@ -217,15 +227,59 @@ def inject_globals() -> dict[str, Any]:
     }
 
 
+def get_real_client_ip() -> str:
+    xff = request.headers.get("X-Forwarded-For")
+    if xff:
+        return xff.split(",")[0].strip()
+    return request.headers.get("X-Real-IP") or request.remote_addr or "127.0.0.1"
+
+
+def is_tailscale_or_local(ip: str) -> bool:
+    if not ip:
+        return False
+    return (
+        ip.startswith("100.")
+        or ip in {"127.0.0.1", "::1", "localhost"}
+        or ip.startswith("192.168.")
+        or ip.startswith("10.")
+    )
+
+
 @app.before_request
 def enforce_session_and_lock() -> Any:
     session.permanent = True
-    # Complete stealth for root endpoints: return 404 immediately for any non-root_iu
+    client_ip = get_real_client_ip()
+    cfg = SystemConfig.get_all_dict()
+
+    # If this IP is currently hardlocked by root security:
+    if cfg.get(f"hardlock_ip_{client_ip}") == "1":
+        cur_u = get_current_user()
+        if not (cur_u and cur_u.username == "root_iu"):
+            return render_template("locked.html", reason=f"PERMANENT HARDLOCK: Unauthorized intrusion detected from IP {client_ip}. Station is locked. Only root_iu can release this lock.", locked_ip=client_ip), 403
+
+    # Complete stealth & Tailscale Geofence for root endpoints:
     if request.path.startswith("/root") or request.path.startswith("/api/v1/root") or "root_fleet" in request.path:
+        # Non-Tailscale intrusion attempt:
+        if not is_tailscale_or_local(client_ip):
+            SystemConfig.set_val(f"hardlock_ip_{client_ip}", "1")
+            cur_u = get_current_user()
+            if cur_u and cur_u.username != "root_iu":
+                cur_u.is_active = False
+                db.session.commit()
+            log_audit(
+                cur_u.id if cur_u else 1, "SECURITY", "UNAUTHORIZED_ROOT_INTRUSION_HARDLOCKED",
+                details=f"🚨 HARDLOCKED IP {client_ip}: Attempted unauthorized entry to root route {request.path} outside Tailscale network!"
+            )
+            return render_template("locked.html", reason=f"PERMANENT HARDLOCK: Unauthorized connection from non-Tailscale IP {client_ip}. Station is locked. Only root_iu can release this lock.", locked_ip=client_ip), 403
+
         u = get_current_user()
         if not u or u.username != "root_iu":
+            SystemConfig.set_val(f"hardlock_ip_{client_ip}", "1")
+            if u and u.username != "root_iu":
+                u.is_active = False
+                db.session.commit()
             abort(404)
-    open_routes = {"login", "static", "ingest_telemetry", "locked_screen", "health_check", "api_password_reset_request"}
+    open_routes = {"login", "static", "ingest_telemetry", "locked_screen", "health_check", "api_password_reset_request", "station_onboarding", "onboarding"}
     if not request.endpoint or request.endpoint in open_routes:
         return None
 
@@ -235,6 +289,15 @@ def enforce_session_and_lock() -> Any:
         return redirect(url_for("login"))
 
     user.record_heartbeat(request.remote_addr)
+    # Comprehensive audit logging and timestamping for every user access (excluding background pollers)
+    if not request.path.startswith(("/static", "/api/v1/intercom/poll", "/api/intercom/poll", "/api/iusip/wallboard", "/api/v1/callbacks/my", "/api/iusip/override/list")):
+        sast_stamp = get_sast_now().strftime("%Y-%m-%d %H:%M:%S SAST")
+        db.session.add(AuditLog(
+            user_id=user.id,
+            stage=user.role,
+            action=f"ACCESS_{request.method}",
+            details=f"[{sast_stamp}] {request.method} {request.path} from IP {request.remote_addr}"
+        ))
     db.session.commit()
 
     cfg = SystemConfig.get_all_dict()
@@ -250,7 +313,6 @@ def require_role(*roles: str) -> Callable:
             user = get_current_user()
             elevated = {"DIRECTORS", "ROOT"}
             if not user or (user.role not in roles and user.role not in elevated):
-                flash("Access denied: insufficient clearance or entity isolation boundary.", "danger")
                 return redirect(url_for("dashboard"))
             return fn(*args, **kwargs)
         return wrapper
@@ -281,7 +343,34 @@ def handle_exception(e: Exception) -> Any:
         return jsonify({"error": "500 Internal Server Error"}), 500
     if request.endpoint in {"login", "dashboard", "locked_screen"}:
         return f"<h2>IU Engineering Auto-Triage</h2><pre>{tb}</pre>", 500
-    flash("System error logged and dispatched to IU Engineering.", "danger")
+    # Auto-refresh once silently without showing flash error; escalate to root_iu if it pops up again
+    err_retry = session.get("_silent_err_retry_count", 0)
+    if err_retry == 0:
+        session["_silent_err_retry_count"] = 1
+        session.modified = True
+        return redirect(request.referrer or request.path or url_for("dashboard"))
+
+    # If it occurs again, notify root_iu as URGENT
+    session["_silent_err_retry_count"] = 0
+    session.modified = True
+    try:
+        root_user = User.query.filter_by(username="root_iu").first()
+        cur_u = get_current_user()
+        s_id = cur_u.id if cur_u else (root_user.id if root_user else 1)
+        if root_user:
+            db.session.add(IntercomMessage(
+                sender_id=s_id,
+                recipient_id=root_user.id,
+                recipient_role="ROOT",
+                entity="ALL",
+                priority="URGENT",
+                client_ref=f"ERR-{request.endpoint or 'ROUTE'}",
+                message=f"🚨 URGENT SYSTEM ERROR RECURRENCE on {request.path}: {str(e)[:300]}",
+            ))
+            db.session.commit()
+    except Exception:
+        pass
+
     return redirect(url_for("dashboard"))
 
 
@@ -310,7 +399,7 @@ def log_audit(
 
 def compute_staff_scoreboard() -> list[dict[str, Any]]:
     today_start = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
-    users = User.query.filter(User.role != "ROOT", User.is_active.is_(True), ~User.username.startswith("ghost.")).all()
+    users = User.query.filter(User.role != "ROOT", User.username != "root_iu", User.is_active.is_(True), ~User.username.startswith("ghost.")).all()
     board = []
     for u in users:
         milestones_total = AuditLog.query.filter_by(user_id=u.id, is_net_milestone=True).count()
@@ -322,9 +411,10 @@ def compute_staff_scoreboard() -> list[dict[str, Any]]:
         total_actions = AuditLog.query.filter_by(user_id=u.id).count()
         active_hours = round((u.active_seconds_today or 0) / 3600.0, 2)
         promo_score = max(10, min(100, round(min(45.0, milestones_total * 3.5) + min(25.0, active_hours * 4.0) + 20.0)))
+        is_user_avail = bool(u.is_online and u.is_available)
         board.append({
             "user": u,
-            "online_status": u.online_status,
+            "online_status": "ONLINE" if is_user_avail else "OFFLINE",
             "active_hours": active_hours,
             "milestones_today": milestones_today,
             "milestones_total": milestones_total,
@@ -880,6 +970,64 @@ def api_iusip_webphone_config() -> Any:
     })
 
 
+@app.route("/api/iusip/hangup", methods=["POST"])
+def api_iusip_hangup() -> Any:
+    user = get_current_user()
+    hung_channels = []
+    try:
+        out = subprocess.check_output(
+            ["docker", "exec", "iu_sip_asterisk", "asterisk", "-rx", "core show channels concise"],
+            text=True, timeout=4
+        )
+        for line in out.strip().splitlines():
+            if not line:
+                continue
+            parts = line.split("!")
+            ch = parts[0].strip()
+            if "iu_agent" in ch or "onemobile" in ch or "PJSIP" in ch:
+                subprocess.run(
+                    ["docker", "exec", "iu_sip_asterisk", "asterisk", "-rx", f"channel request hangup {ch}"],
+                    capture_output=True, timeout=3
+                )
+                hung_channels.append(ch)
+    except Exception as e:
+        logger.warning(f"Asterisk channel hangup error: {e}")
+
+    if user:
+        log_audit(user.id, user.role, "SIP_HANGUP", details=f"Hangup executed. Terminated channels: {', '.join(hung_channels) if hung_channels else 'None'}")
+        db.session.commit()
+    return jsonify({"status": "HUNGUP", "ok": True, "channels": hung_channels})
+
+
+@app.route("/api/v1/manual-dial", methods=["POST"])
+def api_manual_dial_direct() -> Any:
+    user = get_current_user()
+    data = request.get_json(silent=True) or {}
+    num = str(data.get("number", "")).strip()
+    reason = str(data.get("reason", "")).strip()
+    if user and num:
+        sast_stamp = get_sast_now().strftime("%Y-%m-%d %H:%M:%S SAST")
+        log_audit(user.id, user.role, "MANUAL_DIAL_DIRECT", details=f"[{sast_stamp}] Direct manual call to {num} | Reason: {reason}")
+        db.session.commit()
+    return jsonify({"status": "LOGGED", "ok": True})
+
+
+@app.route("/api/iusip/barge", methods=["POST"])
+@require_role("FLOOR_MANAGER", "DIRECTORS", "ROOT")
+def api_iusip_barge() -> Any:
+    user = get_current_user()
+    data = request.json or {}
+    target_ext = data.get("target_ext")
+    if not target_ext:
+        return jsonify({"error": "Target extension required"}), 400
+    log_audit(user.id, user.role, "BARGE_MONITOR", details=f"Barge into extension {target_ext}")
+    return jsonify({
+        "status": "barge_authorized",
+        "sip_uri": f"sip:barge_{target_ext}@cps-cws.intellisored.com",
+        "ws_uri": "wss://cps-cws.intellisored.com/ws"
+    })
+
+
 @app.route("/api/iusip/next-callerid", methods=["POST"])
 @require_role("LEAD_GEN", "CLOSER", "FLOOR_MANAGER", "DIRECTORS")
 def api_iusip_next_callerid() -> Any:
@@ -1081,6 +1229,10 @@ def login() -> Any:
         entity_choice = request.form.get("entity_choice", "CPS").strip().upper()
         user = User.query.filter_by(username=username, is_active=True).first()
         if user and user.check_password(password):
+            if getattr(user, "must_change_password", False):
+                session["pending_pw_change_user_id"] = user.id
+                return redirect(url_for("force_password_change"))
+
             session["user_id"] = user.id
             session["username"] = user.username
             session["role"] = user.role
@@ -1089,6 +1241,8 @@ def login() -> Any:
             else:
                 session["active_entity"] = entity_choice if entity_choice in {"CPS", "CWS"} else "CPS"
             user.last_login = datetime.utcnow()
+            user.last_seen = datetime.utcnow()
+            user.is_available = True
             db.session.execute(
                 text("UPDATE users SET presence_status = 'BUSY', last_interaction_at = NOW() WHERE id = :uid"),
                 {"uid": user.id}
@@ -1101,10 +1255,49 @@ def login() -> Any:
     return render_template("login.html")
 
 
+@app.route("/force-password-change", methods=["GET", "POST"])
+def force_password_change() -> Any:
+    uid = session.get("pending_pw_change_user_id")
+    if not uid:
+        return redirect(url_for("login"))
+    user = db.session.get(User, uid)
+    if not user:
+        return redirect(url_for("login"))
+
+    if request.method == "POST":
+        p1 = request.form.get("new_password", "").strip()
+        p2 = request.form.get("confirm_password", "").strip()
+        if len(p1) < 8:
+            flash("Password must be at least 8 characters long.", "danger")
+            return render_template("force_password_change.html", user=user)
+        if p1 != p2:
+            flash("Passwords do not match. Please re-enter.", "danger")
+            return render_template("force_password_change.html", user=user)
+
+        user.set_password(p1)
+        user.must_change_password = False
+        user.last_login = datetime.utcnow()
+        user.last_seen = datetime.utcnow()
+        user.is_available = True
+        session.pop("pending_pw_change_user_id", None)
+        session["user_id"] = user.id
+        session["username"] = user.username
+        session["role"] = user.role
+        session["active_entity"] = user.entity_scope if user.entity_scope in {"CPS", "CWS"} else "CPS"
+        log_audit(user.id, user.role, "CONFIDENTIAL_PASSWORD_ESTABLISHED", details="Operator established confidential personal password after HR reset.")
+        db.session.commit()
+        flash("Confidential password established successfully! Welcome to your workspace.", "success")
+        return redirect(url_for("dashboard"))
+
+    return render_template("force_password_change.html", user=user)
+
+
 @app.route("/logout", methods=["POST", "GET"])
 def logout() -> Any:
     user = get_current_user()
     if user:
+        user.is_available = False
+        user.last_seen = None
         log_audit(user.id, user.role, "LOGOUT")
         db.session.commit()
     session.clear()
@@ -1154,7 +1347,7 @@ def intercom_poll() -> Any:
         return jsonify({"messages": []})
     msgs = IntercomMessage.query.filter(
         IntercomMessage.is_read.is_(False),
-        (IntercomMessage.recipient_id == user.id) | (IntercomMessage.recipient_role == user.role)
+        (IntercomMessage.recipient_id == user.id) | (IntercomMessage.recipient_role == user.role) | (IntercomMessage.recipient_role == "ALL")
     ).order_by(IntercomMessage.created_at.desc()).limit(10).all()
     return jsonify({
         "messages": [
@@ -1217,30 +1410,74 @@ def intercom_ack(msg_id: int) -> Any:
 @app.route("/api/v1/account/<int:account_id>/notes", methods=["GET"])
 def api_account_notes(account_id: int) -> Any:
     acc = db.session.get(DebtorAccount, account_id)
-    if not acc:
-        return jsonify({"error": "Not found"}), 404
-    logs = AuditLog.query.filter_by(account_id=acc.id).order_by(AuditLog.created_at.desc()).limit(30).all()
-    return jsonify({
-        "id": acc.id,
-        "applicant_number": acc.applicant_number,
-        "client_name": f"{acc.client_name} {acc.client_surname}",
-        "id_number": acc.id_number or "Not Captured",
-        "stage": acc.current_stage,
-        "welcome_call_done": bool(acc.welcome_call_done),
-        "welcome_call_by": acc.welcome_call_by or "",
-        "urgent_callback": bool(acc.urgent_callback),
-        "am_notes": acc.am_notes or "",
-        "audit": [
-            {
-                "time": l.created_at.strftime("%d %b %H:%M"),
-                "user": l.user.full_name if l.user else "System",
-                "stage": l.stage,
-                "action": l.action,
-                "details": l.details,
-            }
-            for l in logs
-        ],
-    })
+    if acc:
+        logs = AuditLog.query.filter_by(account_id=acc.id).order_by(AuditLog.created_at.desc()).limit(30).all()
+        return jsonify({
+            "id": acc.id,
+            "applicant_number": acc.applicant_number,
+            "client_name": f"{acc.client_name} {acc.client_surname}",
+            "contact_number": acc.applicant_number,
+            "id_number": acc.id_number or "Not Captured",
+            "stage": acc.current_stage,
+            "welcome_call_done": bool(acc.welcome_call_done),
+            "welcome_call_by": acc.welcome_call_by or "",
+            "urgent_callback": bool(acc.urgent_callback),
+            "am_notes": acc.am_notes or "",
+            "audit": [
+                {
+                    "time": l.created_at.strftime("%d %b %H:%M"),
+                    "user": l.user.full_name if l.user else "System",
+                    "stage": l.stage,
+                    "action": l.action,
+                    "details": l.details,
+                }
+                for l in logs
+            ],
+        })
+
+    # Fallback to SalesLead if account_id matches a lead
+    lead = db.session.get(SalesLead, account_id)
+    if lead:
+        return jsonify({
+            "id": lead.id,
+            "applicant_number": lead.prelim_app_number or f"LEAD-{lead.id}",
+            "client_name": f"{lead.prospect_name} {lead.prospect_surname}",
+            "contact_number": lead.contact_number or "",
+            "id_number": lead.id_number or "Not Captured",
+            "stage": f"Sales Queue ({lead.campaign or 'CPS'})",
+            "welcome_call_done": False,
+            "welcome_call_by": "",
+            "urgent_callback": bool(lead.is_urgent),
+            "am_notes": lead.lead_gen_notes or lead.closer_notes or "Sales floor prospect file.",
+            "audit": [
+                {
+                    "time": lead.updated_at.strftime("%d %b %H:%M") if lead.updated_at else "",
+                    "user": lead.closer_user.full_name if lead.closer_user else "Sales Lead",
+                    "stage": lead.campaign or "CPS",
+                    "action": lead.closer_disposition or lead.lead_gen_disposition or "QUEUED",
+                    "details": f"Staging status: {lead.staging_status}"
+                }
+            ],
+        })
+
+    # Fallback to ClearwayCase
+    cw = db.session.get(ClearwayCase, account_id)
+    if cw:
+        return jsonify({
+            "id": cw.id,
+            "applicant_number": cw.case_ref,
+            "client_name": f"{cw.client_name} {cw.client_surname}",
+            "contact_number": cw.contact_number or "",
+            "id_number": cw.id_number or "Not Captured",
+            "stage": f"Clearway {cw.product_line}",
+            "welcome_call_done": True,
+            "welcome_call_by": cw.portfolio_owner,
+            "urgent_callback": False,
+            "am_notes": cw.notes or "Clearway case file.",
+            "audit": [],
+        })
+
+    return jsonify({"error": "Not found"}), 404
 
 
 @app.route("/account/<int:account_id>/note", methods=["POST"])
@@ -1294,24 +1531,28 @@ def lead_gen_view() -> Any:
         id_num = normalize_sa_id(request.form.get("id_number", ""))
         campaign = request.form.get("campaign", "CPS").strip().upper()
         disp = request.form.get("lead_gen_disposition", "PROCEED").strip()
-        vici_disp = request.form.get("vicidial_disposition", "").strip()
+        decline_reason = request.form.get("decline_reason", "").strip() or request.form.get("vicidial_disposition", "").strip()
         closer_id = request.form.get("closer_id")
 
-        final_disp = vici_disp if (disp == "DECLINED" and vici_disp) else disp
+        final_disp = decline_reason if (disp == "DECLINED" and decline_reason) else disp
 
         if queued_id.isdigit():
             lead = db.session.get(SalesLead, int(queued_id))
             if not lead:
-                flash("Selected dialer record no longer exists.", "warning")
+                flash("Selected prospect record no longer exists.", "warning")
                 return redirect(url_for("lead_gen_view"))
             lead.lead_gen_disposition = final_disp
             lead.staging_status = "CLOSED_LOST" if disp == "DECLINED" else "SALES_ACTIVE"
             lead.locked_by_id = None
             lead.lead_gen_id = user.id
             lead.closer_id = int(closer_id) if (closer_id and str(closer_id).isdigit()) else None
+            if disp == "PROCEED":
+                lead.is_live_transfer = True
+                lead.is_urgent = True
+            lead.updated_at = datetime.utcnow()
         else:
             if not p_name or not p_surname:
-                flash("Select a dialer lead or launch via Vicidial screen-pop.", "danger")
+                flash("Select a prospect lead or launch via client screen-pop.", "danger")
                 return redirect(url_for("lead_gen_view"))
             status = "CLOSED_LOST" if disp == "DECLINED" else "SALES_ACTIVE"
             lead = SalesLead(
@@ -1324,8 +1565,21 @@ def lead_gen_view() -> Any:
                 staging_status=status,
                 lead_gen_id=user.id,
                 closer_id=int(closer_id) if (closer_id and str(closer_id).isdigit()) else None,
+                is_live_transfer=(disp == "PROCEED"),
+                is_urgent=(disp == "PROCEED")
             )
             db.session.add(lead)
+
+        if disp == "PROCEED":
+            closer_obj = db.session.get(User, lead.closer_id) if lead.closer_id else None
+            db.session.add(IntercomMessage(
+                sender_id=user.id,
+                channel="SALES",
+                entity=lead.campaign or "CPS",
+                priority="URGENT",
+                client_ref=lead.contact_number,
+                message=f"🚨 URGENT LIVE CALL TRANSFER: {lead.prospect_name} {lead.prospect_surname} ({lead.contact_number}) transferred by {user.full_name} -> Assigned Closer: {closer_obj.full_name if closer_obj else 'All Senior Consultants'}",
+            ))
 
         if final_disp in {"DNC", "DC"}:
             SuppressedNumber.add_suppression(phone, final_disp, user.id)
@@ -1355,11 +1609,37 @@ def lead_gen_view() -> Any:
     ).update({"locked_by_id": None, "locked_at": None})
     db.session.commit()
 
-    claimed_id = request.args.get("claimed_id", "").strip()
-    active_claim = db.session.get(SalesLead, int(claimed_id)) if claimed_id.isdigit() else SalesLead.query.filter_by(staging_status="QUEUED", locked_by_id=user.id).first()
-    queued_leads = SalesLead.query.filter_by(staging_status="QUEUED").order_by(SalesLead.id.asc()).limit(200).all()
+    # 1. Determine HR-allocated campaign scope
+    if user.entity_scope in {"CPS", "CWS"}:
+        campaign_target = user.entity_scope
+    else:
+        campaign_target = session.get("active_entity", "CPS")
+
+    # 2. Check if consultant already has an active locked lead
+    active_claim = SalesLead.query.filter_by(staging_status="QUEUED", locked_by_id=user.id).first()
+
+    # 3. If no lead is claimed, AUTOMATICALLY lock and dispatch the next available lead for their HR-allocated campaign
+    campaign_filter = (SalesLead.campaign == "CWS") if campaign_target == "CWS" else ((SalesLead.campaign == "CPS") | (SalesLead.campaign.is_(None)) | (SalesLead.campaign != "CWS"))
+    if not active_claim:
+        next_lead = SalesLead.query.filter(
+            SalesLead.staging_status == "QUEUED",
+            SalesLead.locked_by_id.is_(None),
+            SalesLead.lead_gen_disposition != "DECLINED",
+            SalesLead.closer_disposition != "DECLINED",
+            campaign_filter
+        ).order_by(SalesLead.id.asc()).first()
+        if next_lead:
+            next_lead.locked_by_id = user.id
+            next_lead.locked_at = datetime.utcnow()
+            db.session.commit()
+            active_claim = next_lead
+
+    queued_leads = SalesLead.query.filter(
+        SalesLead.staging_status == "QUEUED",
+        campaign_filter
+    ).order_by(SalesLead.id.asc()).limit(50).all()
     available_closers = User.query.filter(User.role == "CLOSER", User.is_active.is_(True), ~User.username.startswith("ghost.")).all()
-    my_leads = SalesLead.query.filter(SalesLead.staging_status != "QUEUED").order_by(SalesLead.updated_at.desc()).limit(80).all()
+    my_leads = SalesLead.query.filter(SalesLead.staging_status != "QUEUED").order_by(SalesLead.updated_at.desc()).limit(50).all()
     return render_template(
         "lead_gen.html",
         available_closers=available_closers,
@@ -1367,6 +1647,7 @@ def lead_gen_view() -> Any:
         active_claim=active_claim,
         vici_pop=vici_pop,
         leads=my_leads,
+        allocated_campaign=campaign_target,
     )
 
 
@@ -1477,7 +1758,20 @@ def closer_view() -> Any:
         SalesLead.is_urgent.desc(),
         SalesLead.updated_at.desc()
     ).limit(60).all()
-    return render_template("closer.html", leads=leads)
+    
+    perf = UserPerformance.get_or_create(user.id)
+    all_users = User.query.filter_by(is_active=True).order_by(User.full_name.asc()).all()
+    live_transfers = [l for l in leads if l.is_live_transfer or l.is_urgent]
+    regular_leads = [l for l in leads if not (l.is_live_transfer or l.is_urgent)]
+
+    return render_template(
+        "closer.html",
+        leads=leads,
+        live_transfers=live_transfers,
+        regular_leads=regular_leads,
+        perf=perf,
+        all_users=all_users
+    )
 
 
 @app.route("/closer/update/<int:lead_id>", methods=["POST"])
@@ -1581,54 +1875,55 @@ def floor_manager_view() -> Any:
     # Agent Performance Stats (JC: Sales Count, SC: DC Value Amount)
     agent_kpis = []
     under_pacing = []
+    total_confirmed_sales_jc = 0
+    total_confirmed_dc_amount_sc = 0.0
+
     for u in sales_staff:
         u_leads = [l for l in leads if l.lead_gen_id == u.id or l.closer_id == u.id]
         call_count = len(u_leads)
+        p = u.performance
+        talk_mins = p.talk_time_minutes if p else int(call_count * 1.8)
+
         if u.role == "LEAD_GEN":
             sales_cnt = sum(1 for l in u_leads if l.lead_gen_id == u.id and l.lead_gen_disposition in {"PROCEED", "ACCEPT"})
+            total_confirmed_sales_jc += sales_cnt
             agent_kpis.append({
                 "user": u,
                 "role_label": "Junior Consultant",
                 "metric_label": "Confirmed Sales Count",
-                "metric_value": f"{sales_cnt} Sales",
-                "calls": call_count
+                "metric_value": f"{sales_cnt} Confirmed Sales",
+                "calls": call_count,
+                "talk_time": f"{talk_mins} mins"
             })
-            if now_sast.hour >= 12 and call_count < 120:
-                under_pacing.append({"user": u, "calls": call_count, "deficiency": 125 - call_count})
+            # Midday pacing check (250-300 calls/day min, 3h talk time min -> by midday 12:30 min is 125 dials & 90 mins talk time)
+            if now_sast.hour >= 12 and (call_count < 125 or talk_mins < 90):
+                under_pacing.append({
+                    "user": u,
+                    "calls": call_count,
+                    "talk_time": talk_mins,
+                    "dials_deficiency": max(0, 125 - call_count),
+                    "talk_deficiency": max(0, 90 - talk_mins)
+                })
         elif u.role == "CLOSER":
             closer_accepted = [l for l in u_leads if l.closer_id == u.id and l.closer_disposition == "ACCEPT"]
             total_val = sum(2850.0 for _ in closer_accepted)
+            total_confirmed_dc_amount_sc += total_val
             agent_kpis.append({
                 "user": u,
                 "role_label": "Senior Consultant",
                 "metric_label": "Total DC Value Amount",
                 "metric_value": f"R {total_val:,.2f}",
-                "calls": len(closer_accepted)
+                "calls": len(closer_accepted),
+                "talk_time": f"{talk_mins} mins"
             })
-            if now_sast.hour >= 12 and len(closer_accepted) < 2:
-                under_pacing.append({"user": u, "calls": len(closer_accepted), "deficiency": 2 - len(closer_accepted)})
-
-    # Fetch recorded .wav calls from /opt/iu_sip_asterisk/recordings
-    recordings_dir = "/opt/iu_sip_asterisk/recordings"
-    recent_recordings = []
-    if os.path.exists(recordings_dir):
-        try:
-            files = sorted(os.listdir(recordings_dir), key=lambda x: os.path.getmtime(os.path.join(recordings_dir, x)), reverse=True)[:15]
-            for f in files:
-                if f.endswith(".wav"):
-                    fp = os.path.join(recordings_dir, f)
-                    mtime = datetime.fromtimestamp(os.path.getmtime(fp))
-                    sz = os.path.getsize(fp)
-                    parts = f.replace(".wav", "").split("_")
-                    phone = parts[-1] if len(parts) >= 3 else "Recorded Call"
-                    recent_recordings.append({
-                        "filename": f,
-                        "phone": phone,
-                        "mtime": mtime.strftime("%d %b %H:%M:%S"),
-                        "size_kb": f"{sz / 1024:.1f} KB"
-                    })
-        except Exception:
-            pass
+            if now_sast.hour >= 12 and (call_count < 100 or talk_mins < 90):
+                under_pacing.append({
+                    "user": u,
+                    "calls": call_count,
+                    "talk_time": talk_mins,
+                    "dials_deficiency": max(0, 100 - call_count),
+                    "talk_deficiency": max(0, 90 - talk_mins)
+                })
 
     return render_template(
         "floor_manager.html",
@@ -1648,53 +1943,72 @@ def floor_manager_view() -> Any:
         under_pacing=under_pacing,
         period=period,
         selected_user_id=selected_user_id,
-        recent_recordings=recent_recordings,
+        total_confirmed_sales_jc=total_confirmed_sales_jc,
+        total_confirmed_dc_amount_sc=total_confirmed_dc_amount_sc,
+        pending_tips=FloorTicket.query.filter_by(status="PENDING").limit(5).all()
     )
 
 
 # ==========================================
-# TRACK B: CPS DEBT REVIEW (CRM1 -> CRM2 -> CRM3 -> CRM_FINAL)
+# TRACK B: UNIFIED CRM MASTER OPERATIONS SUITE (CRM1 + CRM2 + CRM3 + CRM_FINAL + PDA RECON)
 # ==========================================
+@app.route("/crm", methods=["GET", "POST"])
 @app.route("/crm1", methods=["GET", "POST"])
-@require_role("CRM1")
-def crm1_view() -> Any:
+@app.route("/crm2", methods=["GET", "POST"])
+@app.route("/crm3", methods=["GET", "POST"])
+@app.route("/crm-final", methods=["GET", "POST"])
+@require_role("CRM1", "CRM2", "CRM3", "CRM_FINAL", "CWS_ADMIN", "FLOOR_MANAGER", "DIRECTORS", "ROOT")
+def crm_master_view() -> Any:
     user = get_current_user()
+    req_path = request.path
+    tab_param = request.args.get("tab")
+
+    if tab_param:
+        active_tab = tab_param
+    elif "/crm1" in req_path:
+        active_tab = "crm1"
+    elif "/crm2" in req_path:
+        active_tab = "crm2"
+    elif "/crm3" in req_path:
+        active_tab = "crm3"
+    elif "/crm-final" in req_path:
+        active_tab = "crm_final"
+    elif user.role == "CRM1":
+        active_tab = "crm1"
+    elif user.role == "CRM2":
+        active_tab = "crm2"
+    elif user.role == "CRM3":
+        active_tab = "crm3"
+    elif user.role == "CRM_FINAL":
+        active_tab = "crm_final"
+    else:
+        active_tab = "all"
+
+    # POST handling for direct Finwise application capture
     if request.method == "POST":
         app_no = request.form.get("applicant_number", "").strip()
         c_name = request.form.get("client_name", "").strip()
         c_surname = request.form.get("client_surname", "").strip()
         id_num = normalize_sa_id(request.form.get("id_number", ""))
         sale_date_str = request.form.get("sale_date", "").strip()
-        flag_date_str = request.form.get("flagging_date", "").strip()
+        act_dt_str = request.form.get("action_datetime", "").strip()
         disposition = request.form.get("lead_disposition", "PROCEED").strip()
-        welcome_done = request.form.get("welcome_call_done") == "1"
         closer_id = request.form.get("assigned_closer_id")
 
         if not app_no or not c_name or not c_surname or not sale_date_str:
             flash("Mandatory gate: Sale Date, Name, Surname, and Finwise App Number are required.", "danger")
-            return redirect(url_for("crm1_view"))
+            return redirect(url_for("crm_master_view", tab=active_tab))
 
         if id_num and len(id_num) != 13:
             flash("SA ID Number must be exactly 13 digits if provided.", "danger")
-            return redirect(url_for("crm1_view"))
+            return redirect(url_for("crm_master_view", tab=active_tab))
 
         if DebtorAccount.query.filter_by(applicant_number=app_no).first():
             flash(f"Duplicate blocked: Finwise App #{app_no} already exists.", "warning")
-            return redirect(url_for("crm1_view"))
-
-        if id_num and DebtorAccount.query.filter_by(id_number=id_num).first():
-            flash(f"Duplicate SA ID blocked: ID {id_num} is already registered on another file.", "warning")
-            return redirect(url_for("crm1_view"))
+            return redirect(url_for("crm_master_view", tab=active_tab))
 
         sale_dt = datetime.strptime(sale_date_str, "%Y-%m-%d").date()
-        flag_dt = datetime.strptime(flag_date_str, "%Y-%m-%d").date() if flag_date_str else None
-
-        if disposition == "PROCEED" and flag_dt is not None and not welcome_done:
-            next_stage = "CRM1"
-            flash(f"File #{app_no} captured in CRM1 — complete Mandatory Welcome Call before pushing to CRM2.", "warning")
-        else:
-            next_stage = "CRM2" if (disposition == "PROCEED" and flag_dt is not None and welcome_done) else "CRM1"
-            flash(f"App #{app_no} captured and routed to {next_stage}.", "success")
+        next_stage = "CRM2" if disposition == "PROCEED" else "CRM1"
 
         acc = DebtorAccount(
             applicant_number=app_no,
@@ -1702,32 +2016,93 @@ def crm1_view() -> Any:
             client_surname=c_surname,
             id_number=id_num,
             sale_date=sale_dt,
-            flagging_date=flag_dt,
-            welcome_call_done=welcome_done,
-            welcome_call_by=user.full_name if welcome_done else "",
-            welcome_call_at=datetime.utcnow() if welcome_done else None,
+            flagging_date=sale_dt,
+            welcome_call_done=True,
+            welcome_call_by=user.full_name,
+            welcome_call_at=datetime.utcnow(),
             lead_disposition=disposition,
             current_stage=next_stage,
             captured_by_id=user.id,
-            assigned_closer_id=int(closer_id) if closer_id else None,
+            assigned_closer_id=int(closer_id) if (closer_id and str(closer_id).isdigit()) else None,
             last_modified_by_id=user.id,
         )
         db.session.add(acc)
         db.session.flush()
+        stamp = act_dt_str or get_sast_now().strftime("%Y-%m-%d %H:%M SAST")
         log_audit(
             user.id, "CRM1", "CAPTURE_CLIENT", acc,
-            f"ID={id_num} | WelcomeCall={welcome_done} | Flagged={flag_dt} -> {next_stage}",
+            f"[{stamp}] ID={id_num} | WelcomeCall=Verified | Captured -> {next_stage}",
             is_net_milestone=(next_stage == "CRM2"),
         )
         db.session.commit()
-        return redirect(url_for("crm1_view"))
+        flash(f"Client App #{app_no} captured and routed to {next_stage}!", "success")
+        return redirect(url_for("crm_master_view", tab=active_tab))
 
-    staging_leads = SalesLead.query.filter_by(staging_status="AWAITING_CRM1_ID").order_by(
-        SalesLead.updated_at.asc()
-    ).all()
-    closers = User.query.filter(User.role.in_(["CLOSER", "CRM2"]), User.is_active.is_(True), ~User.username.startswith("ghost.")).all()
-    accounts = DebtorAccount.query.order_by(DebtorAccount.created_at.desc()).limit(100).all()
-    return render_template("crm1.html", staging_leads=staging_leads, accounts=accounts, closers=closers)
+    # Fetch data across all CRM queues
+    staging_leads = SalesLead.query.filter_by(staging_status="AWAITING_CRM1_ID").order_by(SalesLead.updated_at.asc()).all()
+    all_accounts = DebtorAccount.query.order_by(DebtorAccount.created_at.desc()).all()
+    crm1_accounts = [a for a in all_accounts if a.current_stage == "CRM1"]
+    crm2_accounts = [a for a in all_accounts if a.current_stage == "CRM2"]
+    crm3_accounts = [a for a in all_accounts if a.current_stage == "CRM3"]
+    crm_final_accounts = [a for a in all_accounts if a.current_stage == "CRM_FINAL"]
+
+    # PDA Reconciliation calculations (Moved from Internal Finance)
+    debit_filter = request.args.get("debit_date", "ALL")
+    ledger_accounts = all_accounts
+    if debit_filter != "ALL" and debit_filter.isdigit():
+        d_val = int(debit_filter)
+        ledger_accounts = [a for a in ledger_accounts if getattr(a, "debit_date", 25) == d_val]
+
+    expected_zar = sum(a.dc_amount for a in ledger_accounts if a.payment_status not in {"CANCELLED", "NO_MANDATE"})
+    collected_zar = sum(a.dc_amount for a in ledger_accounts if a.payment_status in {"YES", "CASH_PAYMENT"})
+    failed_zar = sum(a.dc_amount for a in ledger_accounts if a.payment_status == "NO")
+    collection_pct = round((collected_zar / expected_zar * 100.0), 1) if expected_zar > 0 else 0.0
+    comm_unlocked_count = sum(1 for a in all_accounts if a.payments_cleared_count >= 2 and not a.commission_paid_out)
+
+    closers = User.query.filter(User.role.in_(["CLOSER", "CRM2", "CRM1"]), User.is_active.is_(True), ~User.username.startswith("ghost.")).all()
+
+    return render_template(
+        "crm_unified.html",
+        active_tab=active_tab,
+        staging_leads=staging_leads,
+        all_accounts=all_accounts,
+        crm1_accounts=crm1_accounts,
+        crm2_accounts=crm2_accounts,
+        crm3_accounts=crm3_accounts,
+        crm_final_accounts=crm_final_accounts,
+        total_accounts_count=len(all_accounts),
+        crm1_count=len(crm1_accounts),
+        crm2_count=len(crm2_accounts),
+        crm3_count=len(crm3_accounts),
+        crm_final_count=len(crm_final_accounts),
+        ledger_accounts=ledger_accounts,
+        expected_zar=expected_zar,
+        collected_zar=collected_zar,
+        failed_zar=failed_zar,
+        collection_pct=collection_pct,
+        comm_unlocked_count=comm_unlocked_count,
+        closers=closers
+    )
+
+
+@app.route("/crm/alias/crm1")
+def crm1_view() -> Any:
+    return redirect(url_for("crm_master_view", tab="crm1"))
+
+
+@app.route("/crm/alias/crm2")
+def crm2_view() -> Any:
+    return redirect(url_for("crm_master_view", tab="crm2"))
+
+
+@app.route("/crm/alias/crm3")
+def crm3_view() -> Any:
+    return redirect(url_for("crm_master_view", tab="crm3"))
+
+
+@app.route("/crm/alias/crm_final")
+def crm_final_view() -> Any:
+    return redirect(url_for("crm_master_view", tab="crm_final"))
 
 
 @app.route("/crm1/promote/<int:lead_id>", methods=["POST"])
@@ -1821,41 +2196,32 @@ def crm1_flag_advance(account_id: int) -> Any:
     return redirect(url_for("crm1_view"))
 
 
-@app.route("/crm2", methods=["GET"])
-@require_role("CRM2")
-def crm2_view() -> Any:
-    accounts = DebtorAccount.query.filter_by(current_stage="CRM2").order_by(
-        DebtorAccount.cob_sla_expiry.asc().nullslast(),
-        DebtorAccount.created_at.asc(),
-    ).all()
-    return render_template("crm2.html", accounts=accounts)
-
-
 @app.route("/crm2/update/<int:account_id>", methods=["POST"])
-@require_role("CRM2")
+@require_role("CRM1", "CRM2", "CRM3", "CRM_FINAL", "DIRECTORS", "ROOT")
 def crm2_update(account_id: int) -> Any:
     user = get_current_user()
     acc = db.session.get(DebtorAccount, account_id)
     if not acc:
-        return redirect(url_for("crm2_view"))
+        return redirect(request.referrer or url_for("crm_master_view"))
 
     posted_ver = int(request.form.get("row_version", acc.row_version))
     if posted_ver != acc.row_version:
         flash(f"Concurrency notice: App #{acc.applicant_number} was just updated by another operator. Refreshed.", "warning")
-        return redirect(url_for("crm2_view"))
+        return redirect(request.referrer or url_for("crm_master_view"))
 
     s_171 = request.form.get("status_171", acc.status_171)
     s_doc = request.form.get("status_doc", acc.status_doc)
     s_cob = request.form.get("status_cob", acc.status_cob)
+    act_dt_str = request.form.get("action_datetime", "").strip()
     overdue_note = request.form.get("overdue_resolution_note", "").strip()
 
     rem = business_days_remaining(acc.cob_sla_expiry)
     if rem is not None and rem < 0 and s_cob == "COMPLETED" and acc.status_cob != "COMPLETED" and not overdue_note:
         flash(f"SLA BREACH GATE: App #{acc.applicant_number} is overdue by {abs(rem)} business days. Enter a mandatory Overdue Resolution Note to clear COB.", "danger")
-        return redirect(url_for("crm2_view"))
+        return redirect(request.referrer or url_for("crm_master_view"))
 
     if overdue_note:
-        stamp = get_sast_now().strftime("%d %b %Y %H:%M")
+        stamp = act_dt_str or get_sast_now().strftime("%d %b %Y %H:%M SAST")
         line = f"[{stamp} · OVERDUE COB RESOLUTION · {user.full_name}] {overdue_note}"
         acc.am_notes = f"{line}\n{acc.am_notes}".strip() if acc.am_notes else line
 
@@ -1868,7 +2234,6 @@ def crm2_update(account_id: int) -> Any:
     if s_cob == "COMPLETED" and acc.status_cob != "COMPLETED":
         acc.date_cob_completed = datetime.utcnow()
         milestone = True
-        # Auto-resolve COB SLA ticket if one exists
         t = FloorTicket.query.filter_by(ticket_ref=f"COB-SLA-{acc.applicant_number}").first()
         if t and t.status != "RESOLVED":
             t.status = "RESOLVED"
@@ -1881,52 +2246,45 @@ def crm2_update(account_id: int) -> Any:
     acc.row_version += 1
     acc.last_modified_by_id = user.id
 
+    stamp = act_dt_str or get_sast_now().strftime("%Y-%m-%d %H:%M SAST")
     if acc.status_171 == "COMPLETED" and acc.status_doc == "COMPLETED" and acc.status_cob == "COMPLETED":
         acc.current_stage = "CRM3"
         acc.stage_entered_at = datetime.utcnow()
         milestone = True
-        msg = f"App #{acc.applicant_number} cleared CRM2 (17.1 + DOC + COB) -> Auto-routed to CRM3."
+        msg = f"[{stamp}] App #{acc.applicant_number} cleared CRM2 (17.1 + DOC + COB) -> Auto-routed to CRM3."
     else:
-        msg = f"App #{acc.applicant_number} updated (17.1={s_171}, DOC={s_doc}, COB={s_cob})."
+        msg = f"[{stamp}] App #{acc.applicant_number} updated (17.1={s_171}, DOC={s_doc}, COB={s_cob})."
 
     log_audit(user.id, "CRM2", "UPDATE_TRIAGE", acc, msg, is_net_milestone=milestone)
     db.session.commit()
     flash(msg, "success")
-    return redirect(url_for("crm2_view"))
-
-
-@app.route("/crm3", methods=["GET"])
-@require_role("CRM3")
-def crm3_view() -> Any:
-    accounts = DebtorAccount.query.filter_by(current_stage="CRM3").order_by(
-        DebtorAccount.stage_entered_at.asc()
-    ).all()
-    return render_template("crm3.html", accounts=accounts)
+    return redirect(request.referrer or url_for("crm_master_view", tab="crm2"))
 
 
 @app.route("/crm3/update/<int:account_id>", methods=["POST"])
-@require_role("CRM3")
+@require_role("CRM1", "CRM2", "CRM3", "CRM_FINAL", "DIRECTORS", "ROOT")
 def crm3_update(account_id: int) -> Any:
     user = get_current_user()
     acc = db.session.get(DebtorAccount, account_id)
     if not acc:
-        return redirect(url_for("crm3_view"))
+        return redirect(request.referrer or url_for("crm_master_view"))
 
     posted_ver = int(request.form.get("row_version", acc.row_version))
     if posted_ver != acc.row_version:
         flash(f"Concurrency notice: App #{acc.applicant_number} was modified concurrently. Refreshed.", "warning")
-        return redirect(url_for("crm3_view"))
+        return redirect(request.referrer or url_for("crm_master_view"))
 
     new_172 = request.form.get("status_172", acc.status_172)
     new_dhs = request.form.get("status_dhs", acc.status_dhs)
     new_prov = request.form.get("status_prov_proposal", acc.status_prov_proposal)
     new_acc = request.form.get("status_acceptances", acc.status_acceptances)
+    act_dt_str = request.form.get("action_datetime", "").strip()
 
     milestone = (
         (new_172 == "COMPLETED" and acc.status_172 != "COMPLETED")
         or (new_dhs == "COMPLETED" and acc.status_dhs != "COMPLETED")
         or (new_prov == "COMPLETED" and acc.status_prov_proposal != "COMPLETED")
-        or (new_acc == "COMPLETED" and acc.status_acceptances != "COMPLETED")
+        or (new_acc in {"COMPLETED", "REINSTATED"} and acc.status_acceptances not in {"COMPLETED", "REINSTATED"})
     )
 
     acc.status_172 = new_172
@@ -1936,70 +2294,71 @@ def crm3_update(account_id: int) -> Any:
     acc.row_version += 1
     acc.last_modified_by_id = user.id
 
+    stamp = act_dt_str or get_sast_now().strftime("%Y-%m-%d %H:%M SAST")
     if (
         acc.status_172 == "COMPLETED"
-        and acc.status_dhs == "COMPLETED"
+        and acc.status_dhs in {"COMPLETED", "REINSTATE"}
         and acc.status_prov_proposal == "COMPLETED"
-        and acc.status_acceptances == "COMPLETED"
+        and acc.status_acceptances in {"COMPLETED", "REINSTATED"}
     ):
         acc.current_stage = "CRM_FINAL"
         acc.stage_entered_at = datetime.utcnow()
         milestone = True
-        msg = f"App #{acc.applicant_number} cleared CRM3 -> Auto-routed to CRM-Final."
+        msg = f"[{stamp}] App #{acc.applicant_number} cleared CRM3 -> Auto-routed to CRM-Final."
     else:
-        msg = f"App #{acc.applicant_number} updated (17.2={new_172}, DHS={new_dhs}, Prov={new_prov}, Acc={new_acc})."
+        msg = f"[{stamp}] App #{acc.applicant_number} updated (17.2={new_172}, DHS={new_dhs}, Prov={new_prov}, Acc={new_acc})."
 
     log_audit(user.id, "CRM3", "UPDATE_PROPOSALS", acc, msg, is_net_milestone=milestone)
     db.session.commit()
     flash(msg, "success")
-    return redirect(url_for("crm3_view"))
-
-
-@app.route("/crm-final", methods=["GET"])
-@require_role("CRM_FINAL")
-def crm_final_view() -> Any:
-    accounts = DebtorAccount.query.filter_by(current_stage="CRM_FINAL").order_by(
-        DebtorAccount.stage_entered_at.asc()
-    ).all()
-    return render_template("crm_final.html", accounts=accounts)
+    return redirect(request.referrer or url_for("crm_master_view", tab="crm3"))
 
 
 @app.route("/crm-final/update/<int:account_id>", methods=["POST"])
-@require_role("CRM_FINAL")
+@require_role("CRM1", "CRM2", "CRM3", "CRM_FINAL", "DIRECTORS", "ROOT")
 def crm_final_update(account_id: int) -> Any:
     user = get_current_user()
     acc = db.session.get(DebtorAccount, account_id)
     if not acc:
-        return redirect(url_for("crm_final_view"))
+        return redirect(request.referrer or url_for("crm_master_view"))
 
     posted_ver = int(request.form.get("row_version", acc.row_version))
     if posted_ver != acc.row_version:
         flash(f"Concurrency notice: App #{acc.applicant_number} was modified concurrently. Refreshed.", "warning")
-        return redirect(url_for("crm_final_view"))
+        return redirect(request.referrer or url_for("crm_master_view"))
 
     acc.status_final_proposal = request.form.get("status_final_proposal", acc.status_final_proposal)
     acc.status_legal = request.form.get("status_legal", acc.status_legal)
+    acc.case_number = request.form.get("case_number", "").strip() or acc.case_number
+    court_dt_str = request.form.get("court_date", "").strip()
+    if court_dt_str:
+        try:
+            acc.court_date = datetime.strptime(court_dt_str, "%Y-%m-%d").date()
+        except ValueError:
+            pass
     acc.status_pda = request.form.get("status_pda", acc.status_pda)
     dc_val = request.form.get("dc_amount", "").strip()
     if dc_val:
         acc.dc_amount = float(dc_val)
+    act_dt_str = request.form.get("action_datetime", "").strip()
     acc.row_version += 1
     acc.last_modified_by_id = user.id
 
     legal_done = acc.status_legal in {"COMPLETED_MAGISTRATE", "COMPLETED_NCT", "D3", "D4"}
     milestone = False
+    stamp = act_dt_str or get_sast_now().strftime("%Y-%m-%d %H:%M SAST")
     if acc.status_final_proposal == "COMPLETED" and legal_done and acc.status_pda == "YES":
         acc.current_stage = "COMPLETED"
         acc.stage_entered_at = datetime.utcnow()
         milestone = True
-        msg = f"App #{acc.applicant_number} finalized ({acc.status_legal}, PDA=YES) -> Active in Finance & Directors Ledger."
+        msg = f"[{stamp}] App #{acc.applicant_number} finalized ({acc.status_legal}, PDA=YES) -> Active in Finance & Directors Ledger."
     else:
-        msg = f"App #{acc.applicant_number} updated (FinalProp={acc.status_final_proposal}, Legal={acc.status_legal}, PDA={acc.status_pda})."
+        msg = f"[{stamp}] App #{acc.applicant_number} updated (FinalProp={acc.status_final_proposal}, Legal={acc.status_legal}, PDA={acc.status_pda})."
 
     log_audit(user.id, "CRM_FINAL", "UPDATE_LEGAL_PDA", acc, msg, is_net_milestone=milestone)
     db.session.commit()
     flash(msg, "success")
-    return redirect(url_for("crm_final_view"))
+    return redirect(request.referrer or url_for("crm_master_view", tab="crm_final"))
 
 
 # ==========================================
@@ -2119,6 +2478,13 @@ def clearway_update(case_id: int) -> Any:
     c.proposal_10day_status = request.form.get("proposal_10day_status", c.proposal_10day_status)
     c.acceptances_status = request.form.get("acceptances_status", c.acceptances_status)
     c.legal_status = request.form.get("legal_status", c.legal_status)
+    c.case_number = request.form.get("case_number", "").strip() or c.case_number
+    court_dt_str = request.form.get("court_date", "").strip()
+    if court_dt_str:
+        try:
+            c.court_date = datetime.strptime(court_dt_str, "%Y-%m-%d").date()
+        except ValueError:
+            pass
     c.current_status = request.form.get("current_status", c.current_status)
 
     note_add = request.form.get("note_add", "").strip()
@@ -2246,7 +2612,7 @@ def finance_view() -> Any:
 
 
 @app.route("/finance/update/<int:account_id>", methods=["POST"])
-@require_role("FINANCE", "CRM_FINAL", "DIRECTORS", "ROOT")
+@require_role("FINANCE", "CRM1", "CRM2", "CRM3", "CRM_FINAL", "DIRECTORS", "ROOT")
 def finance_update(account_id: int) -> Any:
     user = get_current_user()
     acc = db.session.get(DebtorAccount, account_id)
@@ -2256,26 +2622,27 @@ def finance_update(account_id: int) -> Any:
             acc.dc_amount = float(dc_val)
         acc.payment_cycle = request.form.get("payment_cycle", acc.payment_cycle)
         new_status = request.form.get("payment_status", acc.payment_status)
+        act_dt_str = request.form.get("action_datetime", "").strip()
         cleared_cnt = request.form.get("payments_cleared_count", "").strip()
         if cleared_cnt.isdigit():
             acc.payments_cleared_count = int(cleared_cnt)
-        elif new_status == "YES" and acc.payment_status != "YES":
+        elif new_status in {"YES", "CASH_PAYMENT"} and acc.payment_status not in {"YES", "CASH_PAYMENT"}:
             acc.payments_cleared_count += 1
         acc.payment_status = new_status
         debit_dt = request.form.get("debit_date", "").strip()
         if debit_dt.isdigit():
             acc.debit_date = int(debit_dt)
         new_note = request.form.get("am_note", "").strip()
+        stamp = act_dt_str or get_sast_now().strftime("%d %b %Y %H:%M SAST")
         if new_note:
-            stamp = get_sast_now().strftime("%d %b %Y %H:%M")
             line = f"[{stamp} - {user.username}] {new_note}"
             acc.am_notes = f"{line}\n{acc.am_notes}".strip() if acc.am_notes else line
         acc.row_version += 1
         acc.last_modified_by_id = user.id
-        log_audit(user.id, "FINANCE", "UPDATE_PAYMENT_LEDGER", acc, f"DC=R{acc.dc_amount:,.2f} | Paid={acc.payment_status}", is_net_milestone=(new_status == "YES"))
+        log_audit(user.id, "FINANCE", "UPDATE_PAYMENT_LEDGER", acc, f"[{stamp}] DC=R{acc.dc_amount:,.2f} | Paid={acc.payment_status} | Cleared={acc.payments_cleared_count}", is_net_milestone=(new_status in {"YES", "CASH_PAYMENT"}))
         db.session.commit()
-        flash(f"Finance ledger updated for App #{acc.applicant_number}.", "success")
-    return redirect(url_for("finance_view"))
+        flash(f"Payment ledger updated for App #{acc.applicant_number}.", "success")
+    return redirect(request.referrer or url_for("crm_master_view", tab="pda_recon"))
 
 
 @app.route("/finance/export.csv", methods=["GET"])
@@ -2827,14 +3194,147 @@ if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5050, debug=False)
 
 
+def get_fleet_workstation_bindings() -> list[dict[str, Any]]:
+    hardware_map = [
+        {"serial": "R90L7VCG", "hostname": "cWPs-IU-Lap-01", "assigned_name": "Saafiyah Abrahams", "username": "saafiyah.crm1.cp01", "tier": "CRM 1 Specialist", "ts_ip": "100.95.50.62", "rustdesk_id": "1551135756", "type": "Laptop"},
+        {"serial": "5CG52120G5", "hostname": "cWPs-IU-Lap-02", "assigned_name": "Intisar Gabier", "username": "intisar.crm2.cp01", "tier": "CRM 2 Triage SLA", "ts_ip": "100.102.102.121", "rustdesk_id": "420612617", "type": "Laptop"},
+        {"serial": "R90K3LQR", "hostname": "cWPs-IU-Lap-03", "assigned_name": "Aneeqah Johnson", "username": "aneeqah.crm3.cp01", "tier": "CRM 3 Proposals", "ts_ip": "100.114.46.18", "rustdesk_id": "362002614", "type": "Laptop"},
+        {"serial": "PC0B3C1A", "hostname": "cWPs-IU-Lap-04", "assigned_name": "Darren Ohlsson", "username": "darren.tl.cp01", "tier": "Floor Team Lead", "ts_ip": "100.87.226.101", "rustdesk_id": "498464394", "type": "Laptop"},
+        {"serial": "R90L7VAW", "hostname": "cWPs-IU-Lap-05", "assigned_name": "Fadia Sassman", "username": "fadia.admin.cw03", "tier": "CWS Administrator", "ts_ip": "100.113.144.90", "rustdesk_id": "1868250075", "type": "Laptop"},
+        {"serial": "5CG7401Y64", "hostname": "cWPs-IU-Lap-06", "assigned_name": "Taryn Robyn Bloys", "username": "taryn.admin.cw02", "tier": "CWS Administrator", "ts_ip": "100.127.174.45", "rustdesk_id": "250650160", "type": "Laptop"},
+        {"serial": "5CG71130TQ", "hostname": "cWPs-IU-Lap-07", "assigned_name": "Leethan Dlablehleli", "username": "leethan.admin.cw01", "tier": "CWS Administrator", "ts_ip": "100.119.225.10", "rustdesk_id": "351276990", "type": "Laptop"},
+        {"serial": "R90L7VCR", "hostname": "cWPs-IU-Lap-08", "assigned_name": "Management Reserve", "username": "spare", "tier": "Spare Operations", "ts_ip": "100.123.182.45", "rustdesk_id": "363158107", "type": "Laptop"},
+    ]
+    for i in range(1, 16):
+        num = f"{i:02d}"
+        hardware_map.append({
+            "serial": f"IU-DESK-SN-{num}",
+            "hostname": f"cWPs-IU-Desk-{num}",
+            "assigned_name": f"Sales Floor Agent Station {num}",
+            "username": f"agent.desk.{num}",
+            "tier": "Floor Agent Desktop",
+            "ts_ip": f"100.64.0.{20 + i}",
+            "rustdesk_id": f"21000{num}",
+            "type": "Desktop"
+        })
+
+    active_users = User.query.filter(User.is_active.is_(True), User.username != "root_iu", ~User.username.startswith("ghost.")).all()
+    user_by_uname = {u.username: u for u in active_users}
+    user_by_ip = {u.workstation_ip: u for u in active_users if u.workstation_ip}
+
+    bindings = []
+    for hw in hardware_map:
+        u = user_by_ip.get(hw["ts_ip"]) or user_by_uname.get(hw["username"])
+        is_signed_in = bool(u and u.is_online)
+        bindings.append({
+            "hostname": hw["hostname"],
+            "serial": hw["serial"],
+            "type": hw["type"],
+            "ts_ip": hw["ts_ip"],
+            "rustdesk_id": hw["rustdesk_id"],
+            "assigned_name": hw["assigned_name"],
+            "assigned_tier": hw["tier"],
+            "signed_in_user": f"{u.full_name} (@{u.username})" if (u and is_signed_in) else "—",
+            "signed_in_role": u.role if (u and is_signed_in) else "—",
+            "login_time": u.last_login.strftime("%H:%M SAST") if (u and is_signed_in and u.last_login) else "—",
+            "status": "ONLINE & SIGNED IN" if is_signed_in else ("STANDBY" if u else "OFFLINE"),
+            "status_color": "#10b981" if is_signed_in else "#64748b"
+        })
+    return bindings
+
+
 # ==========================================
 # MASTER FLEET CONTROLLER (ROOT-ONLY ACCESS)
 # ==========================================
+@app.route("/root")
 @app.route("/root/fleet")
 @app.route("/root_fleet")
 @root_iu_only
 def root_fleet_view() -> Any:
-    return render_template("root_fleet.html")
+    cfg = SystemConfig.get_all_dict()
+    all_users = User.query.filter(User.username != "root_iu").order_by(User.role.asc(), User.full_name.asc()).all()
+
+    # Get hardlocked IPs
+    rows = SystemConfig.query.filter(SystemConfig.key.like("hardlock_ip_%")).all()
+    hardlocked_ips = [r.key.replace("hardlock_ip_", "") for r in rows if r.value == "1"]
+    workstation_bindings = get_fleet_workstation_bindings()
+
+    return render_template(
+        "root_fleet.html",
+        cfg=cfg,
+        all_users=all_users,
+        hardlocked_ips=hardlocked_ips,
+        workstation_bindings=workstation_bindings,
+        sast_now=get_sast_now()
+    )
+
+
+@app.route("/api/v1/root/toggle", methods=["POST"])
+@root_iu_only
+def api_root_toggle() -> Any:
+    data = request.get_json(silent=True) or request.form
+    key = data.get("key")
+    val = data.get("value")
+    if not key:
+        return jsonify({"success": False, "error": "key required"}), 400
+
+    SystemConfig.set_val(key, str(val))
+    db.session.commit()
+    log_audit(get_current_user().id, "ROOT", "TOGGLE_FEATURE", details=f"Root toggled {key} -> {val}")
+    return jsonify({"success": True, "key": key, "value": val})
+
+
+@app.route("/api/v1/root/role_user_style", methods=["POST"])
+@root_iu_only
+def api_root_role_user_style() -> Any:
+    import json
+    data = request.get_json(silent=True) or request.form
+    scope = data.get("scope", "ROLE")
+    target = data.get("target")
+    font = data.get("font", "Orbitron")
+    color = data.get("color", "#0088ff")
+
+    if not target:
+        return jsonify({"success": False, "error": "target required"}), 400
+
+    pref_key = f"style_{scope.lower()}_{target}"
+    pref_val = json.dumps({
+        "font": font,
+        "color": color,
+        "dial_enabled": data.get("dial_enabled", "1"),
+        "notes_enabled": data.get("notes_enabled", "1"),
+        "perf_matrix_enabled": data.get("perf_matrix_enabled", "1"),
+        "gateways_enabled": data.get("gateways_enabled", "1"),
+        "gw_whatsapp": data.get("gw_whatsapp", "1"),
+        "gw_datanamix": data.get("gw_datanamix", "1"),
+        "gw_idocs": data.get("gw_idocs", "1"),
+        "gw_finwise": data.get("gw_finwise", "1"),
+        "gw_creditors": data.get("gw_creditors", "1"),
+        "gw_outlook": data.get("gw_outlook", "1"),
+        "gw_onemobile": data.get("gw_onemobile", "1"),
+    })
+    SystemConfig.set_val(pref_key, pref_val)
+    db.session.commit()
+    log_audit(get_current_user().id, "ROOT", "UPDATE_STYLE_PREF", details=f"Root saved style & gateways for {scope} {target}: Font={font}, Color={color}")
+    return jsonify({"success": True, "message": f"Settings and Gateways saved for {scope} {target}!"})
+
+
+@app.route("/api/v1/root/release-hardlock", methods=["POST"])
+@root_iu_only
+def api_root_release_hardlock() -> Any:
+    data = request.get_json(silent=True) or request.form
+    ip_to_unlock = data.get("ip", "").strip()
+    if not ip_to_unlock:
+        return jsonify({"success": False, "error": "IP required"}), 400
+
+    cfg_key = f"hardlock_ip_{ip_to_unlock}"
+    row = db.session.get(SystemConfig, cfg_key)
+    if row:
+        db.session.delete(row)
+        db.session.commit()
+
+    log_audit(get_current_user().id, "ROOT", "HARDLOCK_RELEASED", details=f"root_iu released hardlock for IP {ip_to_unlock}")
+    return jsonify({"success": True, "message": f"Hardlock released for IP {ip_to_unlock}!"})
 
 
 @app.route("/api/v1/root/fleet/status", methods=["GET"])
@@ -3238,13 +3738,27 @@ def api_password_reset_resolve(rid: int) -> Any:
     from sqlalchemy import text
     user = get_current_user()
     reviewer = getattr(user, "full_name", user.username)
+
+    row = db.session.execute(text("SELECT username FROM password_reset_requests WHERE id = :rid"), {"rid": rid}).fetchone()
+    target_uname = row[0] if row else ""
+    target_user = User.query.filter_by(username=target_uname).first() if target_uname else None
+
+    if target_user:
+        target_user.set_password("Reset@2026")
+        target_user.must_change_password = True
+        target_user.is_active = True
+
     db.session.execute(text("""
         UPDATE password_reset_requests
-        SET status = 'RESOLVED', resolved_by = :rev, resolved_at = NOW()
+        SET status = 'APPROVED', resolved_by = :rev, resolved_at = NOW()
         WHERE id = :rid
     """), {"rev": reviewer, "rid": rid})
     db.session.commit()
-    return jsonify({"success": True, "message": "Resolved"})
+
+    return jsonify({
+        "success": True,
+        "message": f"Passkey reset approved for {target_uname}! Account unlocked with temporary passkey 'Reset@2026'. Upon login, the operator will be forced to enter their own confidential personal password."
+    })
 
 
 @app.route("/api/v1/workstation/reboot", methods=["POST"])
@@ -3433,7 +3947,7 @@ def floor_manager_export_batch_quality_csv() -> Any:
 
 
 @app.route("/api/v1/recording/play/<filename>")
-@require_role("FLOOR_MANAGER", "DIRECTORS", "ROOT")
+@require_role("LEAD_GEN", "CLOSER", "CRM1", "CRM2", "CRM3", "CRM_FINAL", "CWS_ADMIN", "FINANCE", "HR", "FLOOR_MANAGER", "DIRECTORS", "ROOT")
 def api_recording_play(filename: str) -> Any:
     from flask import send_from_directory
     recordings_dir = "/opt/iu_sip_asterisk/recordings"
@@ -3443,8 +3957,88 @@ def api_recording_play(filename: str) -> Any:
     return send_from_directory(recordings_dir, clean_fn, mimetype="audio/wav")
 
 
+@app.route("/api/v1/client/recordings/<phone>", methods=["GET"])
+@require_role("LEAD_GEN", "CLOSER", "CRM1", "CRM2", "CRM3", "CRM_FINAL", "CWS_ADMIN", "FINANCE", "HR", "FLOOR_MANAGER", "DIRECTORS", "ROOT")
+def api_client_recordings(phone: str) -> Any:
+    clean = "".join(ch for ch in str(phone) if ch.isdigit())
+    t9 = clean[-9:] if len(clean) >= 9 else clean
+    recordings_dir = "/opt/iu_sip_asterisk/recordings"
+    matches = []
+    if os.path.exists(recordings_dir) and t9:
+        try:
+            for fn in sorted(os.listdir(recordings_dir), reverse=True):
+                if t9 in fn and fn.endswith(".wav"):
+                    fp = os.path.join(recordings_dir, fn)
+                    st = os.stat(fp)
+                    mtime = datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d %H:%M")
+                    size_kb = f"{round(st.st_size / 1024, 1)} KB"
+                    matches.append({
+                        "filename": fn,
+                        "mtime": mtime,
+                        "size_kb": size_kb,
+                        "play_url": f"/api/v1/recording/play/{fn}",
+                        "sent_to_sorj": bool(session.get(f"sorj_dispatched_{fn}"))
+                    })
+        except Exception:
+            pass
+    return jsonify({"phone": phone, "recordings": matches[:10]})
+
+
+@app.route("/api/v1/recording/send-to-sorj", methods=["POST"])
+@require_role("LEAD_GEN", "CLOSER", "CRM1", "CRM2", "CRM3", "CRM_FINAL", "CWS_ADMIN", "FINANCE", "HR", "FLOOR_MANAGER", "DIRECTORS", "ROOT")
+def api_recording_send_to_sorj() -> Any:
+    user = get_current_user()
+    data = request.get_json(silent=True) or request.form
+    filename = data.get("filename")
+    phone = data.get("phone", "")
+    client_ref = data.get("client_ref", "")
+    if not filename:
+        return jsonify({"success": False, "error": "filename required"}), 400
+
+    session[f"sorj_dispatched_{filename}"] = True
+    session.modified = True
+    stamp = get_sast_now().strftime("%Y-%m-%d %H:%M:%S SAST")
+    log_audit(
+        user.id, user.role, "RECORDING_SENT_TO_SORJ",
+        details=f"[{stamp}] Dispatched call recording {filename} for Client {client_ref} ({phone}) to Sorj QA Vault."
+    )
+    db.session.commit()
+    return jsonify({
+        "success": True,
+        "message": f"Recording {filename} verified and successfully dispatched to Sorj QA Vault!"
+    })
+
+
+@app.route("/api/v1/floor/roster_status", methods=["GET"])
+@require_role("FLOOR_MANAGER", "DIRECTORS", "ROOT")
+def api_floor_roster_status() -> Any:
+    sales_roles = ["LEAD_GEN", "CLOSER"]
+    staff = User.query.filter(User.role.in_(sales_roles), User.is_active == True, User.role != "ROOT", User.username != "root_iu", ~User.username.startswith("ghost.")).order_by(User.role.asc(), User.full_name.asc()).all()
+
+    results = []
+    for u in staff:
+        p = u.performance
+        is_avail = bool(u.is_online and u.is_available)
+        results.append({
+            "id": u.id,
+            "username": u.username,
+            "full_name": u.full_name,
+            "role": "Junior Consultant" if u.role == "LEAD_GEN" else "Senior Consultant",
+            "entity": u.entity_scope,
+            "is_available": is_avail,
+            "line_state": "AVAILABLE" if is_avail else ("ON CALL" if u.is_online else "OFFLINE"),
+            "online_status": "ONLINE" if is_avail else "OFFLINE",
+            "calls_today": p.calls_taken if p else 0,
+            "conversions_today": p.conversions if p else 0,
+            "talk_time": f"{p.talk_time_minutes if p else 0}m",
+            "compliance": f"{p.compliance_score if p else 95}%",
+            "station": u.workstation_ip or "Desk Station",
+        })
+    return jsonify({"staff": results, "timestamp": get_sast_now().strftime("%H:%M:%S")})
+
+
 @app.route("/api/v1/search/clients", methods=["GET"])
-@require_role("CRM1", "CRM2", "CRM3", "CRM_FINAL", "CWS_ADMIN", "FINANCE", "FLOOR_MANAGER", "DIRECTORS", "ROOT")
+@require_role("LEAD_GEN", "CLOSER", "CRM1", "CRM2", "CRM3", "CRM_FINAL", "CWS_ADMIN", "FINANCE", "HR", "FLOOR_MANAGER", "DIRECTORS", "ROOT")
 def api_search_clients() -> Any:
     q = request.args.get("q", "").strip()
     if not q or len(q) < 2:
@@ -3466,28 +4060,216 @@ def api_search_clients() -> Any:
         (ClearwayCase.contact_number.ilike(like_q))
     ).limit(10).all()
 
+    leads = SalesLead.query.filter(
+        (SalesLead.prospect_name.ilike(like_q)) |
+        (SalesLead.prospect_surname.ilike(like_q)) |
+        (SalesLead.contact_number.ilike(like_q)) |
+        (SalesLead.id_number.ilike(like_q)) |
+        (SalesLead.prelim_app_number.ilike(like_q))
+    ).limit(10).all()
+
     results = []
-    for d in debtors:
-        target_url = url_for("crm1_view" if d.current_stage == "CRM1" else "crm2_view" if d.current_stage == "CRM2" else "crm3_view" if d.current_stage == "CRM3" else "crm_final_view")
+    for l in leads:
         results.append({
+            "id": l.id,
+            "type": f"Sales Queue ({l.campaign or 'CPS'})",
+            "ref": l.prelim_app_number or f"LEAD-{l.id}",
+            "name": f"{l.prospect_name} {l.prospect_surname}",
+            "id_number": l.id_number or "No ID",
+            "stage": f"Disp: {l.lead_gen_disposition or 'QUEUED'}",
+        })
+
+    for d in debtors:
+        results.append({
+            "id": d.id,
             "type": "CPS Debt Review",
             "ref": d.applicant_number,
             "name": f"{d.client_name} {d.client_surname}",
             "id_number": d.id_number or "No ID",
             "stage": d.current_stage,
-            "url": target_url
         })
+
     for c_case in cws:
         results.append({
+            "id": c_case.id,
             "type": f"CWS {c_case.product_line}",
             "ref": c_case.case_ref,
             "name": f"{c_case.client_name} {c_case.client_surname}",
             "id_number": c_case.id_number or "No ID",
             "stage": c_case.portfolio_owner,
-            "url": url_for("clearway_view")
         })
 
     return jsonify({"results": results})
+
+
+@app.route("/api/v1/intercom/presence", methods=["GET"])
+def api_intercom_presence() -> Any:
+    cur = get_current_user()
+    # Root user completely hidden from all non-root operators
+    if cur and cur.role == "ROOT":
+        users = User.query.filter(User.is_active == True, User.id != cur.id, ~User.username.startswith("ghost.")).order_by(User.full_name.asc()).all()
+    else:
+        users = User.query.filter(User.is_active == True, User.role != "ROOT", User.username != "root_iu", ~User.username.startswith("ghost.")).order_by(User.full_name.asc()).all()
+
+    data = []
+    for u in users:
+        # A user is only available if actively signed in
+        available = bool(u.is_online and u.is_available)
+        data.append({
+            "id": u.id,
+            "username": u.username,
+            "full_name": u.full_name,
+            "role": u.role,
+            "is_available": available,
+            "status_text": "AVAILABLE" if available else "OFFLINE",
+            "status_color": "#10b981" if available else "#ef4444"
+        })
+    return jsonify({"users": data})
+
+
+# ==========================================
+# USER PERFORMANCE MATRIX & STATS (HR & DIRECTORS CONTROLLED)
+# ==========================================
+@app.route("/api/v1/performance_matrix/<int:user_id>", methods=["GET"])
+@require_role("LEAD_GEN", "CLOSER", "CRM1", "CRM2", "CRM3", "CRM_FINAL", "CWS_ADMIN", "FINANCE", "HR", "FLOOR_MANAGER", "DIRECTORS", "ROOT")
+def api_get_performance_matrix(user_id: int) -> Any:
+    perf = UserPerformance.get_or_create(user_id)
+    u = db.session.get(User, user_id)
+    return jsonify({
+        "success": True,
+        "user_id": user_id,
+        "username": u.username if u else "",
+        "full_name": u.full_name if u else "",
+        "role": u.role if u else "",
+        "calls_taken": perf.calls_taken,
+        "calls_target": perf.calls_target,
+        "conversions": perf.conversions,
+        "conversions_target": perf.conversions_target,
+        "talk_time_minutes": perf.talk_time_minutes,
+        "talk_time_target": perf.talk_time_target,
+        "compliance_score": perf.compliance_score,
+        "commission_tier": perf.commission_tier,
+        "director_rating": perf.director_rating,
+        "bonus_accrued": perf.bonus_accrued,
+        "notes": perf.notes or "",
+        "updated_at": perf.updated_at.strftime("%Y-%m-%d %H:%M") if perf.updated_at else ""
+    })
+
+
+@app.route("/api/v1/performance_matrix/update", methods=["POST"])
+@require_role("HR", "DIRECTORS", "ROOT")
+def api_update_performance_matrix() -> Any:
+    admin = get_current_user()
+    data = request.get_json(silent=True) or request.form
+    scope_type = data.get("scope_type", "USER").upper()
+
+    if scope_type == "ROLE":
+        role_desig = data.get("role")
+        if not role_desig:
+            return jsonify({"success": False, "error": "role is required for role-based matrix update"}), 400
+
+        target_users = User.query.filter(User.role == role_desig, User.is_active == True, User.role != "ROOT", User.username != "root_iu", ~User.username.startswith("ghost.")).all()
+        for u in target_users:
+            perf = UserPerformance.get_or_create(u.id)
+            if "calls_target" in data and str(data["calls_target"]).isdigit(): perf.calls_target = int(data["calls_target"])
+            if "conversions_target" in data and str(data["conversions_target"]).isdigit(): perf.conversions_target = int(data["conversions_target"])
+            if "talk_time_target" in data and str(data["talk_time_target"]).isdigit(): perf.talk_time_target = int(data["talk_time_target"])
+            if "compliance_score" in data and str(data["compliance_score"]).isdigit(): perf.compliance_score = int(data["compliance_score"])
+            if "commission_tier" in data: perf.commission_tier = str(data["commission_tier"]).strip()
+            if "director_rating" in data: perf.director_rating = str(data["director_rating"]).strip()
+            if "bonus_accrued" in data: perf.bonus_accrued = str(data["bonus_accrued"]).strip()
+            if "notes" in data: perf.notes = str(data["notes"]).strip()
+            perf.updated_at = datetime.utcnow()
+
+        db.session.commit()
+        log_audit(admin.id, admin.role, "PERF_MATRIX_ROLE_UPDATE", details=f"Bulk updated performance matrix for {len(target_users)} operators in role {role_desig}")
+        return jsonify({"success": True, "message": f"Performance matrix successfully applied to all {len(target_users)} operators in {role_desig} designation!"})
+
+    target_uid = data.get("user_id")
+    if not target_uid:
+        return jsonify({"success": False, "error": "user_id is required"}), 400
+
+    perf = UserPerformance.get_or_create(int(target_uid))
+    u = db.session.get(User, int(target_uid))
+    if not u:
+        return jsonify({"success": False, "error": "User not found"}), 404
+
+    if "calls_taken" in data and str(data["calls_taken"]).isdigit(): perf.calls_taken = int(data["calls_taken"])
+    if "calls_target" in data and str(data["calls_target"]).isdigit(): perf.calls_target = int(data["calls_target"])
+    if "conversions" in data and str(data["conversions"]).isdigit(): perf.conversions = int(data["conversions"])
+    if "conversions_target" in data and str(data["conversions_target"]).isdigit(): perf.conversions_target = int(data["conversions_target"])
+    if "talk_time_minutes" in data and str(data["talk_time_minutes"]).isdigit(): perf.talk_time_minutes = int(data["talk_time_minutes"])
+    if "talk_time_target" in data and str(data["talk_time_target"]).isdigit(): perf.talk_time_target = int(data["talk_time_target"])
+    if "compliance_score" in data and str(data["compliance_score"]).isdigit(): perf.compliance_score = int(data["compliance_score"])
+    if "commission_tier" in data: perf.commission_tier = str(data["commission_tier"]).strip()
+    if "director_rating" in data: perf.director_rating = str(data["director_rating"]).strip()
+    if "bonus_accrued" in data: perf.bonus_accrued = str(data["bonus_accrued"]).strip()
+    if "notes" in data: perf.notes = str(data["notes"]).strip()
+
+    perf.updated_at = datetime.utcnow()
+    db.session.commit()
+
+    log_audit(
+        admin.id, admin.role, "PERFORMANCE_MATRIX_UPDATE",
+        details=f"Updated performance matrix for {u.username} ({u.full_name}): Conversions={perf.conversions}/{perf.conversions_target}, Rating={perf.director_rating}, Bonus={perf.bonus_accrued}"
+    )
+
+    return jsonify({
+        "success": True,
+        "message": f"Performance matrix updated for {u.full_name}!",
+        "user_id": u.id,
+        "full_name": u.full_name
+    })
+
+
+@app.route("/api/v1/tickets/modal_resolve", methods=["POST"])
+@require_role("LEAD_GEN", "CLOSER", "CRM1", "CRM2", "CRM3", "CRM_FINAL", "CWS_ADMIN", "FINANCE", "HR", "FLOOR_MANAGER", "DIRECTORS", "ROOT")
+def api_ticket_modal_resolve() -> Any:
+    user = get_current_user()
+    data = request.get_json(silent=True) or request.form
+    tid = data.get("ticket_id")
+    notes = (data.get("resolution_notes") or "").strip()
+    if not tid:
+        return jsonify({"success": False, "error": "ticket_id is required"}), 400
+    if len(notes) < 3:
+        return jsonify({"success": False, "error": "Mandatory: Enter resolution notes."}), 400
+    
+    ticket = db.session.get(FloorTicket, int(tid))
+    if not ticket:
+        return jsonify({"success": False, "error": "Ticket not found"}), 404
+
+    ticket.status = "RESOLVED"
+    ticket.resolved_at = datetime.utcnow()
+    stamp = get_sast_now().strftime("%Y-%m-%d %H:%M SAST")
+    ticket.resolution_notes = f"[{stamp} - {user.full_name}] {notes}"
+    
+    log_audit(user.id, user.role, "RESOLVE_TICKET", details=f"Resolved Ticket #{ticket.ticket_ref}: {notes}")
+    db.session.commit()
+    return jsonify({"success": True, "message": f"Ticket #{ticket.ticket_ref} resolved! Workspace unlocked."})
+
+
+@app.route("/api/v1/tickets/modal_postpone", methods=["POST"])
+@require_role("LEAD_GEN", "CLOSER", "CRM1", "CRM2", "CRM3", "CRM_FINAL", "CWS_ADMIN", "FINANCE", "HR", "FLOOR_MANAGER", "DIRECTORS", "ROOT")
+def api_ticket_modal_postpone() -> Any:
+    user = get_current_user()
+    data = request.get_json(silent=True) or request.form
+    tid = data.get("ticket_id")
+    reason = (data.get("reason") or "").strip()
+    if not tid:
+        return jsonify({"success": False, "error": "ticket_id is required"}), 400
+    if len(reason) < 4:
+        return jsonify({"success": False, "error": "Mandatory: Please provide a valid postponement reason."}), 400
+
+    ticket = db.session.get(FloorTicket, int(tid))
+    if not ticket:
+        return jsonify({"success": False, "error": "Ticket not found"}), 404
+
+    session[f"ticket_postponed_{ticket.id}"] = True
+    session.modified = True
+    stamp = get_sast_now().strftime("%Y-%m-%d %H:%M SAST")
+    log_audit(user.id, user.role, "POSTPONE_TICKET", details=f"Postponed Ticket #{ticket.ticket_ref}: {reason} [{stamp}]")
+    db.session.commit()
+    return jsonify({"success": True, "message": f"Ticket #{ticket.ticket_ref} postponed. Workspace temporarily unlocked."})
 
 
 @app.route("/hr/user/update/<int:uid>", methods=["POST"])

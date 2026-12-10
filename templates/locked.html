@@ -8,7 +8,7 @@
     .lock-card { max-width: 520px; background: #0f172a; border: 2px solid #ef4444; border-radius: 14px; padding: 34px; text-align: center; }
     h1 { color: #ef4444; font-size: 21px; margin-bottom: 12px; letter-spacing: 0.8px; }
     p { color: #cbd5e1; font-size: 14px; line-height: 1.6; margin-bottom: 20px; }
-    a { color: #38bdf8; text-decoration: none; font-size: 12px; font-weight: 700; }
+    a { color: #0088ff; text-decoration: none; font-size: 12px; font-weight: 700; }
   </style>
 </head>
 <body>
@@ -87,7 +87,7 @@
       const hEl = document.getElementById("wp-btn-hangup");
       if (!sEl) return;
       if (st.call_state && st.call_state !== "IDLE") {
-        sEl.innerHTML = `<strong style="color:#38bdf8;">${st.call_state} ${st.active_number || ""}</strong>`;
+        sEl.innerHTML = `<strong style="color:#0088ff;">${st.call_state} ${st.active_number || ""}</strong>`;
         if (mEl) { mEl.style.display = "inline-block"; mEl.textContent = st.muted ? "UNMUTE" : "MUTE"; }
         if (hEl) hEl.style.display = "inline-block";
       } else if (nativeOnline) {
@@ -259,7 +259,7 @@
         if (!pendApprovals.length) {
           appBox.innerHTML = "";
         } else {
-          appBox.innerHTML = `<div style="border-top:1px solid #334155; padding-top:6px; color:#38bdf8; font-weight:800; margin-bottom:4px;">APPROVAL QUEUE (${pendApprovals.length})</div>` +
+          appBox.innerHTML = `<div style="border-top:1px solid #334155; padding-top:6px; color:#0088ff; font-weight:800; margin-bottom:4px;">APPROVAL QUEUE (${pendApprovals.length})</div>` +
             pendApprovals.map(p => `
               <div style="background:#0f172a; border:1px solid #334155; border-radius:5px; padding:6px; margin-bottom:5px;">
                 <div style="color:#f8fafc; font-weight:700;">${p.requester} (${p.requester_role})</div>
@@ -318,7 +318,7 @@
       const d = await r.json();
       document.querySelectorAll("div, span, p").forEach(el => {
         if (el.textContent && el.textContent.includes("DAILY FOCUS:") && el.children.length <= 2) {
-          el.innerHTML = `<strong style="color:#38bdf8;">DAILY FOCUS:</strong> ${d.message}`;
+          el.innerHTML = `<strong style="color:#0088ff;">DAILY FOCUS:</strong> ${d.message}`;
         }
       });
       if (d.can_edit && !d.is_set_today && !document.getElementById("iu-daily-focus-modal")) {
@@ -368,7 +368,7 @@
     wp.innerHTML = `
       <div style="color:#10b981; font-weight:800; font-size:12px; letter-spacing:0.4px;">I - SIP - U WebPHONE</div>
       <div id="wp-status" style="color:#34d399; font-weight:700; font-size:11px;">${existingStatus}</div>
-      <div id="wp-cid" style="color:#38bdf8; font-size:11px; font-weight:600;">${existingCid}</div>
+      <div id="wp-cid" style="color:#0088ff; font-size:11px; font-weight:600;">${existingCid}</div>
       <div style="display:flex; gap:6px; margin-top:4px;">
         <button id="wp-btn-mute" type="button" onclick="iuSipToggleMute()" style="flex:1; background:#1e293b; color:#f8fafc; border:1px solid #475569; border-radius:5px; padding:5px 6px; font-weight:700; cursor:pointer; font-size:11px;">Mute</button>
         <button id="wp-btn-hangup" type="button" onclick="iuSipHangup()" style="flex:1; background:#dc2626; color:#fff; border:none; border-radius:5px; padding:5px 6px; font-weight:700; cursor:pointer; font-size:11px;">Hang up</button>
@@ -451,7 +451,7 @@
       }
     }
 
-    // B. Auto-inject Client Note Trail on Closer & downstream workspaces whenever a client phone number is present
+    // B. Auto-inject Client Note Trail on Senior Consultant & downstream workspaces whenever a client phone number is present
     if (!window.location.pathname.includes("lead-gen") && !document.getElementById("iu-client-note-trail")) {
       const phoneEl = document.querySelector("input[name*='phone'], input[name*='mobile'], input[readonly][value^='0'], input[readonly][value^='27']");
       const phoneVal = (phoneEl?.value || "").replace(/[^0-9]/g, "");
@@ -469,7 +469,7 @@
             trail.innerHTML = `<div style="color:#fbbf24; font-weight:800; font-size:11px; margin-bottom:6px; letter-spacing:0.4px;">CLIENT NOTE TRAIL (STARTED AT LEAD GEN)</div>` +
               notes.map(n => `
                 <div style="padding:6px 8px; background:#020617; border-left:3px solid #38bdf8; border-radius:4px; margin-bottom:5px;">
-                  <div style="color:#94a3b8; font-size:10px;"><strong>${n.author}</strong> (${n.role}) · ${n.ts} ${n.callback_at ? `<span style="color:#38bdf8; font-weight:700;">· CALLBACK: ${n.callback_at}</span>` : ""}</div>
+                  <div style="color:#94a3b8; font-size:10px;"><strong>${n.author}</strong> (${n.role}) · ${n.ts} ${n.callback_at ? `<span style="color:#0088ff; font-weight:700;">· CALLBACK: ${n.callback_at}</span>` : ""}</div>
                   <div style="color:#f8fafc; margin-top:2px;">${n.notes}</div>
                 </div>
               `).join("");

@@ -3,750 +3,515 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CorePoint &amp; Clearway Solutions — Executive Operations Portal</title>
+  <title>CorePoint &amp; ClearWay Solutions — Executive Operations Portal</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Inter, system-ui, sans-serif; }
+    @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800;900&family=Montserrat:wght@400;600;700;800;900&family=Inter:wght@400;600;700;800;900&display=swap');
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Montserrat', 'Inter', -apple-system, sans-serif; }
     body {
       min-height: 100vh;
-      background-color: #03060f;
-      background-image:
-        linear-gradient(118deg, rgba(3, 6, 15, 0.96) 0%, rgba(7, 17, 38, 0.92) 38%, rgba(29, 78, 216, 0.32) 54%, rgba(56, 189, 248, 0.22) 56%, rgba(4, 9, 22, 0.96) 72%, rgba(15, 36, 82, 0.78) 100%),
-        repeating-linear-gradient(-62deg, rgba(56, 189, 248, 0.04) 0px, rgba(56, 189, 248, 0.04) 2px, transparent 2px, transparent 48px);
+      background-color: #000000 !important;
       color: #f1f5f9;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
       padding: 24px;
       position: relative;
-      overflow: hidden;
+      overflow-x: hidden;
+      width: 100vw;
+      max-width: 100%;
     }
-    .diag-beam-1 {
-      position: fixed; top: -20%; right: 12%; width: 260px; height: 150%;
-      background: linear-gradient(180deg, rgba(37, 99, 235, 0.26), rgba(56, 189, 248, 0.08));
-      border-left: 2px solid rgba(56, 189, 248, 0.55);
-      transform: rotate(26deg);
+
+    /* Rest of landing page completely black */
+    .ambient-glow-left, .ambient-glow-right {
+      display: none !important;
+    }
+
+    /* Responsive 3-Column Stage */
+    .login-stage {
+      display: grid;
+      grid-template-columns: minmax(260px, 360px) minmax(320px, 430px) minmax(260px, 360px);
+      align-items: center;
+      justify-content: center;
+      gap: clamp(14px, 2.5vw, 40px);
+      width: 100%;
+      max-width: 1320px;
+      margin: auto;
+      z-index: 2;
+    }
+
+    @media (max-width: 1040px) {
+      .login-stage {
+        grid-template-columns: 1fr;
+        max-width: 440px;
+        gap: 20px;
+      }
+      .brand-wing {
+        display: none !important;
+      }
+    }
+
+    /* Wings for Original Logos with Animated Cutouts */
+    .brand-wing {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 0;
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+      box-sizing: border-box;
+    }
+
+    /* Composite Containers */
+    .cps-composite-wrap {
+      position: relative;
+      width: 100%;
+      max-width: 360px;
+      aspect-ratio: 820 / 380;
+      margin: 0 auto;
+      user-select: none;
+    }
+    .cps-composite-wrap img {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: contain;
       pointer-events: none;
-      box-shadow: -18px 0 45px rgba(37, 99, 235, 0.35);
     }
-    .diag-beam-2 {
-      position: fixed; top: -20%; right: -4%; width: 340px; height: 150%;
-      background: linear-gradient(180deg, rgba(10, 22, 48, 0.85), rgba(30, 64, 175, 0.35));
-      border-left: 1px solid rgba(56, 189, 248, 0.35);
-      transform: rotate(26deg);
+    .cps-logo-atom-wrap {
+      position: absolute;
+      left: 22.56%;
+      top: 2.63%;
+      width: 34.15%;
+      height: 68.42%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .cps-logo-atom-svg {
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+
+    .cws-composite-wrap {
+      position: relative;
+      width: 100%;
+      max-width: 280px;
+      aspect-ratio: 615 / 460;
+      margin: 0 auto;
+      user-select: none;
+    }
+    .cws-composite-wrap img {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: contain;
       pointer-events: none;
     }
+    .cws-emblem-wrap {
+      position: absolute;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 58%;
+      height: 60%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .cws-emblem-svg {
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+
+    /* Living Animations */
+    .atom-track-1 {
+      transform-origin: 50px 50px;
+      animation: atomSpinTrack1 3.2s linear infinite;
+    }
+    .atom-track-2 {
+      transform-origin: 50px 50px;
+      animation: atomSpinTrack2 4.2s linear infinite reverse;
+    }
+    .atom-track-3 {
+      transform-origin: 50px 50px;
+      animation: atomSpinTrack3 5.2s linear infinite;
+    }
+    .atom-nucleus-core {
+      animation: atomNucleusPulse 1.6s ease-in-out infinite alternate;
+    }
+    @keyframes atomSpinTrack1 {
+      0% { transform: rotate(-35deg); }
+      100% { transform: rotate(325deg); }
+    }
+    @keyframes atomSpinTrack2 {
+      0% { transform: rotate(45deg); }
+      100% { transform: rotate(405deg); }
+    }
+    @keyframes atomSpinTrack3 {
+      0% { transform: rotate(85deg); }
+      100% { transform: rotate(445deg); }
+    }
+    @keyframes atomNucleusPulse {
+      0% { r: 6.5px; opacity: 0.85; filter: drop-shadow(0 0 6px #0088ff); }
+      100% { r: 8.5px; opacity: 1; filter: drop-shadow(0 0 16px #38bdf8); }
+    }
+
+    .cws-moving-ring {
+      transform-origin: 80px 80px;
+      animation: cwRingSpin 7s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite alternate;
+    }
+    .cws-moving-pointer {
+      transform-origin: 80px 80px;
+      animation: cwPointerPulse 3.5s ease-in-out infinite;
+    }
+    @keyframes cwRingSpin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(24deg); }
+    }
+    @keyframes cwPointerPulse {
+      0% { transform: scale(0.96) rotate(34deg); filter: drop-shadow(0 0 8px #0055ff); }
+      50% { transform: scale(1.04) rotate(42deg); filter: drop-shadow(0 0 16px #0088ff); }
+      100% { transform: scale(0.96) rotate(34deg); filter: drop-shadow(0 0 8px #0055ff); }
+    }
+
+    /* CENTER: ONLY THIS BLOCK HAS THE RADIANT NEON BORDER */
     .login-shell {
-      position: relative; z-index: 2;
-      width: 440px; max-width: 100%;
-      background: linear-gradient(155deg, rgba(11, 19, 38, 0.94) 0%, rgba(5, 10, 22, 0.97) 100%);
-      border: 1px solid rgba(56, 189, 248, 0.35);
-      border-radius: 16px;
+      width: 100%;
+      max-width: 440px;
+      margin: 0 auto;
+      background: #000000 !important;
+      border: 2px solid #0088ff !important;
+      border-radius: 16px !important;
       overflow: hidden;
-      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.8), 0 0 40px rgba(37, 99, 235, 0.22);
-      backdrop-filter: blur(12px);
+      box-shadow: 0 0 35px rgba(0, 136, 255, 0.65), inset 0 0 15px rgba(0, 136, 255, 0.25) !important;
+      z-index: 3;
     }
     .hero-banner {
       position: relative;
-      padding: 26px 26px 22px;
-      background: linear-gradient(115deg, #040814 0%, #091736 52%, #1d4ed8 115%);
-      border-bottom: 2px solid #2563eb;
-      overflow: hidden;
+      padding: 24px 24px 18px;
+      background: #000000;
+      border-bottom: 1px solid rgba(0, 136, 255, 0.35);
+      text-align: center;
     }
-    .hero-banner::after {
-      content: "";
-      position: absolute; top: -30%; right: -10%; width: 170px; height: 180%;
-      background: linear-gradient(180deg, rgba(56, 189, 248, 0.32), rgba(37, 99, 235, 0.05));
-      border-left: 2px solid #38bdf8;
-      transform: rotate(24deg);
-      pointer-events: none;
+    .login-main-title {
+      font-family: 'Orbitron', 'Montserrat', sans-serif;
+      font-size: 16px;
+      font-weight: 900;
+      letter-spacing: 2.5px;
+      color: #0088ff !important;
+      text-transform: uppercase;
+      text-shadow: 0 0 14px rgba(0, 136, 255, 0.75);
     }
-    .brand-row { position: relative; z-index: 2; display: flex; align-items: center; gap: 14px; }
-    .brand-row img {
-      width: 100%; max-height: 92px; object-fit: contain;
-      filter: drop-shadow(0 0 14px rgba(56, 189, 248, 0.65));
+    .login-sub-title {
+      margin-top: 6px;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 10.5px;
+      font-weight: 800;
+      letter-spacing: 1.8px;
+      color: #94a3b8;
+      text-transform: uppercase;
     }
-    .tagline {
-      position: relative; z-index: 2;
-      margin-top: 10px; font-size: 10.5px; font-weight: 800;
-      letter-spacing: 2px; color: #38bdf8; text-transform: uppercase;
-    }
-    .reg-strip {
-      position: relative; z-index: 2;
-      margin-top: 4px; font-size: 10px; color: #94a3b8; letter-spacing: 0.5px;
-    }
-    .form-body { padding: 24px 26px 26px; }
+    .form-body { padding: 24px 26px 26px; background: #000000; }
     label {
-      display: block; font-size: 10.5px; color: #94a3b8; font-weight: 800;
-      text-transform: uppercase; letter-spacing: 0.7px; margin-bottom: 6px;
+      display: block; font-size: 10.5px; color: #0088ff !important; font-weight: 800;
+      text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 6px;
+      font-family: 'Montserrat', sans-serif;
     }
-    input, select {
-      width: 100%; background: rgba(4, 8, 18, 0.9); border: 1px solid #1e335c; color: #fff;
-      padding: 10px 12px; border-radius: 8px; margin-bottom: 15px; font-size: 13.5px;
+    input {
+      width: 100%; background: #000000 !important; border: 1px solid rgba(0, 136, 255, 0.45) !important; color: #fff !important;
+      padding: 11px 12px; border-radius: 8px; margin-bottom: 15px; font-size: 13.5px;
       transition: 0.15s ease;
     }
-    input:focus, select:focus { outline: none; border-color: #38bdf8; box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.14); }
-    button {
+    input:focus { outline: none; border-color: #0088ff !important; box-shadow: 0 0 12px rgba(0, 136, 255, 0.45) !important; }
+    button.btn-login {
       width: 100%;
-      background: linear-gradient(90deg, #1d4ed8 0%, #2563eb 55%, #0284c7 100%);
-      color: #fff; border: 1px solid rgba(56, 189, 248, 0.45);
-      padding: 12px; border-radius: 8px; font-weight: 800; font-size: 13px;
-      letter-spacing: 1px; cursor: pointer; transition: 0.18s ease;
-      box-shadow: 0 8px 22px rgba(37, 99, 235, 0.35);
+      background: linear-gradient(90deg, #0052cc 0%, #0088ff 55%, #00c8ff 100%);
+      color: #fff; border: 1px solid #0088ff;
+      padding: 12px; border-radius: 8px; font-weight: 900; font-size: 13px;
+      letter-spacing: 1.2px; cursor: pointer; transition: 0.18s ease;
+      box-shadow: 0 0 18px rgba(0, 136, 255, 0.5);
+      font-family: 'Orbitron', 'Montserrat', sans-serif;
     }
-    button:hover { transform: translateY(-1px); box-shadow: 0 12px 28px rgba(56, 189, 248, 0.4); }
+    button.btn-login:hover { box-shadow: 0 0 25px rgba(0, 136, 255, 0.75); transform: translateY(-1px); }
     .err {
-      background: rgba(239, 68, 68, 0.18); border: 1px solid #ef4444; color: #fecaca;
-      padding: 9px 12px; border-radius: 8px; font-size: 12px; margin-bottom: 14px; font-weight: 600;
+      background: #180308; border: 1px solid #ef4444; color: #fecaca;
+      padding: 9px 12px; border-radius: 8px; font-size: 12px; margin-bottom: 14px; font-weight: 700;
+      text-align: center;
     }
-    .foot {
-      display: flex; align-items: center; justify-content: center; gap: 10px;
-      margin-top: 20px; padding-top: 14px; border-top: 1px solid rgba(30, 51, 92, 0.7);
-      font-size: 10.5px; color: #64748b;
+
+    /* Bottom Centre Breathing Bright Neon Red IU Branding */
+    .landing-iu-bottom {
+      margin-top: 32px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      z-index: 10;
+      position: relative;
     }
-    .foot img { width: 34px; height: 34px; object-fit: contain; filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.4)); }
-  
+    .landing-iu-red-logo {
+      width: 64px;
+      height: 64px;
+      object-fit: contain;
+      filter: drop-shadow(0 0 16px #ff003b) drop-shadow(0 0 35px #ff003b);
+      animation: iuNeonRedBreathe 2.4s ease-in-out infinite alternate;
+    }
+    .landing-iu-red-text {
+      color: #ff1a4a;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 10.5px;
+      font-weight: 900;
+      letter-spacing: 4px;
+      text-shadow: 0 0 14px rgba(255, 26, 74, 0.85), 0 0 28px rgba(255, 0, 50, 0.6);
+      user-select: none;
+      white-space: nowrap;
+    }
+
+    @keyframes iuNeonRedBreathe {
+      0% {
+        filter: drop-shadow(0 0 8px rgba(255, 0, 60, 0.6)) drop-shadow(0 0 15px rgba(255, 0, 60, 0.4));
+        transform: scale(0.96);
+        opacity: 0.85;
+      }
+      100% {
+        filter: drop-shadow(0 0 20px rgba(255, 0, 60, 1)) drop-shadow(0 0 45px rgba(255, 20, 80, 0.9));
+        transform: scale(1.05);
+        opacity: 1;
+      }
+    }
+
     #btnTogglePassword {
-      width: 22px !important;
-      height: 22px !important;
       background: transparent !important;
       border: none !important;
-      padding: 0 !important;
-      margin: 0 !important;
       box-shadow: none !important;
       cursor: pointer !important;
     }
     #btnTogglePassword:hover svg {
-      stroke: #38bdf8 !important;
+      stroke: #0088ff !important;
     }
-
   </style>
 </head>
 <body>
   {% include 'partials/cps_loader.html' %}
-  <div class="diag-beam-1"></div>
-  <div class="diag-beam-2"></div>
 
-  <div class="login-shell">
-    <div class="hero-banner">
-      <div class="brand-row">
-        <img id="loginBrandLogo" src="/static/img/CorePoint_Solutions_Dark_logo.jpg" alt="CorePoint Solutions" style="width:100%; max-height:85px; object-fit:contain;" />
+  <div class="login-stage">
+    <!-- LEFT WING: Authentic Original CorePoint Dark Image with Living Animated Atom Cutout -->
+    <div class="brand-wing">
+      <div class="cps-composite-wrap">
+        <img src="/static/img/corepoint_original_masked.png" alt="CorePoint Solutions" />
+        <div class="cps-logo-atom-wrap">
+          <svg class="cps-logo-atom-svg" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <filter id="atomGlowLogin" x="-30%" y="-30%" width="160%" height="160%">
+                <feGaussianBlur stdDeviation="2.5" result="blur"/>
+                <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+              </filter>
+            </defs>
+            <g class="atom-track-1">
+              <ellipse cx="50" cy="50" rx="42" ry="16" stroke="#0088ff" stroke-width="2.6" filter="url(#atomGlowLogin)" opacity="0.95"/>
+              <circle cx="92" cy="50" r="3.6" fill="#0088ff" filter="url(#atomGlowLogin)"/>
+            </g>
+            <g class="atom-track-2">
+              <ellipse cx="50" cy="50" rx="42" ry="16" stroke="#0066ff" stroke-width="2.6" filter="url(#atomGlowLogin)" opacity="0.95"/>
+              <circle cx="92" cy="50" r="3.6" fill="#60a5fa" filter="url(#atomGlowLogin)"/>
+            </g>
+            <g class="atom-track-3">
+              <ellipse cx="50" cy="50" rx="42" ry="16" stroke="#0088ff" stroke-width="2.6" filter="url(#atomGlowLogin)" opacity="0.95"/>
+              <circle cx="92" cy="50" r="3.6" fill="#0088ff" filter="url(#atomGlowLogin)"/>
+            </g>
+            <circle class="atom-nucleus-core" cx="50" cy="50" r="7.5" fill="#0088ff" filter="url(#atomGlowLogin)"/>
+          </svg>
+        </div>
       </div>
-      <div class="tagline">CONNECT &middot; SOLVE &middot; EMPOWER</div>
-      <div class="reg-strip">CorePoint Solutions (Pty) Ltd &middot; Clearway Solutions (Pty) Ltd &middot; NCRDC 4355</div>
     </div>
 
-    <div class="form-body">
-      {% if error %}<div class="err">{{ error }}</div>{% endif %}
-      <form method="POST">
-        
+    <!-- CENTER: ONLY THIS BLOCK HAS THE RADIANT NEON BORDER -->
+    <div class="login-shell">
+      <div class="hero-banner">
+        <div class="login-main-title">EXECUTIVE OPERATIONS PORTAL</div>
+        <div class="login-sub-title">AUTHENTICATED GATEWAY &middot; ACCESS CONTROL</div>
+      </div>
 
-        <label>Operator Username</label>
-        <input type="text" name="username" required autofocus />
+      <div class="form-body">
+        {% if error %}<div class="err">{{ error }}</div>{% endif %}
+        <form method="POST">
+          <label>Operator Username</label>
+          <input type="text" name="username" required autofocus placeholder="Enter your assigned username" />
 
-        <label>Access Passkey</label>
-        <div style="position:relative; width:100%; margin-bottom:15px; display:flex; align-items:center;">
-          <input type="password" id="loginPassword" name="password" required style="width:100%; box-sizing:border-box; margin:0 !important; padding-right:45px; height:42px;" />
-          <span onclick="togglePasswordVisibility()" id="btnTogglePassword" style="position:absolute; right:12px; top:0; bottom:0; margin:auto 0; width:22px; height:22px; cursor:pointer; display:flex; align-items:center; justify-content:center; z-index:10; background:transparent;" title="Toggle Passkey Visibility">
-            <svg id="svgEyeOpen" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block; pointer-events:none;">
-              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8z"></path>
-              <circle cx="12" cy="12" r="3"></circle>
-            </svg>
-            <svg id="svgEyeClosed" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none; pointer-events:none;">
-              <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
-              <line x1="1" y1="1" x2="23" y2="23"></line>
-            </svg>
-          </span>
+          <label>Access Passkey</label>
+          <div style="position:relative; width:100%; margin-bottom:15px; display:flex; align-items:center;">
+            <input type="password" id="loginPassword" name="password" required placeholder="••••••••••••" style="width:100%; box-sizing:border-box; margin:0 !important; padding-right:45px; height:42px;" />
+            <span onclick="togglePasswordVisibility()" id="btnTogglePassword" style="position:absolute; right:12px; top:0; bottom:0; margin:auto 0; width:22px; height:22px; cursor:pointer; display:flex; align-items:center; justify-content:center; z-index:10; background:transparent;" title="Toggle Passkey Visibility">
+              <svg id="svgEyeOpen" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0088ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block; pointer-events:none;">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+              </svg>
+              <svg id="svgEyeClosed" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none; pointer-events:none;">
+                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+                <line x1="1" y1="1" x2="23" y2="23"></line>
+              </svg>
+            </span>
+          </div>
+
+          <div style="display:flex; justify-content:flex-end; margin-top:6px; margin-bottom:14px;">
+            <a href="javascript:void(0)" onclick="openForgotPwdModal()" style="color:#0088ff; font-size:11.5px; font-weight:700; text-decoration:none; text-shadow:0 0 8px rgba(0, 136, 255,0.4);">
+              Forgot Passkey? Request Reset from HR / Directors
+            </a>
+          </div>
+
+          <button type="submit" class="btn-login">INITIALIZE EXECUTIVE SESSION</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- RIGHT WING: Authentic Original ClearWay Dark Image with Living Animated Emblem Cutout -->
+    <div class="brand-wing">
+      <div class="cws-composite-wrap">
+        <img src="/static/img/clearway_original_masked.png" alt="ClearWay Solutions" />
+        <div class="cws-emblem-wrap">
+          <svg class="cws-emblem-svg" viewBox="0 0 160 160" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="cwRingGLogin" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#0055ff"/>
+                <stop offset="60%" stop-color="#0d6efd"/>
+                <stop offset="100%" stop-color="#0088ff"/>
+              </linearGradient>
+              <linearGradient id="cwArrowGLogin" x1="0%" y1="100%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#0055ff"/>
+                <stop offset="65%" stop-color="#0088ff"/>
+                <stop offset="100%" stop-color="#ffffff"/>
+              </linearGradient>
+              <filter id="cwGlowFilterLogin" x="-30%" y="-30%" width="160%" height="160%">
+                <feGaussianBlur stdDeviation="3.5" result="blur"/>
+                <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+              </filter>
+            </defs>
+
+            <!-- Living Moving Broken Ring -->
+            <g class="cws-moving-ring">
+              <path d="M 80,18 A 62,62 0 1,0 135,108" stroke="url(#cwRingGLogin)" stroke-width="13" stroke-linecap="round" filter="url(#cwGlowFilterLogin)"/>
+              <path d="M 141,84 A 62,62 0 0,0 138,55" stroke="#0088ff" stroke-width="11" stroke-linecap="round" filter="url(#cwGlowFilterLogin)"/>
+            </g>
+
+            <!-- Living Moving Compass Pointer -->
+            <g class="cws-moving-pointer">
+              <polygon points="80,48 116,74 86,76 80,108 74,76 44,74" fill="url(#cwArrowGLogin)" filter="url(#cwGlowFilterLogin)" transform="rotate(38 80 80)"/>
+            </g>
+          </svg>
         </div>
-        <div style="display:flex; justify-content:flex-end; margin-top:6px; margin-bottom:12px;">
-          <a href="javascript:void(0)" onclick="openForgotPwdModal()" style="color:#38bdf8; font-size:11.5px; font-weight:700; text-decoration:none;">
-            Forgot Passkey? Request Reset from HR / Directors
-          </a>
-        </div>
-
-        <button type="submit">INITIALIZE EXECUTIVE SESSION</button>
-      </form>
-
-      <div class="foot">
-        <img src="/static/img/iu_logo.png" alt="Intelligence Uncensored" />
-        <span>Engineered by <strong style="color:#94a3b8;">Intelligence Uncensored (Pty) Ltd</strong></span>
       </div>
     </div>
   </div>
-<!-- IU_UNIFIED_NATIVE_AND_OVERRIDE -->
-<script>
-(function() {
-  if (window.__iuUnifiedLoaded) return;
-  window.__iuUnifiedLoaded = true;
 
-  // 1. Mount Manual Number Override Bar right under #iu-webphone-bar on Lead Gen & Closer
-  function mountOverrideBar() {}
-
-  window.iuRequestOverride = async function() {
-    const num = (document.getElementById("iu-ov-num")?.value || "").trim();
-    const reason = (document.getElementById("iu-ov-reason")?.value || "").trim();
-    const res = await fetch("/api/iusip/override/request", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ target_number: num, reason: reason })
-    });
-    const data = await res.json();
-    if (!res.ok) return alert(data.error || "Request failed.");
-    document.getElementById("iu-ov-num").value = "";
-    document.getElementById("iu-ov-reason").value = "";
-    iuPollMyOverrides();
-  };
-
-  window.iuDialApprovedOverride = async function(oid, num) {
-    const res = await fetch("/api/iusip/override/" + oid + "/consume", { method: "POST" });
-    const data = await res.json();
-    if (!res.ok) return alert(data.error || "Override expired or already used.");
-    if (typeof window.iuSipDialNumber === "function") {
-      window.iuSipDialNumber(num);
-    }
-    iuPollMyOverrides();
-  };
-
-  window.iuPollMyOverrides = async function() {
-    const box = document.getElementById("iu-ov-status");
-    if (!box) return;
-    try {
-      const res = await fetch("/api/iusip/override/list", { cache: "no-store" });
-      if (!res.ok) return;
-      const data = await res.json();
-      const list = data.overrides || [];
-      const approved = list.find(x => x.status === "APPROVED");
-      const pending = list.find(x => x.status === "PENDING");
-      if (approved) {
-        box.innerHTML = `<button type="button" onclick="iuDialApprovedOverride(${approved.id}, '${approved.target_number}')" style="background:#10b981; color:#022c22; border:none; border-radius:5px; padding:5px 12px; font-weight:800; cursor:pointer; font-size:11px;">APPROVED: DIAL ${approved.target_number}</button>`;
-      } else if (pending) {
-        box.innerHTML = `<span style="color:#fbbf24; font-weight:700;">PENDING FM APPROVAL: ${pending.target_number}</span>`;
-      } else {
-        box.innerHTML = "";
-      }
-    } catch (e) {}
-  };
-
-  // 2. Native Baresip Local Daemon Bridge (http://127.0.0.1:8765)
-  let nativeOnline = false, lastState = "";
-
-  async function pollNative() {
-    mountOverrideBar();
-    try {
-      const r = await fetch("http://127.0.0.1:8765/status", { cache: "no-store" });
-      if (!r.ok) throw 0;
-      const st = await r.json();
-      nativeOnline = Boolean(st.registered);
-      const sEl = document.getElementById("wp-status");
-      const mEl = document.getElementById("wp-btn-mute");
-      const hEl = document.getElementById("wp-btn-hangup");
-      if (!sEl) return;
-      if (st.call_state && st.call_state !== "IDLE") {
-        sEl.innerHTML = `<strong style="color:#38bdf8;">${st.call_state} ${st.active_number || ""}</strong>`;
-        if (mEl) { mEl.style.display = "inline-block"; mEl.textContent = st.muted ? "UNMUTE" : "MUTE"; }
-        if (hEl) hEl.style.display = "inline-block";
-      } else if (nativeOnline) {
-        if (lastState !== "READY") {
-          sEl.innerHTML = "<strong style=\"color:#10b981;\">NATIVE AGENT READY (PCMA)</strong>";
-        }
-        if (mEl) mEl.style.display = "none";
-        if (hEl) hEl.style.display = "none";
-      }
-      lastState = (st.call_state === "IDLE" && nativeOnline) ? "READY" : st.call_state;
-    } catch (e) {
-      nativeOnline = false;
-    }
-  }
-
-  function hookDialers() {
-    if (window.iuSipDialNumber && !window.iuSipDialNumber.__nativeWrapped) {
-      const origDial = window.iuSipDialNumber;
-      const wrapped = async function(raw) {
-        if (!nativeOnline) return origDial(raw);
-        const cRes = await fetch("/api/iusip/next-callerid", { method: "POST" });
-        const cData = await cRes.json();
-        const num = String(raw).replace(/[^0-9]/g, "");
-        const cEl = document.getElementById("wp-cid");
-        if (cEl) cEl.textContent = `CID: ${cData.did} (${cData.used || 1}/${cData.cap || 90})`;
-        await fetch("http://127.0.0.1:8765/dial", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ number: num })
-        });
-        pollNative();
-      };
-      wrapped.__nativeWrapped = true;
-      window.iuSipDialNumber = wrapped;
-    }
-    if (window.iuSipToggleMute && !window.iuSipToggleMute.__nativeWrapped) {
-      const origMute = window.iuSipToggleMute;
-      const wrappedMute = async function() {
-        if (!nativeOnline) return origMute();
-        await fetch("http://127.0.0.1:8765/mute", { method: "POST" });
-        pollNative();
-      };
-      wrappedMute.__nativeWrapped = true;
-      window.iuSipToggleMute = wrappedMute;
-    }
-    if (window.iuSipHangup && !window.iuSipHangup.__nativeWrapped) {
-      const origHang = window.iuSipHangup;
-      const wrappedHang = async function() {
-        if (!nativeOnline) return origHang();
-        await fetch("http://127.0.0.1:8765/hangup", { method: "POST" });
-        pollNative();
-      };
-      wrappedHang.__nativeWrapped = true;
-      window.iuSipHangup = wrappedHang;
-    }
-  }
-
-  setInterval(() => { hookDialers(); pollNative(); }, 1000);
-  setInterval(iuPollMyOverrides, 4000);
-  document.addEventListener("DOMContentLoaded", () => { mountOverrideBar(); hookDialers(); pollNative(); });
-  setTimeout(() => { mountOverrideBar(); hookDialers(); pollNative(); }, 250);
-})();
-</script>
-<!-- IU_SIDEBAR_OVERRIDE_AND_APPROVALS -->
-<script>
-(function() {
-  if (window.__iuSidebarOverrideMounted) return;
-  window.__iuSidebarOverrideMounted = true;
-
-  function findSidebarContainer() {
-    const navs = document.querySelectorAll("aside, nav, .sidebar, #sidebar");
-    for (const n of navs) {
-      if (n.offsetHeight > 200) return n;
-    }
-    return document.body;
-  }
-
-  function mountSidebarOverride() {
-    const oldBar = document.getElementById("iu-override-bar");
-    if (oldBar) oldBar.remove();
-    if (document.getElementById("iu-sidebar-override")) return;
-
-    const host = findSidebarContainer();
-    const box = document.createElement("div");
-    box.id = "iu-sidebar-override";
-    box.style.cssText = "background:#0b132b; border:1px solid #f59e0b; border-radius:8px; padding:10px; margin:12px 8px; font-size:11px;";
-    box.innerHTML = `
-      <div style="color:#fbbf24; font-weight:800; margin-bottom:6px; letter-spacing:0.4px;">MANUAL DIAL OVERRIDE</div>
-      <input id="iu-ov-num" type="text" placeholder="Number (e.g. 0821234567)" style="width:100%; box-sizing:border-box; background:#0f172a; color:#fff; border:1px solid #334155; border-radius:5px; padding:5px 7px; margin-bottom:5px; font-size:11px;" />
-      <input id="iu-ov-reason" type="text" placeholder="Mandatory reason..." style="width:100%; box-sizing:border-box; background:#0f172a; color:#fff; border:1px solid #334155; border-radius:5px; padding:5px 7px; margin-bottom:6px; font-size:11px;" />
-      <button type="button" onclick="iuRequestOverride()" style="width:100%; background:#f59e0b; color:#1c1917; border:none; border-radius:5px; padding:6px; font-weight:800; cursor:pointer; font-size:11px;">REQUEST APPROVAL</button>
-      <div id="iu-ov-status" style="margin-top:6px; color:#94a3b8; font-size:11px;"></div>
-      <div id="iu-ov-approvals" style="margin-top:8px;"></div>
-    `;
-    const extHeader = Array.from(host.querySelectorAll("*")).find(el => /external links/i.test(el.textContent || "") && el.children.length === 0);
-    if (extHeader && extHeader.parentElement) {
-      extHeader.parentElement.insertAdjacentElement("afterend", box);
-    } else {
-      host.appendChild(box);
-    }
-    iuPollMyOverrides();
-  }
-
-  window.iuRequestOverride = async function() {
-    const num = (document.getElementById("iu-ov-num")?.value || "").trim();
-    const reason = (document.getElementById("iu-ov-reason")?.value || "").trim();
-    const res = await fetch("/api/iusip/override/request", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ target_number: num, reason: reason })
-    });
-    const data = await res.json();
-    if (!res.ok) return alert(data.error || "Request failed.");
-    document.getElementById("iu-ov-num").value = "";
-    document.getElementById("iu-ov-reason").value = "";
-    iuPollMyOverrides();
-  };
-
-  window.iuDecideOverride = async function(oid, decision) {
-    const res = await fetch("/api/iusip/override/" + oid + "/decide", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ decision })
-    });
-    if (!res.ok) {
-      const d = await res.json().catch(() => ({}));
-      return alert(d.error || "Failed to update override.");
-    }
-    iuPollMyOverrides();
-  };
-
-  window.iuDialApprovedOverride = async function(oid, num) {
-    const res = await fetch("/api/iusip/override/" + oid + "/consume", { method: "POST" });
-    const data = await res.json();
-    if (!res.ok) return alert(data.error || "Override expired or already used.");
-    if (typeof window.iuSipDialNumber === "function") {
-      window.iuSipDialNumber(num);
-    } else {
-      await fetch("http://127.0.0.1:8765/dial", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ number: num })
-      });
-    }
-    iuPollMyOverrides();
-  };
-
-  window.iuPollMyOverrides = async function() {
-    const box = document.getElementById("iu-ov-status");
-    const appBox = document.getElementById("iu-ov-approvals");
-    if (!box) return;
-    try {
-      const res = await fetch("/api/iusip/override/list", { cache: "no-store" });
-      if (!res.ok) return;
-      const data = await res.json();
-      const list = data.overrides || [];
-      const approved = list.find(x => x.status === "APPROVED");
-      const pending = list.find(x => x.status === "PENDING");
-      if (approved) {
-        box.innerHTML = `<button type="button" onclick="iuDialApprovedOverride(${approved.id}, '${approved.target_number}')" style="width:100%; background:#10b981; color:#022c22; border:none; border-radius:5px; padding:6px; font-weight:800; cursor:pointer; font-size:11px;">APPROVED: DIAL ${approved.target_number}</button>`;
-      } else if (pending) {
-        box.innerHTML = `<span style="color:#fbbf24; font-weight:700;">PENDING ${pending.approver_role}: ${pending.target_number}</span>`;
-      } else {
-        box.innerHTML = "";
-      }
-
-      const pendApprovals = data.pending_approvals || [];
-      if (appBox) {
-        if (!pendApprovals.length) {
-          appBox.innerHTML = "";
-        } else {
-          appBox.innerHTML = `<div style="border-top:1px solid #334155; padding-top:6px; color:#38bdf8; font-weight:800; margin-bottom:4px;">APPROVAL QUEUE (${pendApprovals.length})</div>` +
-            pendApprovals.map(p => `
-              <div style="background:#0f172a; border:1px solid #334155; border-radius:5px; padding:6px; margin-bottom:5px;">
-                <div style="color:#f8fafc; font-weight:700;">${p.requester} (${p.requester_role})</div>
-                <div style="color:#fbbf24;">${p.target_number} · ${p.time}</div>
-                <div style="color:#cbd5e1; margin:3px 0;">${p.reason}</div>
-                <div style="display:flex; gap:4px;">
-                  <button type="button" onclick="iuDecideOverride(${p.id}, 'APPROVED')" style="flex:1; background:#10b981; color:#022c22; border:none; border-radius:4px; padding:4px; font-weight:800; cursor:pointer; font-size:10px;">APPROVE</button>
-                  <button type="button" onclick="iuDecideOverride(${p.id}, 'REJECTED')" style="flex:1; background:#ef4444; color:#fff; border:none; border-radius:4px; padding:4px; font-weight:800; cursor:pointer; font-size:10px;">REJECT</button>
-                </div>
-              </div>
-            `).join("");
-        }
-      }
-    } catch (e) {}
-  };
-
-  setInterval(iuPollMyOverrides, 4000);
-  document.addEventListener("DOMContentLoaded", mountSidebarOverride);
-  setTimeout(mountSidebarOverride, 300);
-})();
-</script>
-<!-- IU_GLOBAL_DAILY_FOCUS_AND_WEBPHONE -->
-<script>
-(function() {
-  if (window.__iuGlobalFocusLoaded) return;
-  window.__iuGlobalFocusLoaded = true;
-
-  // Global Error Reporter -> immediately logs to Root Console
-  window.iuReportError = function(source, message, details) {
-    try {
-      fetch("/api/root/log-error", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          source: source || "FRONTEND",
-          message: String(message || "Unknown error"),
-          details: String(details || ""),
-          url: window.location.pathname
-        })
-      }).catch(() => {});
-    } catch (e) {}
-  };
-
-  window.addEventListener("error", (ev) => {
-    window.iuReportError("JS_ERROR", ev.message || "Script error", `${ev.filename || ""}:${ev.lineno || ""}`);
-  });
-  window.addEventListener("unhandledrejection", (ev) => {
-    window.iuReportError("PROMISE_REJECTION", String(ev.reason || "Unhandled rejection"), "");
-  });
-
-  // A. Daily Focus sync & forced daily update for HR Desk / Directors on 1st sign-in
-  async function syncDailyFocus() {
-    try {
-      const r = await fetch("/api/daily-focus", { cache: "no-store" });
-      if (!r.ok) return;
-      const d = await r.json();
-      document.querySelectorAll("div, span, p").forEach(el => {
-        if (el.textContent && el.textContent.includes("DAILY FOCUS:") && el.children.length <= 2) {
-          el.innerHTML = `<strong style="color:#38bdf8;">DAILY FOCUS:</strong> ${d.message}`;
-        }
-      });
-      if (d.can_edit && !d.is_set_today && !document.getElementById("iu-daily-focus-modal")) {
-        const modal = document.createElement("div");
-        modal.id = "iu-daily-focus-modal";
-        modal.style.cssText = "position:fixed; inset:0; background:rgba(2,6,23,0.88); z-index:99999; display:flex; align-items:center; justify-content:center;";
-        modal.innerHTML = `
-          <div style="background:#0f172a; border:2px solid #f59e0b; border-radius:12px; padding:22px; width:480px; max-width:92vw; color:#f8fafc;">
-            <div style="color:#fbbf24; font-weight:800; font-size:15px; margin-bottom:6px;">MANDATORY DAILY FOCUS UPDATE</div>
-            <div style="color:#cbd5e1; font-size:12px; margin-bottom:12px;">First HR Desk / Director sign-in of the day detected. Set today's floor-wide Daily Focus to unlock the workspace:</div>
-            <textarea id="iu-df-input" rows="3" style="width:100%; box-sizing:border-box; background:#020617; color:#fff; border:1px solid #38bdf8; border-radius:6px; padding:10px; font-size:13px; margin-bottom:12px;">${d.message}</textarea>
-            <button type="button" id="iu-df-save" style="width:100%; background:#10b981; color:#022c22; border:none; border-radius:6px; padding:10px; font-weight:800; cursor:pointer; font-size:13px;">PUBLISH TODAY'S DAILY FOCUS</button>
-          </div>
-        `;
-        document.body.appendChild(modal);
-        document.getElementById("iu-df-save").onclick = async () => {
-          const msg = (document.getElementById("iu-df-input").value || "").trim();
-          const res = await fetch("/api/daily-focus", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ message: msg })
-          });
-          if (!res.ok) {
-            const err = await res.json().catch(() => ({}));
-            window.iuReportError("DAILY_FOCUS", err.error || "Failed to save Daily Focus", "");
-            return alert(err.error || "Failed to save Daily Focus.");
-          }
-          modal.remove();
-          syncDailyFocus();
-        };
-      }
-    } catch (e) {}
-  }
-
-  // B. Dock WebPhone in Left Sidebar with original dark theme & exact stacked layout
-  function dockWebphoneToSidebar() {
-    const wp = document.getElementById("iu-webphone-bar");
-    if (!wp || wp.dataset.dockedV2 === "1") return;
-    const sidebar = document.querySelector("aside, nav, .sidebar, #sidebar");
-    if (!sidebar) return;
-    wp.dataset.dockedV2 = "1";
-    wp.style.cssText = "background:#0b132b; border:1px solid #10b981; border-radius:8px; padding:10px; margin:8px; font-size:11px; display:flex; flex-direction:column; gap:5px;";
-
-    const existingCid = document.getElementById("wp-cid")?.textContent?.trim() || "CID: Standby";
-    const existingStatus = document.getElementById("wp-status")?.textContent?.trim() || "READY (SIP/38215)";
-
-    wp.innerHTML = `
-      <div style="color:#10b981; font-weight:800; font-size:12px; letter-spacing:0.4px;">I - SIP - U WebPHONE</div>
-      <div id="wp-status" style="color:#34d399; font-weight:700; font-size:11px;">${existingStatus}</div>
-      <div id="wp-cid" style="color:#38bdf8; font-size:11px; font-weight:600;">${existingCid}</div>
-      <div style="display:flex; gap:6px; margin-top:4px;">
-        <button id="wp-btn-mute" type="button" onclick="iuSipToggleMute()" style="flex:1; background:#1e293b; color:#f8fafc; border:1px solid #475569; border-radius:5px; padding:5px 6px; font-weight:700; cursor:pointer; font-size:11px;">Mute</button>
-        <button id="wp-btn-hangup" type="button" onclick="iuSipHangup()" style="flex:1; background:#dc2626; color:#fff; border:none; border-radius:5px; padding:5px 6px; font-weight:700; cursor:pointer; font-size:11px;">Hang up</button>
-      </div>
-    `;
-
-    const trackEl = Array.from(sidebar.querySelectorAll("*")).find(el => /TRACK A|SALES FLOOR/i.test(el.textContent || "") && el.children.length === 0);
-    if (trackEl && trackEl.parentElement) {
-      trackEl.parentElement.insertBefore(wp, trackEl);
-    } else {
-      sidebar.prepend(wp);
-    }
-  }
-
-  // C. Preflight-free Native Baresip Dial / Mute / Hangup (text/plain avoids HTTPS->localhost CORS preflight block)
-  function lockNativeDial() {
-    if (!window.iuSipDialNumber || !window.iuSipDialNumber.__iuNativeV2) {
-      const wrapped = async function(raw) {
-        const num = String(raw || "").replace(/[^0-9]/g, "");
-        if (!num) return;
-        try {
-          const cRes = await fetch("/api/iusip/next-callerid", { method: "POST" });
-          const cData = await cRes.json().catch(() => ({}));
-          const cEl = document.getElementById("wp-cid");
-          if (cEl && cData.did) cEl.textContent = `CID: ${cData.did} (${cData.used || 1}/${cData.cap || 90})`;
-          const dRes = await fetch("http://127.0.0.1:8765/dial", {
-            method: "POST",
-            headers: { "Content-Type": "text/plain" },
-            body: JSON.stringify({ number: num })
-          });
-          if (!dRes.ok) {
-            const msg = `Native Agent HTTP ${dRes.status} dialing ${num}`;
-            window.iuReportError("IU_SIP_AGENT", msg, "");
-            alert("Native Softphone Agent is not registered. Logged to Root Console.");
-          }
-        } catch (e) {
-          window.iuReportError("IU_SIP_AGENT", "Cannot reach local IU-SIP Native Agent (127.0.0.1:8765)", String(e));
-          alert("Cannot reach local IU-SIP Native Agent (127.0.0.1:8765). Error logged to Root Console.");
-        }
-      };
-      wrapped.__iuNativeV2 = true;
-      window.iuSipDialNumber = wrapped;
-    }
-
-    window.iuSipToggleMute = async function() {
-      try {
-        await fetch("http://127.0.0.1:8765/mute", { method: "POST", headers: { "Content-Type": "text/plain" }, body: "{}" });
-      } catch (e) { window.iuReportError("IU_SIP_AGENT", "Mute failed", String(e)); }
-    };
-
-    window.iuSipHangup = async function() {
-      try {
-        await fetch("http://127.0.0.1:8765/hangup", { method: "POST", headers: { "Content-Type": "text/plain" }, body: "{}" });
-      } catch (e) { window.iuReportError("IU_SIP_AGENT", "Hangup failed", String(e)); }
-    };
-  }
-
-  document.addEventListener("DOMContentLoaded", () => { syncDailyFocus(); dockWebphoneToSidebar(); lockNativeDial(); });
-  setTimeout(() => { syncDailyFocus(); dockWebphoneToSidebar(); lockNativeDial(); }, 300);
-  setInterval(lockNativeDial, 1500);
-})();
-</script>
-<!-- IU_GLOBAL_WORKSPACE_THEME -->
-<script>
-(function() {
-  if (window.__iuGlobalThemeLoaded) return;
-  window.__iuGlobalThemeLoaded = true;
-
-  function applyGlobalWorkspacePolish() {
-    // A. Standardize Employee Status Banner to CorePoint navy/blue theme on every workspace
-    const bathBtn = Array.from(document.querySelectorAll("button, a")).find(el => /Bathroom Break/i.test(el.textContent || ""));
-    if (bathBtn) {
-      let bar = bathBtn.parentElement;
-      while (bar && bar !== document.body && !/HRS:|BUSY|EXIT/i.test(bar.textContent || "")) {
-        bar = bar.parentElement;
-      }
-      if (bar && bar !== document.body) {
-        bar.style.setProperty("background", "#0b132b", "important");
-        bar.style.setProperty("border", "1px solid #1d4ed8", "important");
-      }
-    }
-
-    // B. Auto-inject Client Note Trail on Closer & downstream workspaces whenever a client phone number is present
-    if (!window.location.pathname.includes("lead-gen") && !document.getElementById("iu-client-note-trail")) {
-      const phoneEl = document.querySelector("input[name*='phone'], input[name*='mobile'], input[readonly][value^='0'], input[readonly][value^='27']");
-      const phoneVal = (phoneEl?.value || "").replace(/[^0-9]/g, "");
-      if (phoneVal.length >= 9) {
-        fetch("/api/client-notes/" + encodeURIComponent(phoneVal), { cache: "no-store" })
-          .then(r => r.ok ? r.json() : null)
-          .then(data => {
-            const notes = data?.notes || [];
-            if (!notes.length) return;
-            const hostCard = phoneEl.closest("form, .card, section, div[style*='border']") || phoneEl.parentElement;
-            if (!hostCard || document.getElementById("iu-client-note-trail")) return;
-            const trail = document.createElement("div");
-            trail.id = "iu-client-note-trail";
-            trail.style.cssText = "margin-top:12px; background:#0f172a; border:1px solid #f59e0b; border-radius:8px; padding:10px 12px; font-size:12px;";
-            trail.innerHTML = `<div style="color:#fbbf24; font-weight:800; font-size:11px; margin-bottom:6px; letter-spacing:0.4px;">CLIENT NOTE TRAIL (STARTED AT LEAD GEN)</div>` +
-              notes.map(n => `
-                <div style="padding:6px 8px; background:#020617; border-left:3px solid #38bdf8; border-radius:4px; margin-bottom:5px;">
-                  <div style="color:#94a3b8; font-size:10px;"><strong>${n.author}</strong> (${n.role}) · ${n.ts} ${n.callback_at ? `<span style="color:#38bdf8; font-weight:700;">· CALLBACK: ${n.callback_at}</span>` : ""}</div>
-                  <div style="color:#f8fafc; margin-top:2px;">${n.notes}</div>
-                </div>
-              `).join("");
-            hostCard.appendChild(trail);
-          })
-          .catch(() => {});
-      }
-    }
-  }
-
-  document.addEventListener("DOMContentLoaded", () => setTimeout(applyGlobalWorkspacePolish, 450));
-  setTimeout(applyGlobalWorkspacePolish, 500);
-})();
-</script>
+  <!-- Bottom Centre Breathing Bright Neon Red IU Branding -->
+  <div class="landing-iu-bottom">
+    <img src="/static/img/intelligence_uncensored_logo.png" alt="Intelligence Uncensored" class="landing-iu-red-logo" onerror="this.onerror=null; this.src='/static/img/me_water.png';" />
+    <span class="landing-iu-red-text">INTELLIGENCE UNCENSORED</span>
+  </div>
 
   <!-- FORGOT PASSKEY MODAL -->
-  <div id="forgotPwdModal" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); width:90%; max-width:440px; background:#0f172a; border:2px solid #38bdf8; border-radius:12px; padding:22px; box-shadow:0 15px 45px rgba(0,0,0,0.85); z-index:10000; box-sizing:border-box;">
-    <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #1e293b; padding-bottom:10px; margin-bottom:14px;">
-      <h3 style="color:#f8fafc; font-size:15px; font-weight:900; margin:0; display:flex; align-items:center; gap:6px;">
-        🔑 Request Passkey Reset
-      </h3>
-      <button type="button" onclick="closeForgotPwdModal()" style="background:none; border:none; color:#94a3b8; font-size:16px; cursor:pointer; font-weight:bold;">✕</button>
+  <div id="forgotPwdModal" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); background:#000000; border:2px solid #0088ff; border-radius:12px; padding:22px; width:400px; max-width:90vw; box-shadow:0 0 35px rgba(0,136,255,0.4); z-index:10000;">
+    <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(0,136,255,0.3); padding-bottom:8px; margin-bottom:14px;">
+      <h3 style="color:#0088ff; font-family:'Orbitron', sans-serif; font-size:13px; font-weight:900; margin:0;">OPERATOR PASSKEY RESET REQUEST</h3>
+      <button type="button" onclick="closeForgotPwdModal()" style="background:transparent; border:none; color:#0088ff; font-size:18px; cursor:pointer;">&times;</button>
     </div>
-    <p style="color:#94a3b8; font-size:12px; margin:0 0 12px; line-height:1.4;">
-      Submit a notification directly to <strong>HR and Directors (Tashreeq & Faiyaz)</strong> to reset your access passkey.
-    </p>
-    <div style="display:flex; flex-direction:column; gap:10px;">
-      <div>
-        <label style="display:block; color:#cbd5e1; font-size:11px; font-weight:800; margin-bottom:4px;">Operator Username</label>
-        <input type="text" id="resetUsername" placeholder="e.g. saafiyah.crm1 or your account username" style="width:100%; box-sizing:border-box; background:#1e293b; color:#fff; border:1px solid #334155; border-radius:6px; padding:8px 10px; font-size:12px;" />
-      </div>
-      <div>
-        <label style="display:block; color:#cbd5e1; font-size:11px; font-weight:800; margin-bottom:4px;">Workstation / Note (Optional)</label>
-        <input type="text" id="resetNotes" placeholder="e.g. Desk-CZC54025T1 or Laptop" style="width:100%; box-sizing:border-box; background:#1e293b; color:#fff; border:1px solid #334155; border-radius:6px; padding:8px 10px; font-size:12px;" />
-      </div>
-      <div id="resetFeedback" style="display:none; font-size:11.5px; padding:8px; border-radius:6px;"></div>
-      <button type="button" id="btnSubmitReset" onclick="submitPasswordResetRequest()" style="background:#0284c7; color:#fff; border:none; border-radius:6px; padding:10px; font-weight:900; font-size:12px; cursor:pointer; margin-top:4px;">
-        📩 SUBMIT REQUEST TO HR & DIRECTORS
+    <div style="font-size:11.5px; color:#94a3b8; line-height:1.5; margin-bottom:12px;">
+      Submit an operational passkey reset notification directly to HR and Executive Directors. Upon verification, your workstation passkey will be reset and you will be prompted to enter your confidential personal password.
+    </div>
+    <form id="forgotPwdForm" onsubmit="submitForgotPwd(event)">
+      <label>Your Registered Username *</label>
+      <input type="text" id="resetUsername" required placeholder="e.g. saafiyah.crm1.cp01" />
+      
+      <label>Reason / Station Location (Optional)</label>
+      <input type="text" id="resetNotes" placeholder="e.g. Floor Lap 01 - Forgotten password" />
+      
+      <div id="resetFeedback" style="display:none; padding:8px; border-radius:6px; font-size:11.5px; margin-bottom:10px;"></div>
+
+      <button type="submit" id="btnSubmitReset" class="btn-login" style="padding:10px; font-size:12px;">
+        TRANSMIT RESET REQUEST &rarr;
       </button>
-    </div>
+    </form>
   </div>
-  <div id="forgotBackdrop" onclick="closeForgotPwdModal()" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.7); z-index:9999;"></div>
+  <div id="modalBackdrop" onclick="closeForgotPwdModal()" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); z-index:9999;"></div>
 
   <script>
     function togglePasswordVisibility() {
-      const pwd = document.getElementById('loginPassword');
-      const eyeOpen = document.getElementById('svgEyeOpen');
-      const eyeClosed = document.getElementById('svgEyeClosed');
-      if (pwd.type === 'password') {
-        pwd.type = 'text';
-        eyeOpen.style.display = 'none';
-        eyeClosed.style.display = 'block';
+      const input = document.getElementById('loginPassword');
+      const openIcon = document.getElementById('svgEyeOpen');
+      const closedIcon = document.getElementById('svgEyeClosed');
+      if (!input || !openIcon || !closedIcon) return;
+      if (input.type === 'password') {
+        input.type = 'text';
+        openIcon.style.display = 'none';
+        closedIcon.style.display = 'block';
       } else {
-        pwd.type = 'password';
-        eyeOpen.style.display = 'block';
-        eyeClosed.style.display = 'none';
+        input.type = 'password';
+        openIcon.style.display = 'block';
+        closedIcon.style.display = 'none';
       }
     }
 
     function openForgotPwdModal() {
-      const curUser = document.querySelector('input[name="username"]')?.value || '';
-      if (curUser) {
-        document.getElementById('resetUsername').value = curUser;
-      }
-      document.getElementById('resetFeedback').style.display = 'none';
-      document.getElementById('forgotBackdrop').style.display = 'block';
+      document.getElementById('modalBackdrop').style.display = 'block';
       document.getElementById('forgotPwdModal').style.display = 'block';
+      document.getElementById('resetFeedback').style.display = 'none';
     }
 
     function closeForgotPwdModal() {
-      document.getElementById('forgotBackdrop').style.display = 'none';
+      document.getElementById('modalBackdrop').style.display = 'none';
       document.getElementById('forgotPwdModal').style.display = 'none';
     }
 
-    async function submitPasswordResetRequest() {
-      const username = (document.getElementById('resetUsername')?.value || '').trim();
-      const notes = (document.getElementById('resetNotes')?.value || '').trim();
+    async function submitForgotPwd(e) {
+      e.preventDefault();
+      const uname = document.getElementById('resetUsername').value.trim();
+      const notes = document.getElementById('resetNotes').value.trim();
       const fb = document.getElementById('resetFeedback');
       const btn = document.getElementById('btnSubmitReset');
-
-      if (!username) {
-        fb.style.display = 'block';
-        fb.style.background = 'rgba(239,68,68,0.15)';
-        fb.style.color = '#ef4444';
-        fb.style.border = '1px solid #ef4444';
-        fb.textContent = 'Please enter your username.';
-        return;
-      }
+      if (!uname) return;
 
       btn.disabled = true;
-      btn.textContent = 'SUBMITTING...';
+      btn.textContent = 'TRANSMITTING...';
 
       try {
         const res = await fetch('/api/password_reset/request', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username: username, notes: notes })
+          body: JSON.stringify({ username: uname, notes: notes })
         });
         const d = await res.json();
         fb.style.display = 'block';
         if (d.success) {
-          fb.style.background = 'rgba(16,185,129,0.15)';
-          fb.style.color = '#10b981';
+          fb.style.background = 'rgba(16, 185, 129, 0.15)';
           fb.style.border = '1px solid #10b981';
-          fb.textContent = '✓ Reset request sent to HR and Directors! An administrator will assist you shortly.';
+          fb.style.color = '#10b981';
+          fb.textContent = '✓ ' + d.message;
           setTimeout(closeForgotPwdModal, 2500);
         } else {
-          fb.style.background = 'rgba(239,68,68,0.15)';
-          fb.style.color = '#ef4444';
+          fb.style.background = 'rgba(239, 68, 68, 0.15)';
           fb.style.border = '1px solid #ef4444';
-          fb.textContent = d.error || 'Submission failed.';
+          fb.style.color = '#ef4444';
+          fb.textContent = d.error || 'Failed to dispatch reset request.';
         }
       } catch (err) {
         fb.style.display = 'block';
-        fb.style.background = 'rgba(239,68,68,0.15)';
+        fb.style.background = 'rgba(239, 68, 68, 0.15)';
         fb.style.color = '#ef4444';
         fb.textContent = 'Network error: ' + err.message;
       } finally {
         btn.disabled = false;
-        btn.textContent = '📩 SUBMIT REQUEST TO HR & DIRECTORS';
+        btn.textContent = 'TRANSMIT RESET REQUEST →';
       }
     }
   </script>
-
 </body>
 </html>

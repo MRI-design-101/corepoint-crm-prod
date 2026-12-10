@@ -13,13 +13,13 @@
     .grid2 { display:grid; grid-template-columns:1.2fr 1fr; gap:16px; }
     table { width:100%; border-collapse:collapse; font-size:13px; }
     th, td { text-align:left; padding:8px 10px; border-bottom:1px solid #1e293b; }
-    th { color:#38bdf8; font-size:11px; text-transform:uppercase; }
+    th { color:#0088ff; font-size:11px; text-transform:uppercase; }
   </style>
 </head>
 <body>
   <div class="top">
     <div>
-      <div style="color:#38bdf8; font-size:20px; font-weight:900; letter-spacing:0.5px;">I - SIPing - U · LIVE FLOOR WALLBOARD</div>
+      <div style="color:#0088ff; font-size:20px; font-weight:900; letter-spacing:0.5px;">I - SIPing - U · LIVE FLOOR WALLBOARD</div>
       <div style="color:#94a3b8; font-size:12px;">Real-Time Auto-Dialer Pacing · Asterisk AMD Telemetry · Agent Leaderboard</div>
     </div>
     <div style="text-align:right;">
@@ -30,14 +30,14 @@
 
   <div class="grid4">
     <div class="card"><div class="kpi-lbl">LIVE ACTIVE CALLS</div><div id="kpi-active" class="kpi-val" style="color:#10b981;">0</div></div>
-    <div class="card"><div class="kpi-lbl">AMD HUMAN / MACHINE</div><div id="kpi-amd" class="kpi-val" style="color:#38bdf8;">0 / 0</div><div id="kpi-amd-pct" style="color:#94a3b8; font-size:11px;">0.0% Machine Filtered</div></div>
+    <div class="card"><div class="kpi-lbl">AMD HUMAN / MACHINE</div><div id="kpi-amd" class="kpi-val" style="color:#0088ff;">0 / 0</div><div id="kpi-amd-pct" style="color:#94a3b8; font-size:11px;">0.0% Machine Filtered</div></div>
     <div class="card"><div class="kpi-lbl">LOGGED CALLS / CALLBACKS</div><div id="kpi-calls" class="kpi-val" style="color:#fbbf24;">0 / 0</div></div>
     <div class="card"><div class="kpi-lbl">PENDING OVERRIDES / ERRORS</div><div id="kpi-gov" class="kpi-val" style="color:#f87171;">0 / 0</div></div>
   </div>
 
   <div class="grid2">
     <div class="card">
-      <div class="kpi-lbl" style="margin-bottom:10px; color:#38bdf8;">TODAY'S AGENT LEADERBOARD</div>
+      <div class="kpi-lbl" style="margin-bottom:10px; color:#0088ff;">TODAY'S AGENT LEADERBOARD</div>
       <table>
         <thead><tr><th>Agent</th><th>Role</th><th>Logged Calls</th><th>Callbacks</th></tr></thead>
         <tbody id="wb-leaderboard"><tr><td colspan="4" style="color:#64748b;">Waiting for floor activity...</td></tr></tbody>
@@ -71,7 +71,7 @@
 
         const lb = document.getElementById("wb-leaderboard");
         lb.innerHTML = d.leaderboard.length
-          ? d.leaderboard.map(a => `<tr><td><strong>${a.agent}</strong></td><td>${a.role}</td><td style="color:#10b981; font-weight:800;">${a.calls}</td><td style="color:#38bdf8;">${a.callbacks}</td></tr>`).join("")
+          ? d.leaderboard.map(a => `<tr><td><strong>${a.agent}</strong></td><td>${a.role}</td><td style="color:#10b981; font-weight:800;">${a.calls}</td><td style="color:#0088ff;">${a.callbacks}</td></tr>`).join("")
           : `<tr><td colspan="4" style="color:#64748b;">No calls logged yet today.</td></tr>`;
 
         const ch = document.getElementById("wb-channels");

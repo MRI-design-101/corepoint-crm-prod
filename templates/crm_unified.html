@@ -1,0 +1,493 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="page-header">
+  <div>
+    <div class="page-title" style="font-family:'Orbitron', sans-serif; font-size:20px; font-weight:900; color:#0088ff; letter-spacing:1px;">
+      CRM Operations Master Suite &middot; Unified Pipeline Lifecycle
+    </div>
+    <div class="page-sub">
+      Consolidated Master CRM Workspace: Intake &amp; Welcome Flagging (CRM1), 6-Day COB Triage (CRM2), 17.2 Proposals &amp; DHS (CRM3), Legal Sign-off (Final) &amp; PDA Reconciliation.
+    </div>
+  </div>
+</div>
+
+<!-- IN-PAGE GLOBAL CLIENT SEARCH BAR (ACROSS ALL CRM LEVELS) -->
+<div class="card" style="border:1px solid #0088ff; background:#000000; box-shadow:0 0 20px rgba(0, 136, 255, 0.2); padding:14px; margin-bottom:16px;">
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+    <div style="flex:1; min-width:280px; position:relative;">
+      <input type="text" id="crmLiveFilter" oninput="filterCrmUnifiedQueues(this.value)" placeholder="🔍 Search All CRM Levels (Client Name, SA ID, App #, Phone, Stage)..." style="width:100%; box-sizing:border-box; background:#020612; border:1.5px solid #0088ff; border-radius:8px; padding:10px 14px; color:#fff; font-size:13px; font-weight:700; box-shadow:0 0 12px rgba(0,136,255,0.25); outline:none;" />
+    </div>
+    <div style="display:flex; gap:8px;">
+      <button type="button" onclick="document.getElementById('crmLiveFilter').value=''; filterCrmUnifiedQueues('');" class="btn btn-sm btn-outline">CLEAR</button>
+      <button type="button" onclick="document.getElementById('globalClientSearchInput').focus();" class="btn btn-sm">GLOBAL DIRECTORY ↗</button>
+    </div>
+  </div>
+  <div style="font-size:10.5px; color:#94a3b8; margin-top:6px;">
+    Live filtering active across all CRM stages. Every action requires a verified mandatory Date &amp; Time timestamp.
+  </div>
+</div>
+
+<!-- CRM MASTER PIPELINE STAGE SWITCHER -->
+<div class="card" style="border:1px solid rgba(0, 136, 255, 0.45); background:#000000; margin-bottom:18px; padding:10px 14px;">
+  <div style="display:flex; align-items:center; gap:8px; overflow-x:auto; flex-wrap:wrap;">
+    <span style="font-family:'Orbitron', sans-serif; font-size:10px; font-weight:900; color:#0088ff; letter-spacing:1px; margin-right:4px;">STAGES:</span>
+    <button type="button" onclick="switchCrmTab('all')" id="tabBtn-all" class="screen-tab {% if active_tab == 'all' %}active{% endif %}">
+      ALL QUEUES ({{ total_accounts_count }})
+    </button>
+    <button type="button" onclick="switchCrmTab('crm1')" id="tabBtn-crm1" class="screen-tab {% if active_tab == 'crm1' %}active{% endif %}">
+      CRM 1 &middot; Welcome &amp; Intake ({{ crm1_count }})
+    </button>
+    <button type="button" onclick="switchCrmTab('crm2')" id="tabBtn-crm2" class="screen-tab {% if active_tab == 'crm2' %}active{% endif %}">
+      CRM 2 &middot; 6-Day COB Triage SLA ({{ crm2_count }})
+    </button>
+    <button type="button" onclick="switchCrmTab('crm3')" id="tabBtn-crm3" class="screen-tab {% if active_tab == 'crm3' %}active{% endif %}">
+      CRM 3 &middot; 17.2 &amp; DHS Proposals ({{ crm3_count }})
+    </button>
+    <button type="button" onclick="switchCrmTab('crm_final')" id="tabBtn-crm_final" class="screen-tab {% if active_tab == 'crm_final' %}active{% endif %}">
+      CRM FINAL &middot; Legal Orders &amp; PDA ({{ crm_final_count }})
+    </button>
+    <button type="button" onclick="switchCrmTab('pda_recon')" id="tabBtn-pda_recon" class="screen-tab {% if active_tab == 'pda_recon' %}active{% endif %}" style="color:#10b981; border-color:rgba(16,185,129,0.4);">
+      PDA RECONCILIATION &amp; AM NOTES ({{ ledger_accounts|length }})
+    </button>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- STAGE 1: CRM 1 (WELCOME CALL, INTAKE & FLAGGING GATE)        -->
+<!-- ============================================================ -->
+<div id="section-crm1" class="crm-stage-section" style="{% if active_tab not in ['all', 'crm1'] %}display:none;{% endif %} margin-bottom:20px;">
+  {% if staging_leads %}
+  <div class="card" style="border:1.5px solid #f59e0b; background:#000000; box-shadow:0 0 20px rgba(245,158,11,0.25); margin-bottom:16px;">
+    <div class="card-title" style="color:#f59e0b; display:flex; justify-content:space-between; align-items:center;">
+      <span>Floor Manager Accepted Staging Buffer ({{ staging_leads|length }} Awaiting Welcome Call &amp; Finwise App #)</span>
+      <span class="badge" style="background:#f59e0b; color:#000; font-weight:900;">AWAITING INTAKE</span>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Closed At</th>
+          <th>Client &amp; Contact</th>
+          <th>13-Digit SA ID</th>
+          <th>Senior Consultant</th>
+          <th>Finwise App # *</th>
+          <th>Action Date &amp; Time (Mandatory) *</th>
+          <th>Welcome Call *</th>
+          <th>Promote</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for l in staging_leads %}
+        <tr class="crm-row">
+          <td>{{ l.updated_at.strftime('%d %b %H:%M') }}</td>
+          <td><strong>{{ l.prospect_name }} {{ l.prospect_surname }}</strong><br/><span style="color:#0088ff;">{{ l.contact_number }}</span></td>
+          <form method="POST" action="{{ url_for('crm1_promote_lead', lead_id=l.id) }}">
+            <td><input type="text" name="id_number" value="{{ l.id_number or '' }}" maxlength="13" placeholder="13-digit SA ID" style="width:125px;" /></td>
+            <td><span style="color:#38bdf8;">{{ l.closer_user.full_name if l.closer_user else 'Sales Floor' }}</span></td>
+            <td><input type="text" name="applicant_number" value="{{ l.prelim_app_number }}" placeholder="FW-2026-XXXX" required style="width:125px;" /></td>
+            <td>
+              <input type="datetime-local" name="action_datetime" value="{{ sast_now.strftime('%Y-%m-%dT%H:%M') }}" required style="font-size:11px; padding:4px 6px; width:155px; background:#000; color:#fff; border:1px solid rgba(0,136,255,0.4);" />
+            </td>
+            <td>
+              <label style="display:flex; align-items:center; gap:5px; text-transform:none; color:#10b981; margin:0; font-weight:800;">
+                <input type="checkbox" name="welcome_call_done" value="1" required style="width:auto;" /> Verified
+              </label>
+            </td>
+            <td>
+              <button type="submit" class="btn btn-sm">VERIFY &amp; PUSH</button>
+            </td>
+          </form>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+
+  <!-- Direct Finwise Intake Form -->
+  <div class="card" style="border:1px solid rgba(0, 136, 255, 0.45); background:#000000; margin-bottom:16px;">
+    <div class="card-title">Direct Finwise Application Capture &middot; Mandatory Timestamp</div>
+    <form method="POST" action="{{ url_for('crm_master_view') }}" class="form-grid">
+      <div><label>Action Date &amp; Time *</label><input type="datetime-local" name="action_datetime" value="{{ sast_now.strftime('%Y-%m-%dT%H:%M') }}" required /></div>
+      <div><label>Sale Date *</label><input type="date" name="sale_date" value="{{ sast_now.strftime('%Y-%m-%d') }}" required /></div>
+      <div><label>Client First Name *</label><input type="text" name="client_name" required placeholder="First Name" /></div>
+      <div><label>Client Surname *</label><input type="text" name="client_surname" required placeholder="Surname" /></div>
+      <div><label>13-Digit SA ID</label><input type="text" name="id_number" maxlength="13" placeholder="13 digits" style="font-family:monospace;" /></div>
+      <div><label>Finwise App # *</label><input type="text" name="applicant_number" placeholder="FW-2026-XXXX" required /></div>
+      <div>
+        <label>Assigned Senior Consultant</label>
+        <select name="assigned_closer_id">
+          <option value="">-- Select Senior Consultant --</option>
+          {% for c in closers %}
+            <option value="{{ c.id }}">{{ c.full_name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label>Disposition</label>
+        <select name="lead_disposition">
+          <option value="PROCEED">PROCEED → CRM 2</option>
+          <option value="ANSWER">ANSWER</option>
+          <option value="DECLINED">DECLINED</option>
+        </select>
+      </div>
+      <div style="grid-column: span 2;">
+        <button type="submit" class="btn" style="width:100%; margin-top:4px;">CAPTURE CLIENT FILE &rarr;</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- STAGE 2: CRM 2 (FORM 17.1, DOC & 6-DAY RSA COB SLA)          -->
+<!-- ============================================================ -->
+<div id="section-crm2" class="crm-stage-section" style="{% if active_tab not in ['all', 'crm2'] %}display:none;{% endif %} margin-bottom:20px;">
+  <div class="card" style="border:1px solid rgba(0, 136, 255, 0.45); background:#000000; box-shadow:0 0 20px rgba(0, 136, 255, 0.18);">
+    <div class="card-title" style="display:flex; justify-content:space-between; align-items:center;">
+      <span>CRM 2 &middot; Form 17.1, DOC &amp; 6-Day RSA COB SLA Queue ({{ crm2_accounts|length }})</span>
+      <span class="badge b-blue">STAGE 2</span>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>App # &amp; Client</th>
+          <th>Form 17.1</th>
+          <th>DOC Status</th>
+          <th>COB Status</th>
+          <th>6-Day RSA COB SLA</th>
+          <th>Action Date &amp; Time (Mandatory) *</th>
+          <th>Resolution Note</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for a in crm2_accounts %}
+        {% set rem = business_days_remaining(a.cob_sla_expiry) %}
+        <tr class="crm-row" style="{% if rem is not none and rem < 0 %}background: rgba(239, 68, 68, 0.08);{% endif %}">
+          <td>
+            <strong>{{ a.applicant_number }}</strong><br/>
+            {{ a.client_name }} {{ a.client_surname }}
+          </td>
+          <form method="POST" action="{{ url_for('crm2_update', account_id=a.id) }}">
+            <input type="hidden" name="row_version" value="{{ a.row_version }}" />
+            <td>
+              <select name="status_171">
+                <option value="PENDING" {% if a.status_171 == 'PENDING' %}selected{% endif %}>PENDING</option>
+                <option value="COMPLETED" {% if a.status_171 == 'COMPLETED' %}selected{% endif %}>COMPLETED</option>
+              </select>
+            </td>
+            <td>
+              <select name="status_doc">
+                <option value="PENDING" {% if a.status_doc == 'PENDING' %}selected{% endif %}>PENDING</option>
+                <option value="COMPLETED" {% if a.status_doc == 'COMPLETED' %}selected{% endif %}>COMPLETED</option>
+              </select>
+            </td>
+            <td>
+              <select name="status_cob">
+                <option value="PENDING" {% if a.status_cob == 'PENDING' %}selected{% endif %}>PENDING</option>
+                <option value="COMPLETED" {% if a.status_cob == 'COMPLETED' %}selected{% endif %}>COMPLETED</option>
+              </select>
+            </td>
+            <td>
+              {% if rem is none %}
+                <span class="badge b-blue">AWAITING 17.1</span>
+              {% elif rem < 0 %}
+                <span class="badge b-red">OVERDUE ({{ rem|abs }} BIZ DAYS)</span>
+              {% elif rem <= 2 %}
+                <span class="badge b-amber">{{ rem }} BIZ DAYS LEFT</span>
+              {% else %}
+                <span class="badge b-green">{{ rem }} BIZ DAYS LEFT</span>
+              {% endif %}
+            </td>
+            <td>
+              <input type="datetime-local" name="action_datetime" value="{{ sast_now.strftime('%Y-%m-%dT%H:%M') }}" required style="font-size:11px; padding:4px 6px; width:155px; background:#000; color:#fff; border:1px solid rgba(0,136,255,0.4);" />
+            </td>
+            <td>
+              <input type="text" name="overdue_resolution_note" placeholder="SLA / COB note..." style="width:130px;" />
+            </td>
+            <td>
+              <div style="display:flex; gap:4px;">
+                <button type="button" class="btn btn-sm btn-outline" onclick="openClientDrawer({{ a.id }})">NOTES</button>
+                <button type="submit" class="btn btn-sm">SAVE</button>
+              </div>
+            </td>
+          </form>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" style="text-align:center; color:#64748b; padding:16px;">No files currently waiting in CRM 2.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- STAGE 3: CRM 3 (FORM 17.2, DHS STATUS & PROPOSALS)          -->
+<!-- ============================================================ -->
+<div id="section-crm3" class="crm-stage-section" style="{% if active_tab not in ['all', 'crm3'] %}display:none;{% endif %} margin-bottom:20px;">
+  <div class="card" style="border:1px solid rgba(0, 136, 255, 0.45); background:#000000; box-shadow:0 0 20px rgba(0, 136, 255, 0.18);">
+    <div class="card-title" style="display:flex; justify-content:space-between; align-items:center;">
+      <span>CRM 3 &middot; Form 17.2, DHS Status &amp; Proposal Acceptances ({{ crm3_accounts|length }})</span>
+      <span class="badge b-blue">STAGE 3</span>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>App # &amp; Client</th>
+          <th>Form 17.2</th>
+          <th>DHS Status Change (Incl. Re-instate &amp; Transfer) *</th>
+          <th>Provisional Proposal</th>
+          <th>All Acceptances (Incl. Terminated) *</th>
+          <th>Action Date &amp; Time (Mandatory) *</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for a in crm3_accounts %}
+        <tr class="crm-row">
+          <td>
+            <strong>{{ a.applicant_number }}</strong><br/>
+            {{ a.client_name }} {{ a.client_surname }}
+          </td>
+          <form method="POST" action="{{ url_for('crm3_update', account_id=a.id) }}">
+            <input type="hidden" name="row_version" value="{{ a.row_version }}" />
+            <td>
+              <select name="status_172">
+                <option value="OUTSTANDING" {% if a.status_172 == 'OUTSTANDING' %}selected{% endif %}>OUTSTANDING</option>
+                <option value="COMPLETED" {% if a.status_172 == 'COMPLETED' %}selected{% endif %}>COMPLETED</option>
+              </select>
+            </td>
+            <td>
+              <select name="status_dhs" style="font-weight:700; color:#38bdf8; background:#000; border:1px solid rgba(0,136,255,0.4);">
+                <option value="PENDING" {% if a.status_dhs == 'PENDING' %}selected{% endif %}>Pending</option>
+                <option value="COMPLETED" {% if a.status_dhs == 'COMPLETED' %}selected{% endif %}>Completed</option>
+                <option value="REINSTATE" {% if a.status_dhs == 'REINSTATE' %}selected{% endif %}>Re-instate</option>
+                <option value="TRANSFER_REQUEST" {% if a.status_dhs == 'TRANSFER_REQUEST' %}selected{% endif %}>Transfer Request</option>
+              </select>
+            </td>
+            <td>
+              <select name="status_prov_proposal">
+                <option value="PENDING" {% if a.status_prov_proposal == 'PENDING' %}selected{% endif %}>PENDING</option>
+                <option value="COMPLETED" {% if a.status_prov_proposal == 'COMPLETED' %}selected{% endif %}>COMPLETED</option>
+              </select>
+            </td>
+            <td>
+              <select name="status_acceptances" style="font-weight:700; color:#10b981; background:#000; border:1px solid rgba(0,136,255,0.4);">
+                <option value="PENDING" {% if a.status_acceptances == 'PENDING' %}selected{% endif %}>Pending</option>
+                <option value="COMPLETED" {% if a.status_acceptances == 'COMPLETED' %}selected{% endif %}>Completed</option>
+                <option value="COUNTER" {% if a.status_acceptances == 'COUNTER' %}selected{% endif %}>Counter</option>
+                <option value="REWORK" {% if a.status_acceptances == 'REWORK' %}selected{% endif %}>Rework</option>
+                <option value="TERMINATED" {% if a.status_acceptances == 'TERMINATED' %}selected{% endif %} style="color:#ef4444; font-weight:800;">Terminated</option>
+                <option value="REINSTATED" {% if a.status_acceptances == 'REINSTATED' %}selected{% endif %}>Reinstated</option>
+              </select>
+            </td>
+            <td>
+              <input type="datetime-local" name="action_datetime" value="{{ sast_now.strftime('%Y-%m-%dT%H:%M') }}" required style="font-size:11px; padding:4px 6px; width:155px; background:#000; color:#fff; border:1px solid rgba(0,136,255,0.4);" />
+            </td>
+            <td>
+              <div style="display:flex; gap:4px;">
+                <button type="button" class="btn btn-sm btn-outline" onclick="openClientDrawer({{ a.id }})">NOTES</button>
+                <button type="submit" class="btn btn-sm">SAVE</button>
+              </div>
+            </td>
+          </form>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" style="text-align:center; color:#64748b; padding:16px;">No files currently waiting in CRM 3.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- STAGE FINAL: CRM FINAL (LEGAL ORDER & PDA ACTIVATION)        -->
+<!-- ============================================================ -->
+<div id="section-crm_final" class="crm-stage-section" style="{% if active_tab not in ['all', 'crm_final'] %}display:none;{% endif %} margin-bottom:20px;">
+  <div class="card" style="border:1px solid rgba(0, 136, 255, 0.45); background:#000000; box-shadow:0 0 20px rgba(0, 136, 255, 0.18);">
+    <div class="card-title" style="display:flex; justify-content:space-between; align-items:center;">
+      <span>CRM Final &middot; Legal Orders (D3/D4) &amp; PDA Sign-Off ({{ crm_final_accounts|length }})</span>
+      <span class="badge b-blue">STAGE FINAL</span>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>App # &amp; Client</th>
+          <th>Final Proposal</th>
+          <th>Legal Order Status</th>
+          <th>PDA Active</th>
+          <th>DC Installment (R)</th>
+          <th>Action Date &amp; Time (Mandatory) *</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for a in crm_final_accounts %}
+        <tr class="crm-row">
+          <td>
+            <strong>{{ a.applicant_number }}</strong><br/>
+            {{ a.client_name }} {{ a.client_surname }}
+          </td>
+          <form method="POST" action="{{ url_for('crm_final_update', account_id=a.id) }}">
+            <input type="hidden" name="row_version" value="{{ a.row_version }}" />
+            <td>
+              <select name="status_final_proposal">
+                <option value="PENDING" {% if a.status_final_proposal == 'PENDING' %}selected{% endif %}>PENDING</option>
+                <option value="COMPLETED" {% if a.status_final_proposal == 'COMPLETED' %}selected{% endif %}>COMPLETED</option>
+              </select>
+            </td>
+            <td>
+              <select name="status_legal" style="font-weight:700;">
+                <option value="PENDING" {% if a.status_legal == 'PENDING' %}selected{% endif %}>Pending</option>
+                <option value="COMPLETED_MAGISTRATE" {% if a.status_legal == 'COMPLETED_MAGISTRATE' %}selected{% endif %}>Completed &middot; Magistrate</option>
+                <option value="COMPLETED_NCT" {% if a.status_legal == 'COMPLETED_NCT' %}selected{% endif %}>Completed &middot; NCT</option>
+                <option value="D3" {% if a.status_legal == 'D3' %}selected{% endif %} style="color:#0088ff; font-weight:800;">D3 (17.2 Granted)</option>
+                <option value="D4" {% if a.status_legal == 'D4' %}selected{% endif %} style="color:#10b981; font-weight:800;">D4 (Court Order Issued)</option>
+              </select>
+              <div style="margin-top: 4px; display: flex; flex-direction: column; gap: 4px;">
+                <input type="text" name="case_number" value="{{ a.case_number or '' }}" placeholder="Case #" style="font-size: 11px; padding: 2px 4px;" />
+                <input type="date" name="court_date" value="{{ a.court_date.strftime('%Y-%m-%d') if a.court_date else '' }}" style="font-size: 11px; padding: 2px 4px;" />
+              </div>
+            </td>
+            <td>
+              <select name="status_pda">
+                <option value="NO" {% if a.status_pda == 'NO' %}selected{% endif %}>NO</option>
+                <option value="YES" {% if a.status_pda == 'YES' %}selected{% endif %}>YES</option>
+              </select>
+            </td>
+            <td><input type="number" step="0.01" name="dc_amount" value="{{ '%.2f'|format(a.dc_amount) }}" style="width:110px;" /></td>
+            <td>
+              <input type="datetime-local" name="action_datetime" value="{{ sast_now.strftime('%Y-%m-%dT%H:%M') }}" required style="font-size:11px; padding:4px 6px; width:155px; background:#000; color:#fff; border:1px solid rgba(0,136,255,0.4);" />
+            </td>
+            <td>
+              <div style="display:flex; gap:4px;">
+                <button type="button" class="btn btn-sm btn-outline" onclick="openClientDrawer({{ a.id }})">NOTES</button>
+                <button type="submit" class="btn btn-sm">COMMIT</button>
+              </div>
+            </td>
+          </form>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" style="text-align:center; color:#64748b; padding:16px;">No files currently waiting in CRM Final.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- STAGE 5: PDA RECONCILIATION & AM NOTES (MOVED FROM FINANCE)   -->
+<!-- ============================================================ -->
+<div id="section-pda_recon" class="crm-stage-section" style="{% if active_tab not in ['all', 'pda_recon'] %}display:none;{% endif %} margin-bottom:20px;">
+  <!-- Financial Book Summary -->
+  <div class="kpi-grid">
+    <div class="kpi"><div class="kpi-val">R {{ '{:,.2f}'.format(expected_zar) }}</div><div class="kpi-lbl">Expected PDA Book</div></div>
+    <div class="kpi"><div class="kpi-val" style="color:var(--green);">R {{ '{:,.2f}'.format(collected_zar) }}</div><div class="kpi-lbl">Collected ({{ collection_pct }}%)</div></div>
+    <div class="kpi"><div class="kpi-val" style="color:var(--red);">R {{ '{:,.2f}'.format(failed_zar) }}</div><div class="kpi-lbl">Failed / Unpaid</div></div>
+    <div class="kpi"><div class="kpi-val" style="color:#0088ff;">{{ comm_unlocked_count }}</div><div class="kpi-lbl">Commissions Ready (&ge;2 Cleared)</div></div>
+  </div>
+
+  <div class="card" style="border:1.5px solid #10b981; background:#000000; box-shadow:0 0 25px rgba(16,185,129,0.2);">
+    <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(16,185,129,0.3); padding-bottom:10px; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
+      <div class="card-title" style="margin-bottom:0; color:#10b981;">
+        <span>PDA Reconciliation &middot; Payment Tracking &amp; Collections Ledger</span>
+      </div>
+      <div style="display:flex; gap:6px;">
+        <a href="{{ url_for('crm_master_view', tab='pda_recon', debit_date='ALL') }}" class="btn btn-sm">ALL RUNS</a>
+        <a href="{{ url_for('crm_master_view', tab='pda_recon', debit_date='15') }}" class="btn btn-sm btn-outline">15TH RUN</a>
+        <a href="{{ url_for('crm_master_view', tab='pda_recon', debit_date='20') }}" class="btn btn-sm btn-outline">20TH RUN</a>
+        <a href="{{ url_for('crm_master_view', tab='pda_recon', debit_date='25') }}" class="btn btn-sm btn-outline">25TH RUN</a>
+        <a href="{{ url_for('crm_master_view', tab='pda_recon', debit_date='30') }}" class="btn btn-sm btn-outline">30TH / LAST</a>
+      </div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>App # &amp; Client</th>
+          <th>DC Amount (R)</th>
+          <th>Debit Date (1–31)</th>
+          <th>Paid Status (Cash Payment &amp; Tracking) *</th>
+          <th>Action Date &amp; Time (Mandatory) *</th>
+          <th>Cleared DCs</th>
+          <th>AM Notes</th>
+          <th>Save</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for a in ledger_accounts %}
+        <tr class="crm-row">
+          <td>
+            <strong>{{ a.applicant_number }}</strong><br/>
+            {{ a.client_name }} {{ a.client_surname }}<br/>
+            <span class="badge b-blue">{{ a.current_stage }}</span>
+          </td>
+          <form method="POST" action="{{ url_for('finance_update', account_id=a.id) }}">
+            <td><input type="number" step="0.01" name="dc_amount" value="{{ '%.2f'|format(a.dc_amount) }}" style="width:95px;" /></td>
+            <td>
+              <select name="debit_date" style="font-weight:700;">
+                {% for d in range(1, 32) %}
+                  <option value="{{ d }}" {% if getattr(a, 'debit_date', 25) == d %}selected{% endif %}>{{ d }}{% if d in [15, 20, 25, 30] %} ★{% endif %}</option>
+                {% endfor %}
+              </select>
+            </td>
+            <td>
+              <select name="payment_status" style="font-weight:700;">
+                <option value="PENDING" {% if a.payment_status == 'PENDING' %}selected{% endif %}>Pending</option>
+                <option value="YES" {% if a.payment_status == 'YES' %}selected{% endif %} style="color:#10b981;">Yes (Paid)</option>
+                <option value="NO" {% if a.payment_status == 'NO' %}selected{% endif %} style="color:#ef4444;">No (Failed)</option>
+                <option value="CASH_PAYMENT" {% if a.payment_status == 'CASH_PAYMENT' %}selected{% endif %} style="color:#0088ff; font-weight:800;">Cash Payment</option>
+                <option value="TRACKING" {% if a.payment_status == 'TRACKING' %}selected{% endif %} style="color:#f59e0b; font-weight:800;">Tracking</option>
+                <option value="NO_MANDATE" {% if a.payment_status == 'NO_MANDATE' %}selected{% endif %}>No Mandate</option>
+                <option value="NEXT_MONTH" {% if a.payment_status == 'NEXT_MONTH' %}selected{% endif %}>Next Month</option>
+                <option value="CANCELLED" {% if a.payment_status == 'CANCELLED' %}selected{% endif %}>Cancelled</option>
+              </select>
+            </td>
+            <td>
+              <input type="datetime-local" name="action_datetime" value="{{ sast_now.strftime('%Y-%m-%dT%H:%M') }}" required style="font-size:11px; padding:4px 6px; width:155px; background:#000; color:#fff; border:1px solid rgba(0,136,255,0.4);" />
+            </td>
+            <td><input type="number" min="0" name="payments_cleared_count" value="{{ a.payments_cleared_count }}" style="width:65px;" /></td>
+            <td>
+              <input type="text" name="am_note" placeholder="Add timestamped AM note..." />
+              {% if a.am_notes %}
+                <pre style="font-size:10px; color:#94a3b8; margin-top:4px; white-space:pre-wrap; max-height:60px; overflow-y:auto;">{{ a.am_notes }}</pre>
+              {% endif %}
+            </td>
+            <td><button type="submit" class="btn btn-sm">UPDATE</button></td>
+          </form>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" style="text-align:center; color:#64748b; padding:16px;">No accounts in reconciliation ledger.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+  function switchCrmTab(tab) {
+    document.querySelectorAll(".screen-tab").forEach(b => b.classList.remove("active"));
+    const b = document.getElementById("tabBtn-" + tab);
+    if (b) b.classList.add("active");
+
+    const sections = document.querySelectorAll(".crm-stage-section");
+    if (tab === "all") {
+      sections.forEach(s => s.style.display = "block");
+    } else {
+      sections.forEach(s => s.style.display = "none");
+      const target = document.getElementById("section-" + tab);
+      if (target) target.style.display = "block";
+    }
+  }
+
+  function filterCrmUnifiedQueues(val) {
+    const q = (val || "").trim().toLowerCase();
+    const rows = document.querySelectorAll(".crm-row");
+    rows.forEach(r => {
+      const txt = r.textContent.toLowerCase();
+      r.style.display = (!q || txt.includes(q)) ? "" : "none";
+    });
+  }
+</script>
+
+{% endblock %}
