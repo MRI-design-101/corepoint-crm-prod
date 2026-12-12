@@ -96,7 +96,7 @@ if urls:
 PY_U
 fi
 
-# === IU-OS MASTER RELEASE 2026.12.12-r10 ===
+# === IU-OS MASTER RELEASE 2026.12.12-r18 ===
 # Runs systematically on wake/boot/new-install BEFORE display-manager/work session starts
 
 # 1. Ensure iu-pull-release systemd unit runs BEFORE display-manager/lightdm on boot/wake
