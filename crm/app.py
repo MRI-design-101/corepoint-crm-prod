@@ -3677,7 +3677,7 @@ def api_workstation_bind_session() -> Any:
 @app.route("/api/v1/root/workstation/power", methods=["POST"])
 @root_iu_only
 def api_root_workstation_power() -> Any:
-    import subprocess, json
+    import subprocess, json, shlex
     data = request.get_json(silent=True) or request.form
     hostname = (data.get("hostname") or "").strip()
     ts_ip = (data.get("ts_ip") or "").strip()
@@ -3726,7 +3726,7 @@ def api_root_workstation_power() -> Any:
     sent_via = None
     for rip in relay_ips[:3]:
         r = subprocess.run(
-            ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=3", "-o", "StrictHostKeyChecking=no", f"root@{rip}", f"python3 -c "{wol_py}""],
+            ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=3", "-o", "StrictHostKeyChecking=no", f"root@{rip}", f"python3 -c {shlex.quote(wol_py)}"],
             capture_output=True, text=True, timeout=8
         )
         if r.returncode == 0:
