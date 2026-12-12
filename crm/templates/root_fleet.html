@@ -570,6 +570,7 @@
         <th>Currently Signed-In User</th>
         <th>Login Timestamp</th>
         <th>Station Status</th>
+        <th>Maintenance</th>
         <th>RustDesk ID</th>
       </tr>
     </thead>
@@ -594,6 +595,12 @@
           <span class="badge" style="background:#000; border:1px solid {{ wb.status_color }}; color:{{ wb.status_color }};">
             {{ wb.status }}
           </span>
+        </td>
+        <td>
+          <label class="switch" style="transform:scale(0.78);" title="Toggle Maintenance Mode for {{ wb.hostname }}">
+            <input type="checkbox" onchange="rootToggleNodeMaintenance('{{ wb.hostname }}', this.checked)" {% if wb.maintenance_locked %}checked{% endif %} />
+            <span class="slider"></span>
+          </label>
         </td>
         <td><code style="color:#f59e0b; font-size:11px;">{{ wb.rustdesk_id }}</code></td>
       </tr>
@@ -640,21 +647,39 @@
     try {
       const res = await fetch("/api/v1/root/toggle", {
         method: "POST",
+        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ key: key, value: val })
       });
+      if (!res.ok) {
+        alert("HTTP " + res.status + " toggling " + key);
+        return false;
+      }
       const d = await res.json();
-      if (!d.success) alert("Failed to toggle " + key);
+      if (!d.success) {
+        alert("Failed to toggle " + key + ": " + (d.error || "unknown"));
+        return false;
+      }
+      return true;
     } catch (e) {
-      alert("Network error toggling " + key);
+      alert("Network error toggling " + key + ": " + e.message);
+      return false;
     }
   }
 
   async function rootToggleMaintenance(isChecked) {
-    const val = isChecked ? "1" : "0";
-    await rootToggleConfig("system_maintenance_locked", isChecked);
-    await rootToggleConfig("system_locked", isChecked);
-    alert(isChecked ? "🛑 Emergency Maintenance Lockout ACTIVATED. All non-root users locked out." : "✓ Maintenance Lockout DEACTIVATED. Workspaces restored.");
+    const ok = await rootToggleConfig("system_locked", isChecked);
+    if (!ok) return;
+    const s81 = document.getElementById("rootSection81State");
+    if (s81) s81.value = isChecked ? "1" : "0";
+    alert(isChecked ? "🛑 All-Fleet Maintenance Lockout ACTIVATED." : "✓ All-Fleet Maintenance Lockout DEACTIVATED.");
+  }
+
+  async function rootToggleNodeMaintenance(hostname, isChecked) {
+    const key = "maint_node_" + hostname.toLowerCase();
+    const ok = await rootToggleConfig(key, isChecked);
+    if (!ok) return;
+    await refreshFleetBindings();
   }
 
   async function rootCommitSection81() {
@@ -796,6 +821,12 @@
             <td>${signedIn}</td>
             <td style="color:#94a3b8; font-size:11px;">${loginTs}</td>
             <td><span class="badge ${wb.node_color}">${statusLabel}</span></td>
+            <td>
+              <label class="switch" style="transform:scale(0.78);" title="Toggle Maintenance Mode for ${wb.hostname}">
+                <input type="checkbox" onchange="rootToggleNodeMaintenance('${wb.hostname}', this.checked)" ${wb.maintenance_locked ? "checked" : ""} />
+                <span class="slider"></span>
+              </label>
+            </td>
             <td><code style="color:var(--iu-bronze); font-size:11px;">${wb.rustdesk_id}</code></td>
           </tr>
         `;

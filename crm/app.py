@@ -301,8 +301,16 @@ def enforce_session_and_lock() -> Any:
     db.session.commit()
 
     cfg = SystemConfig.get_all_dict()
-    if cfg.get("system_locked") == "1" and user.role != "ROOT":
-        return redirect(url_for("locked_screen"))
+    if user.role != "ROOT":
+        if cfg.get("system_locked") == "1" or cfg.get("system_maintenance_locked") == "1":
+            return redirect(url_for("locked_screen"))
+        # Check if this user's workstation IP is individually locked for maintenance
+        u_ip = getattr(user, "workstation_ip", None) or client_ip
+        for k, v in cfg.items():
+            if k.startswith("maint_node_") and v == "1":
+                h_key = k.replace("maint_node_", "", 1)
+                if u_ip and cfg.get(f"host_ip_{h_key}") == u_ip:
+                    return redirect(url_for("locked_screen"))
     return None
 
 
@@ -1312,7 +1320,15 @@ def locked_screen() -> Any:
 @app.route("/api/v1/maintenance_state")
 def api_maintenance_state() -> Any:
     cfg = SystemConfig.get_all_dict()
-    return jsonify({"locked": cfg.get("system_locked") == "1"})
+    host = (request.args.get("host") or "").strip().lower()
+    global_locked = (cfg.get("system_locked") == "1" or cfg.get("system_maintenance_locked") == "1")
+    node_locked = (cfg.get(f"maint_node_{host}") == "1") if host else False
+    return jsonify({
+        "locked": bool(global_locked or node_locked),
+        "global_locked": bool(global_locked),
+        "node_locked": bool(node_locked),
+        "host": host
+    })
 
 
 @app.route("/dashboard")
@@ -3266,8 +3282,13 @@ def get_fleet_workstation_bindings() -> list[dict[str, Any]]:
         else:
             node_color = "b-green"
 
+        h_low = hw["hostname"].lower()
+        if ip:
+            SystemConfig.set_val(f"host_ip_{h_low}", ip)
+        node_maint = (SystemConfig.get_all_dict().get(f"maint_node_{h_low}") == "1")
         bindings.append({
             "hostname": hw["hostname"],
+            "maintenance_locked": node_maint,
             "serial": hw["serial"],
             "type": hw["type"],
             "node_color": node_color,
@@ -3321,10 +3342,14 @@ def api_root_toggle() -> Any:
     if not key:
         return jsonify({"success": False, "error": "key required"}), 400
 
-    SystemConfig.set_val(key, str(val))
+    norm_val = "1" if str(val).lower() in ("1", "true", "yes", "on") else ("0" if str(val).lower() in ("0", "false", "no", "off") else str(val))
+    SystemConfig.set_val(key, norm_val)
+    if key in ("system_maintenance_locked", "system_locked"):
+        SystemConfig.set_val("system_maintenance_locked", norm_val)
+        SystemConfig.set_val("system_locked", norm_val)
     db.session.commit()
-    log_audit(get_current_user().id, "ROOT", "TOGGLE_FEATURE", details=f"Root toggled {key} -> {val}")
-    return jsonify({"success": True, "key": key, "value": val})
+    log_audit(get_current_user().id, "ROOT", "TOGGLE_FEATURE", details=f"Root toggled {key} -> {norm_val}")
+    return jsonify({"success": True, "key": key, "value": norm_val})
 
 
 @app.route("/api/v1/root/role_user_style", methods=["POST"])

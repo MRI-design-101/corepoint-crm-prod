@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 FLAG="/var/lib/iu-os/MAINTENANCE_LOCK"
-STATE_URL="https://cps-cws.intellisored.com/api/v1/maintenance_state"
+HOST_LOWER=$(hostname | tr '[:upper:]' '[:lower:]')
+STATE_URL="https://cps-cws.intellisored.com/api/v1/maintenance_state?host=${HOST_LOWER}"
 
 mkdir -p /var/lib/iu-os
 TICK=0
@@ -18,7 +19,6 @@ while true; do
       pkill -9 -f sanctuary_screensaver 2>/dev/null || true
       pkill -9 -f chromium 2>/dev/null || true
     elif ! pgrep -af "chromium.*maintenance\.html" >/dev/null 2>&1; then
-      # Only restart if normal Chromium is running instead of maintenance.html
       if pgrep -x chromium >/dev/null 2>&1; then
         pkill -9 -f chromium 2>/dev/null || true
       fi
