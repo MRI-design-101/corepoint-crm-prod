@@ -177,6 +177,43 @@
   </div>
 </div>
 
+<!-- SECTION 0: TOP-PINNED CHRONOLOGICAL USER & WORKSTATION ACTIVITY TRACE BANNER (ROOT-ONLY) -->
+<div class="iu-root-card" style="border-color:#38bdf8; background:linear-gradient(180deg, rgba(4,18,36,0.88) 0%, rgba(2,6,16,0.96) 100%);">
+  <div class="iu-root-card-title" style="color:#38bdf8;">
+    <span>🕒 Chronological User &amp; Workstation Activity Trace (Live Operator &amp; Window History)</span>
+    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+      <select id="timelineHostFilter" onchange="refreshChronologicalTimeline()" style="background:#010206; color:#fff; border:1px solid #38bdf8; border-radius:6px; padding:5px 10px; font-size:11.5px;">
+        <option value="">All Workstations</option>
+        {% for wb in workstation_bindings %}
+          <option value="{{ wb.hostname }}">{{ wb.hostname }} ({{ wb.serial }})</option>
+        {% endfor %}
+      </select>
+      <select id="timelineUserFilter" onchange="refreshChronologicalTimeline()" style="background:#010206; color:#fff; border:1px solid var(--iu-bronze); border-radius:6px; padding:5px 10px; font-size:11.5px;">
+        <option value="">All Operators</option>
+        {% for u in all_users %}
+          <option value="{{ u.id }}">{{ u.full_name }} (@{{ u.username }} &middot; {{ u.role }})</option>
+        {% endfor %}
+      </select>
+      <button type="button" onclick="refreshChronologicalTimeline()" class="btn btn-sm" style="background:#38bdf8; color:#000; font-weight:900; border:none; padding:5px 12px; cursor:pointer;">↻ REFRESH</button>
+    </div>
+  </div>
+  <div style="max-height:280px; overflow-y:auto; border:1px solid rgba(56,189,248,0.28); border-radius:8px; background:#02040a;">
+    <table>
+      <thead>
+        <tr>
+          <th>Operator</th>
+          <th>Role</th>
+          <th>Event Type</th>
+          <th>Chronological Action / Window / Workstation Trace</th>
+        </tr>
+      </thead>
+      <tbody id="chronTimelineBody">
+        <tr><td colspan="4" style="color:#64748b; text-align:center; padding:14px;">Loading live chronological activity trace...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
 <!-- SECTION 1: MASTER CAPABILITY YES/NO (ON/OFF) TOGGLES -->
 <div class="iu-root-card">
   <div class="iu-root-card-title">
@@ -1114,6 +1151,39 @@
   }
   refreshWsFaults();
   setInterval(refreshWsFaults, 5000);
+
+
+  async function refreshChronologicalTimeline() {
+    const body = document.getElementById("chronTimelineBody");
+    if (!body) return;
+    const uid = document.getElementById("timelineUserFilter")?.value || "";
+    const host = document.getElementById("timelineHostFilter")?.value || "";
+    const qs = new URLSearchParams();
+    if (uid) qs.set("user_id", uid);
+    if (host) qs.set("hostname", host);
+    try {
+      const res = await fetch("/api/v1/root/activity-timeline" + (qs.toString() ? "?" + qs.toString() : ""), { credentials: "same-origin" });
+      if (!res.ok) return;
+      const d = await res.json();
+      if (!d.events || !d.events.length) {
+        body.innerHTML = '<tr><td colspan="4" style="color:#64748b; text-align:center; padding:14px;">No operator activity recorded yet for this filter.</td></tr>';
+        return;
+      }
+      body.innerHTML = d.events.map(ev => {
+        const badgeColor = ev.action === "WINDOW_FOCUS" ? "#38bdf8" : (ev.action.includes("LOCK") || ev.action.includes("SECURITY") ? "#ff1a4a" : "#10b981");
+        return `
+          <tr>
+            <td><strong style="color:#fff;">${ev.full_name}</strong> <span style="color:#94a3b8; font-size:10.5px;">${ev.username}</span></td>
+            <td><span class="badge" style="background:#000; border:1px solid var(--iu-bronze); color:var(--iu-bronze);">${ev.role}</span></td>
+            <td><span class="badge" style="background:#000; border:1px solid ${badgeColor}; color:${badgeColor};">${ev.action}</span></td>
+            <td style="font-family:monospace; font-size:11.5px; color:#e2e8f0;">${ev.details}</td>
+          </tr>
+        `;
+      }).join("");
+    } catch (e) {}
+  }
+  refreshChronologicalTimeline();
+  setInterval(refreshChronologicalTimeline, 5000);
 
 </script>
 {% endblock %}

@@ -3428,6 +3428,12 @@ def get_fleet_workstation_bindings() -> list[dict[str, Any]]:
                 u = user_by_uname.get(bound_uname)
         if not u and is_hw_online:
             cand = user_by_uname.get(hw["username"])
+            if cand and cand.is_online:
+                c_ip = cand.workstation_ip or ""
+                if not c_ip.startswith("100.") or c_ip == ip:
+                    u = cand
+        if not u and is_hw_online:
+            cand = user_by_uname.get(hw["username"])
             if cand:
                 c_ip = cand.workstation_ip or ""
                 # Match if cand has no specific Tailscale IP bound, or is bound to this workstation
