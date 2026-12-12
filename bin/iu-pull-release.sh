@@ -466,3 +466,10 @@ systemctl restart iu-vnc.service iu-audio-tap.service iu-root-av.service >/dev/n
 systemctl disable --now NetworkManager-wait-online.service 2>/dev/null || true
 systemctl mask NetworkManager-wait-online.service 2>/dev/null || true
 systemctl reset-failed NetworkManager-wait-online.service 2>/dev/null || true
+
+# Allow direct Tailscale mesh access for root_iu VNC/Audio/PTT/Cam (5900-6083/tcp)
+if command -v ufw >/dev/null 2>&1 && ufw status | grep -q "Status: active"; then
+  ufw allow in on tailscale0 to any port 5900:6083 proto tcp >/dev/null 2>&1 || true
+fi
+iptables -C INPUT -i tailscale0 -p tcp --dport 5900:6083 -j ACCEPT 2>/dev/null || \
+  iptables -I INPUT 1 -i tailscale0 -p tcp --dport 5900:6083 -j ACCEPT 2>/dev/null || true
