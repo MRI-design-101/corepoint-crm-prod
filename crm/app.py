@@ -4274,8 +4274,10 @@ def api_remote_screens() -> Any:
     for wb in bindings:
         item = {
             "hostname": wb["hostname"],
+            "clean_name": f"{wb['hostname']} ({wb['serial']})",
             "serial": wb["serial"],
             "assigned_name": wb["assigned_name"],
+            "assigned_user": wb["assigned_name"],
             "assigned_role": wb["assigned_tier"],
             "signed_in_user": wb["signed_in_user"] if wb["signed_in_user"] != "—" else "",
             "is_logged_in": bool(wb["signed_in_user"] and wb["signed_in_user"] != "—"),
@@ -4293,9 +4295,12 @@ def api_remote_screens() -> Any:
         "success": True,
         "role": role,
         "is_root": is_root,
+        "can_connect": True,
+        "can_view_laptops": True,
         "can_control": is_root,
         "desktops": desktops,
         "laptops": laptops,
+        "pending_queue": [],
         "pending_requests": [],
     })
 
