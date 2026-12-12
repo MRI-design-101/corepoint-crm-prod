@@ -1,0 +1,213 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title">Clearway Solutions (CWS) &middot; Credit Booster, Removal &amp; Mediation</div>
+    <div class="page-sub">Reg 2026/474108/07 &middot; Portfolios: Fadia Sassman (Booster), Tarryn Blouse (Removal), Leethan Ndlabeni (Mediation).</div>
+  </div>
+  <div style="display:flex; gap:6px; flex-wrap:wrap;">
+    <a href="{{ url_for('clearway_view', product='ALL') }}" class="btn btn-sm {% if product_filter != 'ALL' %}btn-outline{% endif %}">ALL ({{ cases|length }})</a>
+    <a href="{{ url_for('clearway_view', product='CREDIT_BOOSTER') }}" class="btn btn-sm {% if product_filter != 'CREDIT_BOOSTER' %}btn-outline{% endif %}">CREDIT BOOSTER</a>
+    <a href="{{ url_for('clearway_view', product='REMOVAL') }}" class="btn btn-sm {% if product_filter != 'REMOVAL' %}btn-outline{% endif %}">REMOVAL</a>
+    <a href="{{ url_for('clearway_view', product='MEDIATION') }}" class="btn btn-sm {% if product_filter != 'MEDIATION' %}btn-outline{% endif %}">MEDIATION</a>
+  </div>
+</div>
+
+<div class="kpi-grid">
+  <div class="kpi"><div class="kpi-val" style="color:var(--blue-glow);">{{ kpis.booster }}</div><div class="kpi-lbl">Credit Booster (NuPay)</div></div>
+  <div class="kpi"><div class="kpi-val" style="color:var(--amber);">{{ kpis.removal }}</div><div class="kpi-lbl">Debt Review Removal (NuPay)</div></div>
+  <div class="kpi"><div class="kpi-val" style="color:var(--green);">{{ kpis.mediation }}</div><div class="kpi-lbl">Mediation (Payflow)</div></div>
+  <div class="kpi"><div class="kpi-val" style="color:var(--green);">R {{ '%.2f'|format(kpis.revenue) }}</div><div class="kpi-lbl">Cleared CWS Fees</div></div>
+</div>
+
+<div class="card" style="border-color: var(--blue-glow);">
+  <div class="card-title">New Clearway Solutions Intake</div>
+  <form method="POST" class="form-grid">
+    <div>
+      <label>Product Line *</label>
+      <select name="product_line" required>
+        <option value="CREDIT_BOOSTER">Credit Booster (NuPay PDA)</option>
+        <option value="REMOVAL">Debt Review Removal (NuPay + DHS + Legal)</option>
+        <option value="MEDIATION">Creditor Mediation (Payflow PDA + 6d COB + 10d Prop)</option>
+      </select>
+    </div>
+    <div><label>Client First Name *</label><input type="text" name="client_name" required /></div>
+    <div><label>Client Surname *</label><input type="text" name="client_surname" required /></div>
+    <div><label>13-Digit SA ID *</label><input type="text" name="id_number" maxlength="13" required /></div>
+    <div><label>Contact Number</label><input type="text" name="contact_number" placeholder="073..." /></div>
+    <div>
+      <label>Portfolio Consultant *</label>
+      <select name="portfolio_owner">
+        <option value="Fadia Sassman">Fadia Sassman (Credit Booster Lead · NuPay PDA)</option>
+        <option value="Tarryn Robyn Bloys">Tarryn Robyn Bloys (Debt Removal Lead · NuPay PDA)</option>
+        <option value="Leethan Dlablehleli">Leethan Dlablehleli (Mediation Lead · Payflow PDA)</option>
+        <option value="Nazeefah Marney">Nazeefah Marney (Admin Manager · Final Governance)</option>
+      </select>
+    </div>
+    <div><label>Fee / Installment (ZAR)</label><input type="number" step="0.01" name="fee_amount" value="2500.00" /></div>
+    <div><label>Initial Case Notes</label><input type="text" name="notes" placeholder="PBVerify status, mandate ref..." /></div>
+    <div><button type="submit" class="btn" style="width:100%;">CREATE CWS FILE</button></div>
+  </form>
+</div>
+
+<div class="card">
+  <div class="card-title">Active Clearway Solutions Portfolio</div>
+  <table>
+    <thead>
+      <tr>
+        <th>Case Ref</th><th>Product / PDA</th><th>Client &amp; ID</th><th>Consultant</th>
+        <th>DebiCheck &amp; Payment Gates</th><th>Welcome Call / SMS / Letter / POA</th><th>DHS / 6d COB / 10d Prop / Legal</th><th>Note &amp; Save</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for c in cases %}
+      <tr>
+        <td><strong>{{ c.case_ref }}</strong></td>
+        <td>
+          <span class="badge b-blue">{{ c.product_line }}</span><br/>
+          <span style="font-size:10.5px; color:#94a3b8;">PDA: {{ c.pda_provider }} &middot; R{{ '%.0f'|format(c.fee_amount) }}</span>
+        </td>
+        <td><strong>{{ c.client_name }} {{ c.client_surname }}</strong><br/><span style="font-size:10.5px; color:#94a3b8;">ID: {{ c.id_number }}</span></td>
+        <form method="POST" action="{{ url_for('clearway_update', case_id=c.id) }}">
+          <td>
+            <select name="portfolio_owner" style="width:125px;">
+              {% for o in ['Fadia Sassman', 'Tarryn Blouse', 'Leethan Ndlabeni', 'Nazeefah Marney'] %}
+                <option value="{{ o }}" {% if o.split()[0].lower() in (c.portfolio_owner or '').lower() %}selected{% endif %}>{{ o }}</option>
+              {% endfor %}
+            </select>
+          </td>
+          <td>
+            <label style="display:flex; align-items:center; gap:5px; text-transform:none; color:#0088ff;">
+              <input type="checkbox" name="debicheck_accepted" value="1" {% if c.debicheck_accepted %}checked{% endif %} style="width:auto;" /> DebiCheck Accepted
+            </label>
+            <label style="display:flex; align-items:center; gap:5px; text-transform:none; color:#a7f3d0; margin-top:4px;">
+              <input type="checkbox" name="payment_cleared" value="1" {% if c.payment_cleared %}checked{% endif %} style="width:auto;" /> Full Payment Cleared
+            </label>
+            <div style="margin-top:6px; display:flex; align-items:center; gap:5px;">
+              <span style="font-size:10.5px; color:#94a3b8;">Debit Day:</span>
+              <select name="debit_date" style="padding:2px 5px; font-size:11px; width:75px;">
+                {% for d in range(1, 32) %}
+                  <option value="{{ d }}" {% if getattr(c, 'debit_date', 25) == d %}selected{% endif %}>{{ d }}{% if d in [15, 20, 25, 30] %} ★{% endif %}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </td>
+          <td>
+            <label style="display:flex; align-items:center; gap:5px; text-transform:none; color:#fde68a;">
+              <input type="checkbox" name="courtesy_call_done" value="1" {% if c.courtesy_call_done %}checked{% endif %} style="width:auto;" /> Welcome / Courtesy Call
+            </label>
+            <div style="display:flex; gap:8px; margin-top:4px; flex-wrap:wrap;">
+              <label style="display:flex; align-items:center; gap:4px; text-transform:none; color:#34d399; margin:0;">
+                <input type="checkbox" name="welcome_sms_sent" value="1" {% if c.welcome_sms_sent %}checked{% endif %} style="width:auto;" /> SMS Sent
+              </label>
+              <label style="display:flex; align-items:center; gap:4px; text-transform:none; color:#0088ff; margin:0;">
+                <input type="checkbox" name="sms_confirmed" value="1" {% if getattr(c, 'sms_confirmed', False) %}checked{% endif %} style="width:auto;" /> Confirmed
+              </label>
+              <label style="display:flex; align-items:center; gap:4px; text-transform:none; color:#e2e8f0; margin:0;">
+                <input type="checkbox" name="welcome_letter_sent" value="1" {% if c.welcome_letter_sent %}checked{% endif %} style="width:auto;" /> Letter
+              </label>
+            </div>
+            <select name="poa_welcome_pack" style="margin-top:4px;">
+              <option value="PENDING" {% if c.poa_welcome_pack == 'PENDING' %}selected{% endif %}>POA: PENDING</option>
+              <option value="SENT" {% if c.poa_welcome_pack == 'SENT' %}selected{% endif %}>POA: SENT</option>
+              <option value="COMPLETED" {% if c.poa_welcome_pack == 'COMPLETED' %}selected{% endif %}>POA: SIGNED</option>
+            </select>
+          </td>
+          <td>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px;">
+              <select name="dhs_transfer_status" style="font-weight:700;">
+                <option value="N/A" {% if c.dhs_transfer_status == 'N/A' %}selected{% endif %}>DHS: N/A</option>
+                <option value="A" {% if c.dhs_transfer_status == 'A' %}selected{% endif %}>DHS: A (Applied)</option>
+                <option value="C" {% if c.dhs_transfer_status == 'C' %}selected{% endif %}>DHS: C (In Process)</option>
+                <option value="D3" {% if c.dhs_transfer_status == 'D3' %}selected{% endif %} style="color:#0088ff;">DHS: D3 (17.2 Granted)</option>
+                <option value="D4" {% if c.dhs_transfer_status == 'D4' %}selected{% endif %} style="color:#10b981;">DHS: D4 (Order Issued)</option>
+                <option value="PENDING" {% if c.dhs_transfer_status == 'PENDING' %}selected{% endif %}>DHS: PENDING</option>
+                <option value="DHS_REQUESTED" {% if c.dhs_transfer_status == 'DHS_REQUESTED' %}selected{% endif %}>DHS: REQ</option>
+                <option value="COMPLETED" {% if c.dhs_transfer_status == 'COMPLETED' %}selected{% endif %}>DHS: DONE</option>
+              </select>
+              <select name="cob_6day_status">
+                <option value="N/A" {% if c.cob_6day_status == 'N/A' %}selected{% endif %}>6d COB: N/A</option>
+                <option value="PENDING" {% if c.cob_6day_status == 'PENDING' %}selected{% endif %}>6d COB: PEND</option>
+                <option value="IN_PROGRESS" {% if c.cob_6day_status == 'IN_PROGRESS' %}selected{% endif %}>6d COB: ACT</option>
+                <option value="COMPLETED" {% if c.cob_6day_status == 'COMPLETED' %}selected{% endif %}>6d COB: DONE</option>
+              </select>
+              <select name="proposal_10day_status">
+                <option value="N/A" {% if c.proposal_10day_status == 'N/A' %}selected{% endif %}>10d PROP: N/A</option>
+                <option value="PENDING" {% if c.proposal_10day_status == 'PENDING' %}selected{% endif %}>10d PROP: PEND</option>
+                <option value="DRAFTING" {% if c.proposal_10day_status == 'DRAFTING' %}selected{% endif %}>10d PROP: SENT</option>
+                <option value="COMPLETED" {% if c.proposal_10day_status == 'COMPLETED' %}selected{% endif %}>10d PROP: ACC</option>
+              </select>
+              <select name="legal_status">
+                <option value="NONE" {% if c.legal_status == 'NONE' %}selected{% endif %}>LEGAL: NONE</option>
+                <option value="MAGISTRATE_PREP" {% if c.legal_status == 'MAGISTRATE_PREP' %}selected{% endif %}>MAGISTRATE</option>
+                <option value="NCT_FILED" {% if c.legal_status == 'NCT_FILED' %}selected{% endif %}>NCT FILED</option>
+                <option value="ORDER_GRANTED" {% if c.legal_status == 'ORDER_GRANTED' %}selected{% endif %}>GRANTED</option>
+              </select>
+              <input type="text" name="case_number" value="{{ c.case_number or '' }}" placeholder="Case #" style="font-size: 10px; padding: 1px 3px;" />
+              <input type="date" name="court_date" value="{{ c.court_date.strftime('%Y-%m-%d') if c.court_date else '' }}" style="font-size: 10px; padding: 1px 3px;" />
+            </div>
+          </td>
+          <td>
+            <input type="text" name="note_add" placeholder="Log client update..." style="width:135px; margin-bottom:4px;" />
+            <button type="submit" class="btn btn-sm" style="width:100%;">UPDATE</button>
+          </td>
+        </form>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<!-- IU_GLOBAL_WORKSPACE_THEME -->
+<script>
+(function() {
+  if (window.__iuGlobalThemeLoaded) return;
+  window.__iuGlobalThemeLoaded = true;
+
+  function applyGlobalWorkspacePolish() {
+    // A. Standardize Employee Status Banner to CorePoint navy/blue theme on every workspace
+    const bathBtn = Array.from(document.querySelectorAll("button, a")).find(el => /Bathroom Break/i.test(el.textContent || ""));
+    if (bathBtn) {
+      let bar = bathBtn.parentElement;
+      while (bar && bar !== document.body && !/HRS:|BUSY|EXIT/i.test(bar.textContent || "")) {
+        bar = bar.parentElement;
+      }
+      if (bar && bar !== document.body) {
+        bar.style.setProperty("background", "#0b132b", "important");
+        bar.style.setProperty("border", "1px solid #1d4ed8", "important");
+      }
+    }
+
+    // B. Auto-inject Client Note Trail on Senior Consultant & downstream workspaces whenever a client phone number is present
+    if (!window.location.pathname.includes("lead-gen") && !document.getElementById("iu-client-note-trail")) {
+      const phoneEl = document.querySelector("input[name*='phone'], input[name*='mobile'], input[readonly][value^='0'], input[readonly][value^='27']");
+      const phoneVal = (phoneEl?.value || "").replace(/[^0-9]/g, "");
+      if (phoneVal.length >= 9) {
+        fetch("/api/client-notes/" + encodeURIComponent(phoneVal), { cache: "no-store" })
+          .then(r => r.ok ? r.json() : null)
+          .then(data => {
+            const notes = data?.notes || [];
+            if (!notes.length) return;
+            const hostCard = phoneEl.closest("form, .card, section, div[style*='border']") || phoneEl.parentElement;
+            if (!hostCard || document.getElementById("iu-client-note-trail")) return;
+            const trail = document.createElement("div");
+            trail.id = "iu-client-note-trail";
+            trail.style.cssText = "margin-top:12px; background:#0f172a; border:1px solid #f59e0b; border-radius:8px; padding:10px 12px; font-size:12px;";
+            trail.innerHTML = `<div style="color:#fbbf24; font-weight:800; font-size:11px; margin-bottom:6px; letter-spacing:0.4px;">CLIENT NOTE TRAIL (STARTED AT LEAD GEN)</div>` +
+              notes.map(n => `
+                <div style="padding:6px 8px; background:#020617; border-left:3px solid #38bdf8; border-radius:4px; margin-bottom:5px;">
+                  <div style="color:#94a3b8; font-size:10px;"><strong>${n.author}</strong> (${n.role}) · ${n.ts} ${n.callback_at ? `<span style="color:#0088ff; font-weight:700;">· CALLBACK: ${n.callback_at}</span>` : ""}</div>
+                  <div style="color:#f8fafc; margin-top:2px;">${n.notes}</div>
+                </div>
+              `).join("");
+            hostCard.appendChild(trail);
+          })
+          .catch(() => {});
+      }
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => setTimeout(applyGlobalWorkspacePolish, 450));
+  setTimeout(applyGlobalWorkspacePolish, 500);
+})();
+</script>
+{% endblock %}

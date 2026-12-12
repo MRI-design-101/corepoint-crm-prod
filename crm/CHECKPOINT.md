@@ -1,0 +1,12 @@
+# Rollout Checkpoint Tracker
+
+- [x] Phase 0: Pre-Flight Backup, Git Init, Asset Transfer & Checkpoint Setup
+- [x] Phase 1: Security Lockdown, User-Bound Roaming, Session Hardening & Global UI
+- [x] Phase 2: Junior Consultant (`lead_gen.html`) & Disposition Engine
+- [x] Phase 3: Senior Consultant (`closer.html`) & Live Transfers
+- [x] Phase 4: Floor Manager (`floor_manager.html`), KPIs & Live Monitoring
+- [x] Phase 5: CRM 1–Final (`crm1.html` – `crm_final.html`) & Internal Finance (`finance.html`)
+- [x] Phase 6: Clearway Admin (`clearway.html`) & HR (`hr.html`)
+- [x] Phase 7: `root_iu` Stealth Command Interface Revamp (`root_fleet.html`)
+- [x] Phase 8: Final Verification & Production Readiness (E2E Automated Audit & GitHub Sync)
+- [ ] Phase 9: Admin Laptop Chromium Password Manager Policy Push (Over Tailscale)

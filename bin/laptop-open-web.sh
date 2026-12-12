@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+set -e
+
+echo "PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPG9wZW5ib3hfY29uZmlnIHhtbG5zPSJodHRwOi8vb3BlbmJveC5vcmcvMy40L3JjIj4KICA8cmVzaXN0YW5jZT48c3RyZW5ndGg+MTA8L3N0cmVuZ3RoPjxzY3JlZW5fZWRnZV9zdHJlbmd0aD4yMDwvc2NyZWVuX2VkZ2Vfc3RyZW5ndGg+PC9yZXNpc3RhbmNlPgogIDxmb2N1cz48Zm9jdXNOZXc+eWVzPC9mb2N1c05ldz48L2ZvY3VzPgogIDx0aGVtZT4KICAgIDxuYW1lPklVLVNhbmN0dWFyeTwvbmFtZT4KICAgIDxrZWVwQm9yZGVyPm5vPC9rZWVwQm9yZGVyPgogICAgPGJvcmRlcldpZHRoPjA8L2JvcmRlcldpZHRoPgogIDwvdGhlbWU+CiAgPGRlc2t0b3BzPjxudW1iZXI+MTwvbnVtYmVyPjwvZGVza3RvcHM+CiAgPGtleWJvYXJkPgogICAgPGtleWJpbmQga2V5PSJBLVRhYiI+CiAgICAgIDxhY3Rpb24gbmFtZT0iTmV4dFdpbmRvdyIvPgogICAgPC9rZXliaW5kPgogICAgPGtleWJpbmQga2V5PSJBLVMtVGFiIj4KICAgICAgPGFjdGlvbiBuYW1lPSJQcmV2aW91c1dpbmRvdyIvPgogICAgPC9rZXliaW5kPgogICAgPGtleWJpbmQga2V5PSJBLUY0Ij4KICAgICAgPGFjdGlvbiBuYW1lPSJDbG9zZSIvPgogICAgPC9rZXliaW5kPgogIDwva2V5Ym9hcmQ+CiAgPG1hcmdpbnM+CiAgICA8dG9wPjA8L3RvcD4KICAgIDxib3R0b20+MDwvYm90dG9tPgogICAgPGxlZnQ+MDwvbGVmdD4KICAgIDxyaWdodD4wPC9yaWdodD4KICA8L21hcmdpbnM+CiAgPGFwcGxpY2F0aW9ucz4KICAgIDxhcHBsaWNhdGlvbiBjbGFzcz0iVGludDIiIG5hbWU9InRpbnQyIj4KICAgICAgPGRlY29yPm5vPC9kZWNvcj4KICAgICAgPGJvcmRlcj4wPC9ib3JkZXI+CiAgICAgIDxsYXllcj5hYm92ZTwvbGF5ZXI+CiAgICAgIDxza2lwX3BhZ2VyPnllczwvc2tpcF9wYWdlcj4KICAgICAgPHNraXBfdGFza2Jhcj55ZXM8L3NraXBfdGFza2Jhcj4KICAgICAgPHBvc2l0aW9uIGZvcmNlPSJ5ZXMiPjx4PjA8L3g+PHk+MDwveT48L3Bvc2l0aW9uPgogICAgPC9hcHBsaWNhdGlvbj4KICAgIDxhcHBsaWNhdGlvbiB0aXRsZT0iKldpLUZpIENvbm5lY3Rpb24gTWFuYWdlcioiPgogICAgICA8ZGVjb3I+eWVzPC9kZWNvcj4KICAgICAgPGxheWVyPmFib3ZlPC9sYXllcj4KICAgICAgPHBvc2l0aW9uIGZvcmNlPSJ5ZXMiPjx4PmNlbnRlcjwveD48eT5jZW50ZXI8L3k+PC9wb3NpdGlvbj4KICAgIDwvYXBwbGljYXRpb24+CiAgICA8YXBwbGljYXRpb24gY2xhc3M9IioiPgogICAgICA8ZGVjb3I+eWVzPC9kZWNvcj4KICAgICAgPGJvcmRlcj4xPC9ib3JkZXI+CiAgICAgIDxsYXllcj5ub3JtYWw8L2xheWVyPgogICAgICA8bWF4aW1pemVkPnllczwvbWF4aW1pemVkPgogICAgPC9hcHBsaWNhdGlvbj4KICA8L2FwcGxpY2F0aW9ucz4KPC9vcGVuYm94X2NvbmZpZz4K" | base64 -d > /etc/xdg/openbox/rc.xml
+echo "IyEvdXNyL2Jpbi9lbnYgYmFzaApleHBvcnQgWENVUlNPUl9USEVNRT1pdS1zYW5jdHVhcnkKZXhwb3J0IFhDVVJTT1JfU0laRT0xOQp4c2V0cm9vdCAtY3Vyc29yX25hbWUgbGVmdF9wdHIgJgp4c2V0IHMgb2ZmIC1kcG1zIHMgbm9ibGFuayAmCm9wZW5ib3ggLS1jb25maWctZmlsZSAvZXRjL3hkZy9vcGVuYm94L3JjLnhtbCAmCnNsZWVwIDEKdGludDIgLWMgL2V0Yy94ZGcvdGludDIvdGludDJyYyAmCgpwa2lsbCAtOSAtZiBpdS1pZGxlLXdhdGNoZXIuc2ggMj4vZGV2L251bGwgfHwgdHJ1ZQovdXNyL2xvY2FsL2Jpbi9pdS1pZGxlLXdhdGNoZXIuc2ggJgoKVEFSR0VUX1VSTD0iaHR0cHM6Ly9jcHMtY3dzLmludGVsbGlzb3JlZC5jb20vIgoKd2hpbGUgdHJ1ZTsgZG8KICBybSAtcmYgfi8uY29uZmlnL2Nocm9taXVtL1NpbmdsZXRvbiogMj4vZGV2L251bGwgfHwgdHJ1ZQogIGNocm9taXVtIC0td2luZG93LXBvc2l0aW9uPTAsMzggLS1zdGFydC1tYXhpbWl6ZWQgXAogICAgLS1ub2VycmRpYWxvZ3MgLS1kaXNhYmxlLWluZm9iYXJzIC0tZGlzYWJsZS1zZXNzaW9uLWNyYXNoZWQtYnViYmxlIFwKICAgIC0tZm9yY2UtZGFyay1tb2RlIC0tZW5hYmxlLWZlYXR1cmVzPVdlYlVJRGFya01vZGUgXAogICAgIiR7VEFSR0VUX1VSTH0iICYKICBDSFJPTUVfUElEPSQhCgogIHNsZWVwIDEKICBXSUQ9JCh3bWN0cmwgLWwgMj4vZGV2L251bGwgfCBhd2sgJy9TYW5jdHVhcnl8Q29yZVBvaW50fENocm9taXVtfGNwcy1jd3MvIHtwcmludCAkMTsgZXhpdH0nKQogIGlmIFsgLW4gIiRXSUQiIF07IHRoZW4KICAgIHdtY3RybCAtaSAtciAiJFdJRCIgLWIgYWRkLG1heGltaXplZF92ZXJ0LG1heGltaXplZF9ob3J6IDI+L2Rldi9udWxsIHx8IHRydWUKICBmaQoKICB3YWl0ICIkQ0hST01FX1BJRCIgfHwgdHJ1ZQogIFRBUkdFVF9VUkw9Imh0dHBzOi8vY3BzLWN3cy5pbnRlbGxpc29yZWQuY29tLyIKICBzbGVlcCAxCmRvbmUK" | base64 -d > /home/iu_seat/.xinitrc
+chmod +x /home/iu_seat/.xinitrc
+chown iu_seat:iu_seat /home/iu_seat/.xinitrc
+
+TINT2_CFG="/etc/xdg/tint2/tint2rc"
+if [ -f "$TINT2_CFG" ]; then
+  python3 -c '
+p = "/etc/xdg/tint2/tint2rc"
+try:
+    with open(p) as f:
+        c = f.read()
+    if "button_text =  🔍" not in c:
+        c = c.replace("panel_items = EEFEFEE:PP", "panel_items = EEFEFEE:PPP")
+        btn = """button = new
+button_text =  🔍 Web Search 
+button_tooltip = Open Google Search
+button_lclick_command = su - iu_seat -c "DISPLAY=:0 chromium https://www.google.com &"
+button_font = Sans Bold 10
+button_font_color = #72efdd 100
+button_background_id = 2
+button_padding = 6 2
+
+"""
+        c = c.replace("button = new\nbutton_text =  ↻", btn + "button = new\nbutton_text =  ↻")
+        with open(p, "w") as f:
+            f.write(c)
+except Exception:
+    pass
+'
+fi
+
+systemctl restart getty@tty1.service
+sleep 3
+ps -o pid,cmd -C chromium | grep -v "\-\-pp=" >/dev/null && echo "OPEN_WEB_ACTIVE" || echo "CHECK_NEEDED"

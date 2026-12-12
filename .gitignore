@@ -1,0 +1,7 @@
+*.db
+*.sqlite*
+*.log
+*.bak
+.env
+__pycache__/
+crm_env/

@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>SYSTEM SUSPENDED &middot; Intelligence Uncensored</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Montserrat:wght@600;800;900&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #000000 !important;
+      color: #f8fafc;
+      font-family: 'Inter', -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 24px;
+    }
+    .lock-card {
+      max-width: 580px;
+      width: 100%;
+      background: #000000;
+      border: 2px solid #c27847;
+      border-radius: 16px;
+      padding: 36px 30px;
+      text-align: center;
+      box-shadow: 0 0 55px rgba(255, 26, 74, 0.4), 0 0 30px rgba(194, 120, 71, 0.35);
+      position: relative;
+    }
+    .iu-emblem {
+      width: 140px;
+      height: 140px;
+      object-fit: contain;
+      margin: 0 auto 18px;
+      filter: drop-shadow(0 0 18px #ff1a4a) drop-shadow(0 0 35px rgba(255, 0, 60, 0.6));
+      animation: iuLockBreathe 2.4s ease-in-out infinite alternate;
+    }
+    @keyframes iuLockBreathe {
+      0% { transform: scale(0.96); filter: drop-shadow(0 0 12px #ff1a4a); }
+      100% { transform: scale(1.04); filter: drop-shadow(0 0 28px #ff003b); }
+    }
+    h1 {
+      color: #ff1a4a;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 19px;
+      font-weight: 900;
+      letter-spacing: 1.5px;
+      margin-bottom: 12px;
+      text-shadow: 0 0 16px rgba(255, 26, 74, 0.7);
+    }
+    .lock-subtitle {
+      font-family: 'Montserrat', sans-serif;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 2.5px;
+      color: #c27847;
+      text-transform: uppercase;
+      margin-bottom: 18px;
+    }
+    p {
+      color: #cbd5e1;
+      font-size: 13.5px;
+      line-height: 1.6;
+      margin-bottom: 22px;
+    }
+    .lock-ip {
+      display: inline-block;
+      background: rgba(255, 26, 74, 0.12);
+      border: 1px solid #ff1a4a;
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-family: monospace;
+      font-size: 12px;
+      color: #fca5a5;
+      margin-bottom: 20px;
+    }
+    .contact-line {
+      font-size: 11px;
+      color: #94a3b8;
+      border-top: 1px solid rgba(194, 120, 71, 0.25);
+      padding-top: 14px;
+      margin-top: 10px;
+    }
+    a.btn-ret {
+      display: inline-block;
+      margin-top: 14px;
+      color: #c27847;
+      text-decoration: none;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      border: 1px solid #c27847;
+      border-radius: 6px;
+      padding: 8px 16px;
+      transition: all 0.2s;
+    }
+    a.btn-ret:hover {
+      background: rgba(194, 120, 71, 0.15);
+      box-shadow: 0 0 14px rgba(194, 120, 71, 0.4);
+    }
+  </style>
+</head>
+<body>
+  <div class="lock-card">
+    <img src="/static/img/iu_legendary_emblem.png" alt="Intelligence Uncensored" class="iu-emblem" onerror="this.onerror=null; this.src='/static/img/intelligence_uncensored_logo.png';" />
+    <h1>INTELLIGENCE UNCENSORED &middot; FLEET SYSTEM MAINTENANCE</h1>
+    <div class="lock-subtitle">SOVEREIGN C2 &middot; WORKSTATION ACCESS SUSPENDED</div>
+    
+    <p>{{ reason or config.get('lock_reason', 'Scheduled core maintenance underway across fleet nodes. Workstation access is temporarily suspended. Only root_iu can release this maintenance lock.') }}</p>
+
+    {% if locked_ip %}
+      <div class="lock-ip">Locked Network Endpoint: {{ locked_ip }}</div>
+    {% endif %}
+
+    <div class="contact-line">
+      Intelligence Uncensored (Pty) Ltd &middot; Master Fleet Infrastructure &middot; root_iu
+    </div>
+    <div>
+      <a href="{{ url_for('logout') }}" class="btn-ret">&larr; RETURN TO LOGIN</a>
+    </div>
+  </div>
+</body>
+</html>

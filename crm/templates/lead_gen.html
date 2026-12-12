@@ -1,0 +1,574 @@
+{% extends "base.html" %}
+{% block content %}
+
+<!-- Custom Neon Blue Theme Adjustments for Junior Consultant -->
+<style>
+  .outcome-btn {
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 11px 14px;
+    font-weight: 800;
+    cursor: pointer;
+    font-size: 12px;
+    transition: 0.15s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .outcome-btn-proceed {
+    background: #022c22;
+    border-color: #10b981;
+    color: #34d399;
+  }
+  .outcome-btn-proceed:hover, .outcome-btn-proceed.active {
+    background: #059669;
+    color: #fff;
+    box-shadow: 0 0 14px rgba(16, 185, 129, 0.5);
+    border-color: #34d399;
+  }
+  .outcome-btn-decline {
+    background: #1a080f;
+    border-color: rgba(0, 136, 255, 0.4);
+    color: #fca5a5;
+  }
+  .outcome-btn-decline:hover, .outcome-btn-decline.active {
+    background: #450a0a;
+    border-color: #ef4444;
+    color: #fff;
+    box-shadow: 0 0 14px rgba(239, 68, 68, 0.5);
+  }
+  .outcome-btn-callback {
+    background: #03152e;
+    border-color: #0088ff;
+    color: #0088ff;
+  }
+  .outcome-btn-callback:hover, .outcome-btn-callback.active {
+    background: #0284c7;
+    color: #fff;
+    box-shadow: 0 0 14px rgba(0, 136, 255, 0.5);
+    border-color: #0088ff;
+  }
+</style>
+
+<div class="page-header">
+  <div>
+    <div class="page-title" style="font-family:'Orbitron', sans-serif; font-size:20px; font-weight:900; color:#0088ff; letter-spacing:1px;">
+      JUNIOR CONSULTANT WORKSPACE
+    </div>
+    <div class="page-sub">HR Allocated Campaign: <strong style="color: #0088ff;">{{ allocated_campaign }}</strong> &middot; Automated Single-Client Queue &middot; 1-Click Senior Consultant Routing</div>
+  </div>
+</div>
+
+{% if active_claim %}
+<!-- ACTIVE LOCKED CLIENT WORKSPACE (AUTOMATIC DISPATCH — EXCLUSIVELY RESERVED) -->
+<div class="card" style="border: 1px solid rgba(0, 136, 255, 0.45); background: #000000; box-shadow: 0 0 20px rgba(0, 136, 255, 0.18); margin-bottom: 18px;">
+  <div class="card-title" style="color: #0088ff; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(0, 136, 255, 0.25); padding-bottom: 10px; margin-bottom: 14px;">
+    <div style="display: flex; align-items: center; gap: 8px;">
+      <span style="font-size: 14px;">🔒</span>
+      <span>ACTIVE LOCKED CLIENT — AUTOMATICALLY DISPATCHED BY HR ALLOCATION</span>
+    </div>
+    <span class="badge b-blue" style="font-size: 11px; padding: 4px 10px;">{{ active_claim.campaign or 'CPS' }} CAMPAIGN</span>
+  </div>
+
+  <form method="POST" action="{{ url_for('lead_gen_view') }}" id="iu-active-client-form">
+    <input type="hidden" name="queued_lead_id" value="{{ active_claim.id }}" />
+    <input type="hidden" name="decline_reason" id="crm_decline_reason_input" value="" />
+    <input type="hidden" name="lead_gen_disposition" id="lead_gen_disposition_input" value="PROCEED" />
+
+    <div style="display: grid; grid-template-columns: 1.35fr 1fr; gap: 20px; align-items: stretch;">
+      <!-- LEFT COLUMN: Client Data + Actions -->
+      <div style="display: flex; flex-direction: column; gap: 14px;">
+        <!-- Client Details Fields -->
+        <div style="display: grid; grid-template-columns: 1.2fr 1.2fr 1fr; gap: 10px;">
+          <div>
+            <label>Client Full Name</label>
+            <input type="text" value="{{ active_claim.prospect_name }} {{ active_claim.prospect_surname }}" readonly style="font-weight: 800; color: #fff; background: #000; border-color: rgba(0, 136, 255,0.3);" />
+          </div>
+          <div>
+            <label>Mobile Number (Click to Dial)</label>
+            <div style="display: flex; gap: 6px;">
+              <input type="text" id="activeClientPhone" value="{{ active_claim.contact_number }}" readonly style="font-weight: 800; color: #0088ff; background: #000; border-color: #0088ff;" />
+              <button type="button" onclick="iuSipDialNumber('{{ active_claim.contact_number }}')" class="btn btn-sm" style="background:linear-gradient(90deg, #0052cc, #0099ff); color:#fff; font-weight:900; border:1px solid #0088ff; padding: 0 14px; box-shadow:0 0 10px rgba(0, 136, 255,0.4);">DIAL</button>
+            </div>
+          </div>
+          <div>
+            <label>13-Digit SA ID</label>
+            <input type="text" value="{{ active_claim.id_number or 'Not on list' }}" readonly style="background: #000; color: #cbd5e1; border-color: rgba(0, 136, 255,0.3);" />
+          </div>
+        </div>
+
+        <!-- Senior Consultant Selector Dropdown -->
+        <div style="background: #000000; border: 1px solid rgba(0, 136, 255, 0.35); border-radius: 8px; padding: 10px 12px;">
+          <label style="color: #0088ff; font-weight: 800; font-size: 11px; margin-bottom: 4px;">ASSIGN SENIOR CONSULTANT (CLOSER) *</label>
+          <select name="closer_id" id="iu-manual-closer-pick" required style="background: #000; border: 1px solid rgba(0, 136, 255, 0.4); color: #fff; font-size: 12.5px; padding: 8px;">
+            <option value="">-- Select Senior Consultant to Transfer Lead --</option>
+            {% for c in available_closers %}
+              <option value="{{ c.id }}">{{ c.full_name }} ({{ 'AVAILABLE' if c.is_available else 'BUSY' }})</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <!-- Consultant Unique Action Buttons -->
+        <div>
+          <label style="color: #0088ff; font-weight: 800; font-size: 11px; margin-bottom: 8px;">SELECT CALL OUTCOME (ACTION):</label>
+          <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;">
+            <button type="button" id="btnActionProceed" class="outcome-btn outcome-btn-proceed active" onclick="setOutcome('PROCEED')">
+              ✅ PROCEED → Transfer
+            </button>
+            <button type="button" id="btnActionDecline" class="outcome-btn outcome-btn-decline" onclick="setOutcome('DECLINE')">
+              ❌ DECLINE SALE
+            </button>
+            <button type="button" id="btnActionCallback" class="outcome-btn outcome-btn-callback" onclick="setOutcome('CALLBACK')">
+              ⏰ SCHEDULE CALLBACK
+            </button>
+          </div>
+
+          <!-- Conditional Native CRM Dispositions Dropdown (On Decline) -->
+          <div id="iu-decline-dispo-box" style="display: none; margin-top: 10px; background: #000000; border: 1px solid rgba(0, 136, 255, 0.4); border-radius: 8px; padding: 12px; box-shadow: 0 0 12px rgba(0, 136, 255, 0.15);">
+            <label style="color: #0088ff; font-size: 11px; font-weight: 800; margin-bottom: 6px;">SELECT CALL DECLINE REASON (DISPOSITION):</label>
+            <select id="viciDispoSelect" style="background: #000; border: 1px solid rgba(0, 136, 255, 0.4); color: #fff; font-size: 12.5px; padding: 8px;">
+              <option value="DEC">DEC - Declined Sale</option>
+              <option value="NI">NI - Not Interested</option>
+              <option value="NP">NP - No Pitch No Price</option>
+              <option value="DNC">DNC - DO NOT CALL (Permanent Suppression)</option>
+              <option value="DC">DC - Disconnected Number (Auto-Suppressed)</option>
+              <option value="B">B - Busy Line</option>
+              <option value="N">N - No Answer</option>
+              <option value="A">A - Answering Machine</option>
+              <option value="DAIR">DAIR - Dead Air</option>
+              <option value="XFER">XFER - Transfer Failed</option>
+            </select>
+            <div style="font-size: 10.5px; color: #94a3b8; margin-top: 6px;">Selecting DNC or DC permanently suppresses this phone number across all campaigns.</div>
+          </div>
+
+          <!-- Conditional Callback Calendar & DateTime Picker (On Callback) -->
+          <div id="iu-callback-box" style="display: none; margin-top: 12px; background: #010816; border: 1px solid #0088ff; border-radius: 8px; padding: 14px; box-shadow: 0 0 16px rgba(0, 136, 255, 0.25);">
+            <label style="color: #0088ff; font-size: 11px; font-weight: 800; margin-bottom: 8px; display:flex; align-items:center; gap:6px;">
+              <span>📅</span>
+              <span>SCHEDULE CLIENT CALLBACK (SELECT DATE &amp; TIME):</span>
+            </label>
+            <input type="datetime-local" id="callbackDateTimeInput" style="background: #000; border: 1px solid #0088ff; color: #fff; font-size: 13px; padding: 9px 12px; border-radius:6px; width: 100%; box-sizing: border-box;" />
+
+            <!-- Quick Presets -->
+            <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
+              <button type="button" class="btn btn-sm" onclick="setCallbackPreset(60)" style="background:#010e28; border:1px solid rgba(0, 136, 255,0.3); color:#0088ff; font-size:10.5px;">+1 Hour</button>
+              <button type="button" class="btn btn-sm" onclick="setCallbackPreset(120)" style="background:#010e28; border:1px solid rgba(0, 136, 255,0.3); color:#0088ff; font-size:10.5px;">+2 Hours</button>
+              <button type="button" class="btn btn-sm" onclick="setCallbackPresetTomorrow(9)" style="background:#010e28; border:1px solid rgba(0, 136, 255,0.3); color:#0088ff; font-size:10.5px;">Tomorrow 09:00</button>
+              <button type="button" class="btn btn-sm" onclick="setCallbackPresetTomorrow(14)" style="background:#010e28; border:1px solid rgba(0, 136, 255,0.3); color:#0088ff; font-size:10.5px;">Tomorrow 14:00</button>
+            </div>
+
+            <!-- Confirm & Schedule Button -->
+            <button type="button" id="btnConfirmScheduleCallback" onclick="confirmAndScheduleCallbackDirect()" class="btn" style="width: 100%; margin-top: 12px; background: linear-gradient(90deg, #0284c7, #0088ff); color: #000; font-weight: 900; font-size: 12px; padding: 10px; border: none; box-shadow: 0 0 14px rgba(0, 136, 255, 0.4); cursor: pointer;">
+              📅 CONFIRM &amp; SCHEDULE CALLBACK
+            </button>
+            <div style="font-size: 10.5px; color: #0088ff; margin-top: 6px;">Automated alarms will trigger on your screen at 45m, 30m, and 10m prior to scheduled time.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT COLUMN: Junior Consultant Call Notes -->
+      <div style="display: flex; flex-direction: column; justify-content: space-between; gap: 12px;">
+        <div style="display: flex; flex-direction: column; flex: 1;">
+          <label id="notesLabel" style="color: #0088ff; font-weight: 800; font-size: 11px; letter-spacing: 0.5px; margin-bottom: 6px;">
+            JUNIOR CONSULTANT CALL NOTES (MANDATORY TO PROCEED) *
+          </label>
+          <textarea name="call_notes" id="callNotesTextarea" placeholder="Enter detailed client notes (employment status, total debt, monthly affordability, callback context, reason for Senior Consultant transfer)..." style="flex: 1; min-height: 160px; width: 100%; box-sizing: border-box; background: #000; border: 1px solid #0088ff; border-radius: 8px; padding: 12px; color: #fff; font-size: 13px; resize: vertical; box-shadow: inset 0 0 10px rgba(0, 136, 255, 0.1);"></textarea>
+        </div>
+
+        <button type="button" id="btnSubmitActiveOutcome" onclick="submitActiveOutcomeForm()" class="btn" style="width: 100%; font-size: 13.5px; padding: 14px; font-weight: 900; background: linear-gradient(90deg, #0052cc, #0099ff); border: 1px solid #0088ff; box-shadow: 0 0 18px rgba(0, 136, 255, 0.45); cursor: pointer;">
+          🚀 SUBMIT OUTCOME &amp; DISPATCH LEAD
+        </button>
+      </div>
+    </div>
+  </form>
+</div>
+{% else %}
+<!-- AUTOMATIC QUEUE CLEAR CARD (NO LEADS TO CHERRY-PICK) -->
+<div class="card" style="border: 2px solid rgba(0, 136, 255, 0.4); background: #000000; box-shadow: 0 0 25px rgba(0, 136, 255, 0.15); margin-bottom: 18px; text-align: center; padding: 45px 20px;">
+  <div style="font-size: 42px; margin-bottom: 14px;">⚡</div>
+  <div style="font-size: 20px; font-weight: 800; color: #0088ff; letter-spacing: 0.5px;">ALL ALLOCATED PROSPECTS CURRENTLY CONTACTED</div>
+  <div style="font-size: 13px; color: #94a3b8; max-width: 580px; margin: 10px auto 24px; line-height: 1.6;">
+    Your HR-allocated campaign is <strong style="color: #0088ff;">{{ allocated_campaign }}</strong>. The queue is fully up to date. The system will automatically lock and serve the next unique client as Floor Managers upload new batches.
+  </div>
+  <button type="button" onclick="window.location.reload()" class="btn" style="background: linear-gradient(90deg, #0052cc, #0099ff); border: 1px solid #0088ff; padding: 11px 28px; font-weight: 800; font-size: 13px; box-shadow: 0 0 18px rgba(0, 136, 255, 0.45); cursor: pointer;">
+    🔄 Refresh Queue for New Dispatches
+  </button>
+</div>
+{% endif %}
+
+<!-- REAL-TIME SCHEDULED CALLBACKS (BOUND TO CURRENT USER) -->
+<div class="card" id="myCallbacksCard" style="border: 1px solid rgba(0, 136, 255, 0.35); background: #000000; box-shadow: 0 0 16px rgba(0, 136, 255, 0.1); margin-bottom: 18px;">
+  <div class="card-title" style="color: #0088ff; display: flex; justify-content: space-between; align-items: center;">
+    <div style="display: flex; align-items: center; gap: 8px;">
+      <span>⏰</span>
+      <span>YOUR SCHEDULED CLIENT CALLBACKS</span>
+    </div>
+    <span class="badge b-blue" id="cbBadgeCount">0 Pending</span>
+  </div>
+  <div style="overflow-x: auto; margin-top: 8px;">
+    <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
+      <thead>
+        <tr style="border-bottom: 1px solid rgba(0, 136, 255, 0.2); text-align: left; color: #0088ff;">
+          <th style="padding: 8px;">Client Phone</th>
+          <th style="padding: 8px;">Scheduled Time</th>
+          <th style="padding: 8px;">Status / Alert Level</th>
+          <th style="padding: 8px;">Callback Notes</th>
+          <th style="padding: 8px; text-align: right;">Action</th>
+        </tr>
+      </thead>
+      <tbody id="cbTableBody">
+        <tr><td colspan="5" style="padding: 12px; color: #64748b; text-align: center;">Loading scheduled callbacks...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Softphone and Dashboard Client Script -->
+<script>
+let currentOutcome = "PROCEED";
+
+function setOutcome(val) {
+  currentOutcome = val;
+  const btnProceed = document.getElementById("btnActionProceed");
+  const btnDecline = document.getElementById("btnActionDecline");
+  const btnCallback = document.getElementById("btnActionCallback");
+  const declineBox = document.getElementById("iu-decline-dispo-box");
+  const callbackBox = document.getElementById("iu-callback-box");
+  const notesLabel = document.getElementById("notesLabel");
+  const dispInput = document.getElementById("lead_gen_disposition_input");
+
+  if (btnProceed) btnProceed.classList.remove("active");
+  if (btnDecline) btnDecline.classList.remove("active");
+  if (btnCallback) btnCallback.classList.remove("active");
+
+  if (val === "PROCEED") {
+    if (btnProceed) btnProceed.classList.add("active");
+    if (declineBox) declineBox.style.display = "none";
+    if (callbackBox) callbackBox.style.display = "none";
+    if (notesLabel) {
+      notesLabel.textContent = "JUNIOR CONSULTANT CALL NOTES (MANDATORY TO PROCEED) *";
+      notesLabel.style.color = "#0088ff";
+    }
+    if (dispInput) dispInput.value = "PROCEED";
+  } else if (val === "DECLINE") {
+    if (btnDecline) btnDecline.classList.add("active");
+    if (declineBox) declineBox.style.display = "block";
+    if (callbackBox) callbackBox.style.display = "none";
+    if (notesLabel) {
+      notesLabel.textContent = "JUNIOR CONSULTANT CALL NOTES (OPTIONAL ON DECLINE)";
+      notesLabel.style.color = "#94a3b8";
+    }
+    if (dispInput) dispInput.value = "DECLINED";
+  } else if (val === "CALLBACK") {
+    if (btnCallback) btnCallback.classList.add("active");
+    if (declineBox) declineBox.style.display = "none";
+    if (callbackBox) callbackBox.style.display = "block";
+    if (notesLabel) {
+      notesLabel.textContent = "JUNIOR CONSULTANT CALL NOTES (MANDATORY FOR CALLBACK) *";
+      notesLabel.style.color = "#38bdf8";
+    }
+    if (dispInput) dispInput.value = "DECLINED";
+  }
+}
+
+function setCallbackPreset(minutes) {
+  const d = new Date(Date.now() + minutes * 60000);
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  const el = document.getElementById("callbackDateTimeInput");
+  if (el) el.value = d.toISOString().slice(0, 16);
+}
+
+function setCallbackPresetTomorrow(hour) {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  d.setHours(hour, 0, 0, 0);
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  const el = document.getElementById("callbackDateTimeInput");
+  if (el) el.value = d.toISOString().slice(0, 16);
+}
+
+async function confirmAndScheduleCallbackDirect() {
+  const cbTime = (document.getElementById("callbackDateTimeInput")?.value || "");
+  const notes = (document.getElementById("callNotesTextarea")?.value || "").trim();
+  const phone = document.getElementById("activeClientPhone")?.value || "";
+
+  if (!cbTime) {
+    alert("Please select a date and time from the calendar.");
+    document.getElementById("callbackDateTimeInput")?.focus();
+    return;
+  }
+  if (notes.length < 3) {
+    alert("Mandatory: Please enter detailed Junior Consultant notes explaining the callback context.");
+    document.getElementById("callNotesTextarea")?.focus();
+    return;
+  }
+
+  const dispoInput = document.getElementById("crm_decline_reason_input") || document.getElementById("vicidial_disposition_input");
+  if (dispoInput) dispoInput.value = "CALLBK";
+  document.getElementById("lead_gen_disposition_input").value = "DECLINED";
+
+  try {
+    await fetch("/api/lead-gen/save-note-callback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        phone: phone,
+        notes: notes,
+        callback_at: cbTime.replace("T", " "),
+        disposition: "CALLBK"
+      })
+    });
+  } catch(e) {}
+
+  document.getElementById("iu-active-client-form").submit();
+}
+
+async function submitActiveOutcomeForm() {
+  const form = document.getElementById("iu-active-client-form");
+  if (!form) return;
+
+  const notes = (document.getElementById("callNotesTextarea")?.value || "").trim();
+  const closerSelect = document.getElementById("iu-manual-closer-pick");
+  const closerId = closerSelect ? closerSelect.value : "";
+  const phone = document.getElementById("activeClientPhone")?.value || "";
+  const dispoCode = (document.getElementById("viciDispoSelect")?.value || "DEC");
+  const cbTime = (document.getElementById("callbackDateTimeInput")?.value || "");
+  const dispoInput = document.getElementById("crm_decline_reason_input") || document.getElementById("vicidial_disposition_input");
+
+  if (currentOutcome === "PROCEED") {
+    if (!closerId) {
+      alert("Please select a Senior Consultant to transfer this live call to.");
+      if (closerSelect) closerSelect.focus();
+      return;
+    }
+    if (notes.length < 3) {
+      alert("Mandatory: Please enter detailed Junior Consultant notes before transferring.");
+      document.getElementById("callNotesTextarea")?.focus();
+      return;
+    }
+    if (dispoInput) dispoInput.value = "PROCEED";
+  } else if (currentOutcome === "DECLINE") {
+    if (dispoInput) dispoInput.value = dispoCode;
+  } else if (currentOutcome === "CALLBACK") {
+    if (!cbTime) {
+      alert("Please select a valid scheduled date and time for the callback.");
+      document.getElementById("callbackDateTimeInput")?.focus();
+      return;
+    }
+    if (notes.length < 3) {
+      alert("Mandatory: Please enter notes explaining the reason for the callback.");
+      document.getElementById("callNotesTextarea")?.focus();
+      return;
+    }
+    if (dispoInput) dispoInput.value = "CALLBK";
+  }
+
+  try {
+    await fetch("/api/lead-gen/save-note-callback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        phone: phone,
+        notes: notes || (currentOutcome === "DECLINE" ? "Disposition: " + dispoCode : ""),
+        callback_at: currentOutcome === "CALLBACK" ? cbTime.replace("T", " ") : null,
+        disposition: currentOutcome === "PROCEED" ? "PROCEED" : dispoCode
+      })
+    });
+  } catch(e) {}
+
+  form.submit();
+}
+
+// WebPhone & Audio Bridge with Guaranteed Server-Side Hangup
+(function() {
+  let ua = null, session = null, muted = false;
+
+  async function bootWebPhone() {
+    try {
+      const res = await fetch('/api/iusip/webphone-config');
+      if (!res.ok) { document.getElementById('wp-status').textContent = 'WebPhone Standby'; return; }
+      const cfg = await res.json();
+      const socket = new JsSIP.WebSocketInterface(cfg.ws_uri);
+      ua = new JsSIP.UA({
+        sockets: [socket],
+        uri: cfg.sip_uri,
+        password: cfg.password,
+        register: true,
+        register_expires: 120,
+        session_timers: false,
+        connection_recovery_min_interval: 2,
+        connection_recovery_max_interval: 10
+      });
+      ua.on('registered', () => {
+        document.getElementById('wp-status').innerHTML = '<strong style="color:#10b981;">READY (SIP ONLINE)</strong>';
+      });
+      ua.on('disconnected', () => {
+        document.getElementById('wp-status').innerHTML = '<strong style="color:#f59e0b;">WS DISCONNECTED</strong>';
+      });
+      ua.on('registrationFailed', (e) => {
+        document.getElementById('wp-status').innerHTML = '<strong style="color:#ef4444;">REG FAILED</strong>';
+      });
+      ua.start();
+    } catch (e) {
+      document.getElementById('wp-status').innerHTML = '<strong style="color:#ef4444;">ERR: ' + (e.message || e) + '</strong>';
+    }
+  }
+  bootWebPhone();
+
+  function iuBindAudio(pc) {
+    if (!pc) return;
+    pc.addEventListener('track', ev => {
+      const a = document.getElementById('wp-remote-audio');
+      if (a) {
+        a.srcObject = (ev.streams && ev.streams[0]) ? ev.streams[0] : new MediaStream([ev.track]);
+        a.muted = false;
+        a.volume = 1.0;
+        a.play().catch(() => {});
+      }
+    });
+  }
+
+  window.iuSipDialNumber = async function(rawNum) {
+    if (!ua) return alert('WebPhone is registering. Please wait for READY status.');
+    const cidRes = await fetch('/api/iusip/next-callerid', { method: 'POST' });
+    const cidData = await cidRes.json();
+    const cleanNum = String(rawNum).replace(/[^0-9]/g, '');
+    const cidEl = document.getElementById('wp-cid');
+    if (cidEl) cidEl.textContent = `CID: ${cidData.did}`;
+    document.getElementById('wp-status').innerHTML = `<strong style="color:#0088ff;">DIALING ${cleanNum}...</strong>`;
+
+    session = ua.call('sip:' + cleanNum + '@cps-cws.intellisored.com', {
+      mediaConstraints: { audio: true, video: false },
+      extraHeaders: ['X-IU-CallerID: ' + cidData.did],
+      pcConfig: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] }
+    });
+
+    if (session.connection) iuBindAudio(session.connection);
+    session.on('peerconnection', e => iuBindAudio(e.peerconnection));
+    session.on('progress', () => {
+      document.getElementById('wp-status').innerHTML = `<strong style="color:#0088ff;">RINGING ${cleanNum}...</strong>`;
+    });
+    session.on('confirmed', () => {
+      document.getElementById('wp-status').innerHTML = '<strong style="color:#10b981;">CONNECTED</strong>';
+    });
+    session.on('ended', () => { iuResetWp(); });
+    session.on('failed', (e) => {
+      iuResetWp();
+      document.getElementById('wp-status').innerHTML = '<strong style="color:#ef4444;">CALL FAILED</strong>';
+    });
+    const muteBtn = document.getElementById('wp-btn-mute');
+    if (muteBtn) muteBtn.style.display = 'inline-block';
+  };
+
+  window.iuSipToggleMute = function() {
+    if (!session) return;
+    muted ? session.unmute({ audio: true }) : session.mute({ audio: true });
+    muted = !muted;
+    const muteBtn = document.getElementById('wp-btn-mute');
+    if (muteBtn) muteBtn.textContent = muted ? 'UNMUTE' : 'MUTE';
+  };
+
+  // Guaranteed Hangup: Kills client WebRTC session AND invokes server-side Asterisk hangup
+  window.iuSipHangup = async function() {
+    try {
+      if (session) {
+        session.terminate();
+      }
+    } catch(e) {}
+
+    try {
+      await fetch('/api/iusip/hangup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' }
+      });
+    } catch(e) {}
+
+    iuResetWp();
+  };
+
+  // Terminate calls cleanly on page reload/navigation
+  window.addEventListener('beforeunload', function() {
+    if (session) {
+      try { session.terminate(); } catch(e) {}
+      navigator.sendBeacon('/api/iusip/hangup', JSON.stringify({}));
+    }
+  });
+
+  function iuResetWp() {
+    session = null; muted = false;
+    const muteBtn = document.getElementById('wp-btn-mute');
+    if (muteBtn) muteBtn.style.display = 'none';
+    document.getElementById('wp-status').innerHTML = '<strong style="color:#10b981;">READY (SIP ONLINE)</strong>';
+  }
+})();
+
+// Real-Time Callback Poller & 10m/30m/45m Alarms
+(function() {
+  let firedAlerts = {};
+  async function pollMyCallbacks() {
+    try {
+      const res = await fetch('/api/v1/callbacks/my');
+      if (!res.ok) return;
+      const data = await res.json();
+      const list = data.callbacks || [];
+      const badge = document.getElementById("cbBadgeCount");
+      if (badge) badge.textContent = list.length + " Pending";
+      const tbody = document.getElementById("cbTableBody");
+      if (tbody) {
+        if (list.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="5" style="padding:12px; color:#64748b; text-align:center;">No pending scheduled callbacks.</td></tr>';
+        } else {
+          tbody.innerHTML = list.map(cb => {
+            let badgeClass = "b-blue";
+            let statusText = cb.minutes_remaining + "m left";
+            if (cb.minutes_remaining <= 0) {
+              badgeClass = "b-red";
+              statusText = "DUE NOW / OVERDUE";
+            } else if (cb.minutes_remaining <= 10) {
+              badgeClass = "b-red";
+              statusText = "URGENT (" + cb.minutes_remaining + "m)";
+            } else if (cb.minutes_remaining <= 30) {
+              badgeClass = "b-amber";
+              statusText = "SOON (" + cb.minutes_remaining + "m)";
+            }
+            return '<tr style="border-bottom:1px solid rgba(0, 136, 255, 0.15);">' +
+              '<td style="padding:8px;"><strong style="color:#0088ff;">' + cb.phone + '</strong></td>' +
+              '<td style="padding:8px; color:#e2e8f0;">' + cb.callback_at + '</td>' +
+              '<td style="padding:8px;"><span class="badge ' + badgeClass + '">' + statusText + '</span></td>' +
+              '<td style="padding:8px; color:#94a3b8; max-width:250px;">' + (cb.notes || "—") + '</td>' +
+              '<td style="padding:8px; text-align:right;">' +
+                '<button type="button" onclick="iuSipDialNumber(\'' + cb.phone + '\')" class="btn btn-sm" style="background:#10b981; color:#000; font-weight:800;">DIAL</button>' +
+              '</td>' +
+            '</tr>';
+          }).join("");
+        }
+      }
+
+      list.forEach(cb => {
+        const m = cb.minutes_remaining;
+        const id = cb.id;
+        if (m >= 40 && m <= 46 && !firedAlerts[id + '_45']) {
+          firedAlerts[id + '_45'] = true;
+          if (typeof playIntercomChime === 'function') playIntercomChime();
+          alert('⏰ UPCOMING CALLBACK (45 MINS):\nPhone: ' + cb.phone + '\nTime: ' + cb.callback_at + '\nNotes: ' + cb.notes);
+        }
+        if (m >= 26 && m <= 31 && !firedAlerts[id + '_30']) {
+          firedAlerts[id + '_30'] = true;
+          if (typeof playIntercomChime === 'function') playIntercomChime();
+          alert('⏰ UPCOMING CALLBACK (30 MINS):\nPhone: ' + cb.phone + '\nTime: ' + cb.callback_at + '\nNotes: ' + cb.notes);
+        }
+        if (m >= 7 && m <= 11 && !firedAlerts[id + '_10']) {
+          firedAlerts[id + '_10'] = true;
+          if (typeof playIntercomChime === 'function') playIntercomChime();
+          alert('🚨 URGENT CALLBACK ALERT (10 MINS):\nPhone: ' + cb.phone + '\nTime: ' + cb.callback_at + '\nNotes: ' + cb.notes);
+        }
+      });
+    } catch(e) {}
+  }
+  document.addEventListener("DOMContentLoaded", pollMyCallbacks);
+  setInterval(pollMyCallbacks, 15000);
+})();
+</script>
+
+{% endblock %}

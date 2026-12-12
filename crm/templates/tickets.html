@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title">Ticketing &amp; Query Allocation System (3-Business-Day SLA)</div>
+    <div class="page-sub">Admin Manager (Nazeefah Marney) incoming query triage, department allocation, and automated 6-day COB breach tickets.</div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-title">Log Incoming Query / Escalation Ticket</div>
+  <form method="POST" class="form-grid">
+    {% if current_user.entity_scope == 'ALL' %}
+    <div>
+      <label>Entity</label>
+      <select name="entity">
+        <option value="CPS">CorePoint Solutions (CPS)</option>
+        <option value="CWS">Clearway Solutions (CWS)</option>
+      </select>
+    </div>
+    {% endif %}
+    <div><label>Client / Finwise App Ref</label><input type="text" name="client_ref" placeholder="FW-2026-XXXX or CWS-..." /></div>
+    <div><label>Subject *</label><input type="text" name="subject" placeholder="e.g. Creditor COB missing / NuPay mandate" required /></div>
+    <div>
+      <label>Severity / Priority</label>
+      <select name="priority">
+        <option value="NORMAL">NORMAL (3-Day SLA)</option>
+        <option value="URGENT">URGENT (Immediate Intercom Ping)</option>
+        <option value="CRITICAL">CRITICAL (Director Escalation)</option>
+      </select>
+    </div>
+    <div>
+      <label>Allocate To Consultant</label>
+      <select name="assigned_to">
+        <option value="Nazeefah Marney">Nazeefah Marney (Admin Manager)</option>
+        <option value="Saafiyah Abrahams">Saafiyah Abrahams (CPS · CRM 1)</option>
+        <option value="Intisar">Intisar (CPS · CRM 2)</option>
+        <option value="Aneeqah Johnson">Aneeqah Johnson (CPS · CRM 3)</option>
+        <option value="Fadia Sassman">Fadia Sassman (CWS · Booster)</option>
+        <option value="Tarryn Blouse">Tarryn Blouse (CWS · Removal)</option>
+        <option value="Leethan Ndlabeni">Leethan Ndlabeni (CWS · Mediation)</option>
+      </select>
+    </div>
+    <div style="grid-column: span 2;"><label>Query Details *</label><input type="text" name="description" required /></div>
+    <div><button type="submit" class="btn" style="width:100%;">LOG &amp; ASSIGN TICKET</button></div>
+  </form>
+</div>
+
+<div class="card">
+  <div class="card-title">Active &amp; Historical Query Ledger ({{ tickets|length }})</div>
+  <table>
+    <thead>
+      <tr><th>Ticket Ref</th><th>Entity</th><th>Priority</th><th>Client Ref</th><th>Subject &amp; Details</th><th>Allocated To</th><th>3-Day SLA Due</th><th>Status</th><th>Resolution</th></tr>
+    </thead>
+    <tbody>
+      {% for t in tickets %}
+      <tr>
+        <td><strong>{{ t.ticket_ref }}</strong><br/><span style="font-size:10px; color:#94a3b8;">By: {{ t.raised_by }}</span></td>
+        <td><span class="badge b-blue">{{ t.entity }}</span></td>
+        <td><span class="badge {% if t.priority == 'CRITICAL' %}b-red{% elif t.priority == 'URGENT' %}b-amber{% else %}b-blue{% endif %}">{{ t.priority }}</span></td>
+        <td>{{ t.client_ref or '—' }}</td>
+        <td><strong>{{ t.subject }}</strong><br/><span style="font-size:11px; color:#94a3b8;">{{ t.description }}</span></td>
+        <td>
+          <form method="POST" action="{{ url_for('assign_ticket', ticket_id=t.id) }}" style="display:flex; gap:4px;">
+            <select name="assigned_to" style="width:130px; padding:4px;">
+              {% for p in ['Nazeefah Marney', 'Saafiyah Abrahams', 'Intisar', 'Aneeqah Johnson', 'Fadia Sassman', 'Tarryn Blouse', 'Leethan Ndlabeni'] %}
+                <option value="{{ p }}" {% if p.split()[0].lower() in (t.assigned_to or '').lower() %}selected{% endif %}>{{ p }}</option>
+              {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-sm btn-outline">REASSIGN</button>
+          </form>
+        </td>
+        <td>
+          {% if t.due_date %}
+            <span class="badge {% if t.status != 'RESOLVED' and t.due_date < today_date %}b-red{% else %}b-green{% endif %}">{{ t.due_date.strftime('%d %b %Y') }}</span>
+          {% else %}—{% endif %}
+        </td>
+        <td><span class="badge {% if t.status == 'RESOLVED' %}b-green{% else %}b-amber{% endif %}">{{ t.status }}</span></td>
+        <td>
+          {% if t.status != 'RESOLVED' %}
+          <form method="POST" action="{{ url_for('resolve_ticket', ticket_id=t.id) }}" style="display:flex; gap:5px;">
+            <input type="text" name="resolution_notes" placeholder="Resolution..." required style="width:135px;" />
+            <button type="submit" class="btn btn-sm">RESOLVE</button>
+          </form>
+          {% else %}
+            <span style="font-size:11px; color:#a7f3d0;">{{ t.resolution_notes }}</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<!-- IU_GLOBAL_WORKSPACE_THEME -->
+<script>
+(function() {
+  if (window.__iuGlobalThemeLoaded) return;
+  window.__iuGlobalThemeLoaded = true;
+
+  function applyGlobalWorkspacePolish() {
+    // A. Standardize Employee Status Banner to CorePoint navy/blue theme on every workspace
+    const bathBtn = Array.from(document.querySelectorAll("button, a")).find(el => /Bathroom Break/i.test(el.textContent || ""));
+    if (bathBtn) {
+      let bar = bathBtn.parentElement;
+      while (bar && bar !== document.body && !/HRS:|BUSY|EXIT/i.test(bar.textContent || "")) {
+        bar = bar.parentElement;
+      }
+      if (bar && bar !== document.body) {
+        bar.style.setProperty("background", "#0b132b", "important");
+        bar.style.setProperty("border", "1px solid #1d4ed8", "important");
+      }
+    }
+
+    // B. Auto-inject Client Note Trail on Senior Consultant & downstream workspaces whenever a client phone number is present
+    if (!window.location.pathname.includes("lead-gen") && !document.getElementById("iu-client-note-trail")) {
+      const phoneEl = document.querySelector("input[name*='phone'], input[name*='mobile'], input[readonly][value^='0'], input[readonly][value^='27']");
+      const phoneVal = (phoneEl?.value || "").replace(/[^0-9]/g, "");
+      if (phoneVal.length >= 9) {
+        fetch("/api/client-notes/" + encodeURIComponent(phoneVal), { cache: "no-store" })
+          .then(r => r.ok ? r.json() : null)
+          .then(data => {
+            const notes = data?.notes || [];
+            if (!notes.length) return;
+            const hostCard = phoneEl.closest("form, .card, section, div[style*='border']") || phoneEl.parentElement;
+            if (!hostCard || document.getElementById("iu-client-note-trail")) return;
+            const trail = document.createElement("div");
+            trail.id = "iu-client-note-trail";
+            trail.style.cssText = "margin-top:12px; background:#0f172a; border:1px solid #f59e0b; border-radius:8px; padding:10px 12px; font-size:12px;";
+            trail.innerHTML = `<div style="color:#fbbf24; font-weight:800; font-size:11px; margin-bottom:6px; letter-spacing:0.4px;">CLIENT NOTE TRAIL (STARTED AT LEAD GEN)</div>` +
+              notes.map(n => `
+                <div style="padding:6px 8px; background:#020617; border-left:3px solid #38bdf8; border-radius:4px; margin-bottom:5px;">
+                  <div style="color:#94a3b8; font-size:10px;"><strong>${n.author}</strong> (${n.role}) · ${n.ts} ${n.callback_at ? `<span style="color:#0088ff; font-weight:700;">· CALLBACK: ${n.callback_at}</span>` : ""}</div>
+                  <div style="color:#f8fafc; margin-top:2px;">${n.notes}</div>
+                </div>
+              `).join("");
+            hostCard.appendChild(trail);
+          })
+          .catch(() => {});
+      }
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => setTimeout(applyGlobalWorkspacePolish, 450));
+  setTimeout(applyGlobalWorkspacePolish, 500);
+})();
+</script>
+{% endblock %}

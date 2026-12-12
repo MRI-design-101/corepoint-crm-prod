@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title">Internal Finance · PDA Reconciliation, Commissions &amp; AM Notes</div>
+    <div class="page-sub">Tracks Early/Mid/Last month collections (Rand &amp; %) and unlocks sales commissions after 2 cleared DCs.</div>
+  </div>
+  <a href="{{ url_for('finance_export_csv') }}" class="btn">EXPORT CSV LEDGER</a>
+</div>
+
+<div class="kpi-grid">
+  <div class="kpi"><div class="kpi-val">R {{ '{:,.2f}'.format(expected_zar) }}</div><div class="kpi-lbl">Expected PDA Book</div></div>
+  <div class="kpi"><div class="kpi-val" style="color:var(--green);">R {{ '{:,.2f}'.format(collected_zar) }}</div><div class="kpi-lbl">Collected ({{ collection_pct }}%)</div></div>
+  <div class="kpi"><div class="kpi-val" style="color:var(--red);">R {{ '{:,.2f}'.format(failed_zar) }}</div><div class="kpi-lbl">Failed / Unpaid</div></div>
+  <div class="kpi"><div class="kpi-val" style="color:var(--blue-glow);">{{ comm_unlocked_count }}</div><div class="kpi-lbl">Commissions Ready (&ge;2 Paid)</div></div>
+</div>
+
+<div class="card">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+    <div class="card-title" style="margin-bottom:0;">Debtor Payment &amp; Commission Reconciliation</div>
+    <div style="display:flex; gap:6px;">
+      <a href="{{ url_for('finance_view', debit_date='ALL') }}" class="btn btn-sm">ALL RUNS</a>
+      <a href="{{ url_for('finance_view', debit_date='15') }}" class="btn btn-sm btn-outline">15TH RUN</a>
+      <a href="{{ url_for('finance_view', debit_date='20') }}" class="btn btn-sm btn-outline">20TH RUN</a>
+      <a href="{{ url_for('finance_view', debit_date='25') }}" class="btn btn-sm btn-outline">25TH RUN</a>
+      <a href="{{ url_for('finance_view', debit_date='30') }}" class="btn btn-sm btn-outline">30TH / LAST</a>
+    </div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>App # &amp; Client</th>
+        <th>DC Amount (R)</th>
+        <th>Debit Date (1–31)</th>
+        <th>Paid Status</th>
+        <th>Cleared DCs</th>
+        <th>AM Notes</th>
+        <th>Save</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for a in ledger_accounts %}
+      <tr>
+        <td>
+          <strong>{{ a.applicant_number }}</strong><br/>
+          {{ a.client_name }} {{ a.client_surname }}<br/>
+          <span class="badge b-blue">{{ a.current_stage }}</span>
+        </td>
+        <form method="POST" action="{{ url_for('finance_update', account_id=a.id) }}">
+          <td><input type="number" step="0.01" name="dc_amount" value="{{ '%.2f'|format(a.dc_amount) }}" style="width:100px;" /></td>
+          <td>
+            <select name="debit_date" style="font-weight:700;">
+              {% for d in range(1, 32) %}
+                <option value="{{ d }}" {% if getattr(a, 'debit_date', 25) == d %}selected{% endif %}>{{ d }}{% if d in [15, 20, 25, 30] %} ★{% endif %}</option>
+              {% endfor %}
+            </select>
+          </td>
+          <td>
+            <select name="payment_status" style="font-weight:700;">
+              <option value="PENDING" {% if a.payment_status == 'PENDING' %}selected{% endif %}>Pending</option>
+              <option value="YES" {% if a.payment_status == 'YES' %}selected{% endif %} style="color:#10b981;">Yes (Paid)</option>
+              <option value="NO" {% if a.payment_status == 'NO' %}selected{% endif %} style="color:#ef4444;">No (Failed)</option>
+              <option value="NO_MANDATE" {% if a.payment_status == 'NO_MANDATE' %}selected{% endif %}>No Mandate</option>
+              <option value="NEXT_MONTH" {% if a.payment_status == 'NEXT_MONTH' %}selected{% endif %}>Next Month</option>
+              <option value="CANCELLED" {% if a.payment_status == 'CANCELLED' %}selected{% endif %}>Cancelled</option>
+              <option value="CASH_PAYMENT" {% if a.payment_status == 'CASH_PAYMENT' %}selected{% endif %}>Cash Payment</option>
+              <option value="TRACKING" {% if a.payment_status == 'TRACKING' %}selected{% endif %}>Tracking</option>
+            </select>
+          </td>
+          <td><input type="number" min="0" name="payments_cleared_count" value="{{ a.payments_cleared_count }}" style="width:65px;" /></td>
+          <td>
+            <input type="text" name="am_note" placeholder="Add timestamped AM note..." />
+            {% if a.am_notes %}
+              <pre style="font-size:10.5px; color:#94a3b8; margin-top:4px; white-space:pre-wrap; max-height:65px; overflow-y:auto;">{{ a.am_notes }}</pre>
+            {% endif %}
+          </td>
+          <td><button type="submit" class="btn btn-sm">UPDATE</button></td>
+        </form>
+      </tr>
+      {% else %}
+      <tr><td colspan="8" style="text-align:center; color:#64748b;">No accounts in ledger yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<!-- IU_GLOBAL_WORKSPACE_THEME -->
+<script>
+(function() {
+  if (window.__iuGlobalThemeLoaded) return;
+  window.__iuGlobalThemeLoaded = true;
+
+  function applyGlobalWorkspacePolish() {
+    // A. Standardize Employee Status Banner to CorePoint navy/blue theme on every workspace
+    const bathBtn = Array.from(document.querySelectorAll("button, a")).find(el => /Bathroom Break/i.test(el.textContent || ""));
+    if (bathBtn) {
+      let bar = bathBtn.parentElement;
+      while (bar && bar !== document.body && !/HRS:|BUSY|EXIT/i.test(bar.textContent || "")) {
+        bar = bar.parentElement;
+      }
+      if (bar && bar !== document.body) {
+        bar.style.setProperty("background", "#0b132b", "important");
+        bar.style.setProperty("border", "1px solid #1d4ed8", "important");
+      }
+    }
+
+    // B. Auto-inject Client Note Trail on Senior Consultant & downstream workspaces whenever a client phone number is present
+    if (!window.location.pathname.includes("lead-gen") && !document.getElementById("iu-client-note-trail")) {
+      const phoneEl = document.querySelector("input[name*='phone'], input[name*='mobile'], input[readonly][value^='0'], input[readonly][value^='27']");
+      const phoneVal = (phoneEl?.value || "").replace(/[^0-9]/g, "");
+      if (phoneVal.length >= 9) {
+        fetch("/api/client-notes/" + encodeURIComponent(phoneVal), { cache: "no-store" })
+          .then(r => r.ok ? r.json() : null)
+          .then(data => {
+            const notes = data?.notes || [];
+            if (!notes.length) return;
+            const hostCard = phoneEl.closest("form, .card, section, div[style*='border']") || phoneEl.parentElement;
+            if (!hostCard || document.getElementById("iu-client-note-trail")) return;
+            const trail = document.createElement("div");
+            trail.id = "iu-client-note-trail";
+            trail.style.cssText = "margin-top:12px; background:#0f172a; border:1px solid #f59e0b; border-radius:8px; padding:10px 12px; font-size:12px;";
+            trail.innerHTML = `<div style="color:#fbbf24; font-weight:800; font-size:11px; margin-bottom:6px; letter-spacing:0.4px;">CLIENT NOTE TRAIL (STARTED AT LEAD GEN)</div>` +
+              notes.map(n => `
+                <div style="padding:6px 8px; background:#020617; border-left:3px solid #38bdf8; border-radius:4px; margin-bottom:5px;">
+                  <div style="color:#94a3b8; font-size:10px;"><strong>${n.author}</strong> (${n.role}) · ${n.ts} ${n.callback_at ? `<span style="color:#0088ff; font-weight:700;">· CALLBACK: ${n.callback_at}</span>` : ""}</div>
+                  <div style="color:#f8fafc; margin-top:2px;">${n.notes}</div>
+                </div>
+              `).join("");
+            hostCard.appendChild(trail);
+          })
+          .catch(() => {});
+      }
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => setTimeout(applyGlobalWorkspacePolish, 450));
+  setTimeout(applyGlobalWorkspacePolish, 500);
+})();
+</script>
+{% endblock %}

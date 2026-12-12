@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+import json, os, subprocess, sys
+
+MAP_FILE = "/opt/rustdesk-server/fleet_mapping.json"
+if not os.path.exists(MAP_FILE):
+    print("[!] Fleet map file not found.")
+    sys.exit(1)
+
+with open(MAP_FILE) as f:
+    mapping = json.load(f)
+
+DESK_PASSWORD = "IU_Desk_View2026!"
+LAP_PASSWORD = "IU_Lap_Director2026!"
+DIRECTOR_PASSWORD = "IU_Director_Root2026!"
+
+GOLD = "\033[1;33m"
+CYAN = "\033[1;36m"
+GREEN = "\033[1;32m"
+RED = "\033[1;31m"
+RESET = "\033[0m"
+
+def print_banner():
+    print(GOLD + "=" * 105)
+    print("       INTELLIGENCE UNCENSORED :: INTERNAL RUSTDESK ACCESS MATRIX (ROOT CONSOLE)")
+    print("=" * 105 + RESET)
+    print("  " + CYAN + "RUSTDESK SERVER:" + RESET + " 139.84.242.215:21116 | " + CYAN + "RELAY:" + RESET + " 139.84.242.215:21117")
+    print("  " + CYAN + "PUBLIC KEY:" + RESET + "       fb4gDbTrM5VLty4w5Zy3NfdGv2QrKo+7no1PBQVo42c=")
+    print("  " + CYAN + "DESKTOP PASSWORD:" + RESET + f" {DESK_PASSWORD} (Authorized: Laptops, Directors, Root)")
+    print("  " + CYAN + "LAPTOP PASSWORD:" + RESET + f"  {LAP_PASSWORD} (Authorized: Directors, Root)")
+    print("  " + CYAN + "DIRECTOR PWD:" + RESET + f"     {DIRECTOR_PASSWORD} (Authorized: Root Only)")
+    print("-" * 105)
+
+def list_nodes():
+    print_banner()
+    ts_out = subprocess.check_output(["tailscale", "status", "--json"])
+    ts_data = json.loads(ts_out)
+    ts_peers = {v.get("HostName", "").lower(): v.get("Online", False) for v in ts_data.get("Peer", {}).values()}
+
+    print(f"{'ENDPOINT / OPERATOR':<44} {'TIER':<9} {'TAILSCALE IP':<16} {'RUSTDESK ID':<12} {'ACCESS RULES':<20} {'STATUS'}")
+    print("=" * 108)
+
+    desktops = [(k, v) for k, v in mapping.items() if v["tier"] == "DESKTOP"]
+    laptops = [(k, v) for k, v in mapping.items() if v["tier"] == "LAPTOP"]
+
+    print(GOLD + "[1. AGENT DESKTOPS (Viewable by Laptops, Directors & Root)]" + RESET)
+    for name, data in sorted(desktops):
+        online = ts_peers.get(name.lower(), False)
+        st_color = GREEN if online else RED
+        st_text = "ONLINE" if online else "OFFLINE"
+        rule = "Target (View-Only)"
+        print(f"  {name:<42} {'DESKTOP':<9} {data['ip']:<16} {data['rustdesk_id']:<12} {rule:<20} {st_color}{st_text}{RESET}")
+
+    print("\n" + CYAN + "[2. OPERATOR LAPTOPS (View Desktops Only | Viewable by Directors & Root)]" + RESET)
+    for name, data in sorted(laptops):
+        online = ts_peers.get(name.lower(), False)
+        st_color = GREEN if online else RED
+        st_text = "ONLINE" if online else "OFFLINE"
+        rule = "Viewer -> Desktops"
+        u_name = data.get("assigned_user", "Unassigned")
+        disp_name = f"{name} ({u_name})"
+        print(f"  {disp_name:<42} {'LAPTOP':<9} {data['ip']:<16} {data['rustdesk_id']:<12} {rule:<20} {st_color}{st_text}{RESET}")
+
+    print("\n" + GREEN + "[3. DIRECTORS & ROOT (Unrestricted Omnipresence)]" + RESET)
+    print(f"  {'Tashreeq & Faiyaz':<42} {'DIRECTOR':<9} {'[Pending HW]':<16} {'[Dynamic]':<12} {'View Lap + Desk':<20} {CYAN}POLICY ARMED{RESET}")
+    print(f"  {'Root Console (C2)':<42} {'ROOT':<9} {'100.124.218.27':<16} {'[Master]':<12} {'View Anyone 24/7':<20} {GREEN}MASTER ACTIVE{RESET}")
+    print("=" * 108 + "\n")
+
+if __name__ == "__main__":
+    list_nodes()

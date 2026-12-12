@@ -1,0 +1,54 @@
+<div id="cps-boot-loader" class="cps-loader-overlay" aria-live="polite" aria-label="Loading CRM System">
+  <video id="cps-loader-video" autoplay loop muted playsinline preload="auto">
+    <source src="/static/media/clearpointway_silent.mp4" type="video/mp4">
+  </video>
+</div>
+
+<style>
+  .cps-loader-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    background: #000000;
+    z-index: 999999;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    transition: opacity 0.4s ease, visibility 0.4s ease;
+    overflow: hidden;
+  }
+  .cps-loader-overlay.is-hidden {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  #cps-loader-video {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    object-fit: cover;
+    background: #000000;
+    pointer-events: none;
+  }
+</style>
+
+<script>
+  window.CPSLoader = {
+    el: () => document.getElementById('cps-boot-loader'),
+    show() {
+      const el = this.el();
+      if (el) el.classList.remove('is-hidden');
+    },
+    hide(delayMs = 300) {
+      const el = this.el();
+      if (!el) return;
+      setTimeout(() => el.classList.add('is-hidden'), delayMs);
+    }
+  };
+  window.addEventListener('load', () => window.CPSLoader.hide(400));
+  setTimeout(() => window.CPSLoader.hide(0), 1200);
+</script>

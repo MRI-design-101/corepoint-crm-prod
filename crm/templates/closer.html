@@ -1,0 +1,267 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="page-header">
+  <div>
+    <div class="page-title" style="font-family:'Orbitron', sans-serif; font-size:20px; font-weight:900; color:#0088ff; letter-spacing:1px;">
+      Senior Consultant &middot; Live Call Transfers &amp; Closings
+    </div>
+    <div class="page-sub">
+      Authenticated Closing Workspace. Live calls transferred from Junior Consultants appear with top priority in glowing neon red.
+    </div>
+  </div>
+</div>
+
+<!-- URGENT LIVE CALL TRANSFERS FROM JUNIOR CONSULTANTS (GLOWING BRIGHT NEON RED) -->
+{% if live_transfers %}
+<div class="card" style="border: 2px solid #ff003b; background: #0c0003; box-shadow: 0 0 35px rgba(255, 0, 59, 0.45); margin-bottom: 24px;">
+  <div class="card-title" style="color: #ff1a4a !important; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(255, 0, 59, 0.4); padding-bottom: 10px; margin-bottom: 14px;">
+    <span style="display:flex; align-items:center; gap:10px; font-family:'Orbitron', sans-serif; font-size:14px; font-weight:900; letter-spacing:1px;">
+      <span style="font-size: 20px; animation: iuNeonRedBreathe 1s infinite alternate;">🚨</span>
+      <span>URGENT LIVE CALL TRANSFERS FROM JUNIOR CONSULTANTS ({{ live_transfers|length }})</span>
+    </span>
+    <span class="badge" style="background:#ff003b; color:#fff; font-weight:900; letter-spacing:1px; animation: iuNeonRedBreathe 1.5s infinite alternate;">IMMEDIATE CLOSER RESPONSE REQUIRED</span>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 12px;">
+    {% for lt in live_transfers %}
+      <div style="background: #000000; border: 1.5px solid #ff003b; border-radius: 10px; padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; box-shadow: 0 0 20px rgba(255, 0, 59, 0.35);">
+        <div>
+          <div style="font-size: 16px; font-weight: 900; color: #ffffff; display:flex; align-items:center; gap:8px;">
+            <span>{{ lt.prospect_name }} {{ lt.prospect_surname }}</span>
+            <span class="badge" style="background:#0088ff; color:#fff; font-weight:900;">{{ lt.campaign or 'CPS' }}</span>
+            <span class="badge" style="background:#ff003b; color:#fff; font-weight:900; animation: iuNeonRedBreathe 1s infinite alternate;">LIVE ON LINE</span>
+          </div>
+          <div style="font-size: 12.5px; color: #94a3b8; margin-top: 5px;">
+            Client Phone: <strong style="color: #0088ff; font-size:13px;">{{ lt.contact_number }}</strong> &middot; 
+            ID: <strong style="color: #ffffff;">{{ lt.id_number or 'Uncaptured' }}</strong> &middot; 
+            Transferred by: <strong style="color: #0088ff;">{{ lt.lead_gen_user.full_name if lt.lead_gen_user else 'Junior Consultant' }}</strong> &middot; 
+            Time: <span style="color: #cbd5e1;">{{ lt.updated_at.strftime('%H:%M:%S') }} SAST</span>
+          </div>
+        </div>
+
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <button type="button" onclick="iuSipDialNumber('{{ lt.contact_number }}')" class="btn" style="background: linear-gradient(90deg, #ff003b, #ff3366); color: #fff; border: 1px solid #ff003b; font-weight: 900; padding: 10px 20px; font-size: 12.5px; letter-spacing: 0.8px; box-shadow: 0 0 20px rgba(255, 0, 59, 0.7); cursor: pointer;">
+            ⚡ ACCEPT &amp; ANSWER LIVE CALL
+          </button>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<!-- ACTIVE SENIOR CONSULTANT QUEUE TABLE -->
+<div class="card" style="border: 1px solid rgba(0, 136, 255, 0.45); background: #000000; box-shadow: 0 0 20px rgba(0, 136, 255, 0.18);">
+  <div class="card-title" style="color: #0088ff !important; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(0, 136, 255, 0.25); padding-bottom: 10px; margin-bottom: 14px;">
+    <span style="font-family:'Orbitron', sans-serif; font-size:13px; font-weight:900; letter-spacing:0.8px;">
+      Active Senior Consultant Queue ({{ leads|length }} Prospects Waiting)
+    </span>
+    <span class="badge b-blue">{{ leads|length }} Leads</span>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Priority / Time</th>
+        <th>Campaign</th>
+        <th>Client &amp; Contact</th>
+        <th>13-Digit SA ID</th>
+        <th>Junior Consultant</th>
+        <th>Preliminary App #</th>
+        <th>Decision / Outcome</th>
+        <th>Commit Sale</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for l in leads %}
+      <tr style="{% if l.is_live_transfer or l.is_urgent %}background: rgba(255, 0, 59, 0.18); border-left: 4px solid #ff003b;{% else %}background: #000000;{% endif %}">
+        <td>
+          {% if l.is_live_transfer or l.is_urgent %}
+            <span class="badge" style="background:#ff003b; color:#fff; font-weight:900; font-size:9.5px; animation: iuNeonRedBreathe 1.2s infinite alternate;">🚨 URGENT LIVE</span><br/>
+          {% endif %}
+          <span style="font-size:11px; color:#94a3b8;">{{ l.updated_at.strftime('%d %b %H:%M') }}</span>
+        </td>
+        <td>
+          <span class="badge {% if l.campaign == 'CWS' %}b-amber{% else %}b-blue{% endif %}">{{ l.campaign or 'CPS' }}</span>
+        </td>
+        <td>
+          <strong style="color:#ffffff;">{{ l.prospect_name }} {{ l.prospect_surname }}</strong><br/>
+          <button type="button" onclick="iuSipDialNumber('{{ l.contact_number }}')" class="btn btn-sm" style="margin-top:4px; padding:3px 8px; font-size:11px; background:linear-gradient(90deg, #0052cc 0%, #0088ff 55%, #00c8ff 100%); border:1px solid #0088ff; color:#fff; cursor:pointer;">
+            📞 DIAL {{ l.contact_number }}
+          </button>
+        </td>
+        <form method="POST" action="{{ url_for('closer_update', lead_id=l.id) }}">
+          <td>
+            <input type="text" name="id_number" value="{{ l.id_number or '' }}" maxlength="13" placeholder="13-digit SA ID" style="width:130px; font-family:monospace; font-weight:700; background:#000; color:#fff; border:1px solid rgba(0, 136, 255, 0.4);" required />
+          </td>
+          <td>
+            <strong style="color:#0088ff;">{{ l.lead_gen_user.full_name if l.lead_gen_user else 'Sales Floor' }}</strong>
+          </td>
+          <td>
+            <input type="text" name="prelim_app_number" value="{{ l.prelim_app_number }}" placeholder="Ref / App #" style="width:115px; background:#000; color:#fff; border:1px solid rgba(0, 136, 255, 0.4);" />
+            <select name="campaign" style="margin-top:4px; font-size:10.5px; padding:3px 5px; width:100%; background:#000; color:#fff; border:1px solid rgba(0, 136, 255, 0.4);">
+              <option value="CPS" {% if (l.campaign or 'CPS') == 'CPS' %}selected{% endif %}>Target: CorePoint (CPS)</option>
+              <option value="CWS" {% if l.campaign == 'CWS' %}selected{% endif %}>Target: Clearway (CWS)</option>
+            </select>
+          </td>
+          <td>
+            <select name="closer_disposition" style="font-weight:700; background:#000; color:#fff; border:1px solid rgba(0, 136, 255, 0.4); padding:6px 8px;">
+              <option value="PROCEED" {% if l.closer_disposition == 'PROCEED' %}selected{% endif %}>🟡 KEEP IN FOLLOW-UP</option>
+              <option value="ACCEPT" style="color:#10b981; font-weight:800;">🟢 ACCEPT → ROUTE SALE</option>
+              <option value="DECLINED" style="color:#ef4444; font-weight:800;">🔴 DECLINED (PERMANENT DNC)</option>
+            </select>
+          </td>
+          <td>
+            <button type="submit" class="btn btn-sm" style="font-weight:900; background:linear-gradient(90deg, #0052cc 0%, #0088ff 55%, #00c8ff 100%); color:#fff; border:1px solid #0088ff; box-shadow:0 0 10px rgba(0, 136, 255, 0.35); cursor:pointer;">
+              COMMIT
+            </button>
+          </td>
+        </form>
+      </tr>
+      {% else %}
+      <tr>
+        <td colspan="8" style="text-align:center; color:#64748b; padding:24px;">
+          No transferred prospects waiting in Senior Consultant queue.
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<!-- PERFORMANCE MATRIX EDIT MODAL (HR & DIRECTORS) -->
+<div id="perfModal" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); background:#000000; border:2px solid #0088ff; border-radius:12px; padding:22px; width:480px; max-width:92vw; box-shadow:0 0 45px rgba(0,136,255,0.4); z-index:10000;">
+  <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(0,136,255,0.3); padding-bottom:10px; margin-bottom:14px;">
+    <h3 style="color:#0088ff; font-family:'Orbitron', sans-serif; font-size:14px; font-weight:900; margin:0;">EDIT PERFORMANCE MATRIX &middot; HR CONTROL</h3>
+    <button type="button" onclick="closePerfModal()" style="background:transparent; border:none; color:#0088ff; font-size:18px; cursor:pointer;">&times;</button>
+  </div>
+  <div style="display:flex; flex-direction:column; gap:10px; font-size:12px;">
+    <div>
+      <label style="color:#0088ff; font-weight:800;">Target Agent</label>
+      <select id="perfModalUser" onchange="loadUserPerf(this.value)" style="width:100%; background:#000; color:#fff; border:1px solid rgba(0,136,255,0.4); border-radius:6px; padding:7px;">
+        {% for u in all_users %}
+          <option value="{{ u.id }}" {% if u.id == current_user.id %}selected{% endif %}>{{ u.full_name }} ({{ u.role }})</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+      <div>
+        <label style="color:#0088ff; font-weight:800;">Conversions Confirmed</label>
+        <input type="number" id="perfConversions" value="{{ perf.conversions }}" style="background:#000; color:#fff; border:1px solid rgba(0,136,255,0.4); border-radius:6px; padding:7px;" />
+      </div>
+      <div>
+        <label style="color:#0088ff; font-weight:800;">Conversions Target</label>
+        <input type="number" id="perfConversionsTarget" value="{{ perf.conversions_target }}" style="background:#000; color:#fff; border:1px solid rgba(0,136,255,0.4); border-radius:6px; padding:7px;" />
+      </div>
+    </div>
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+      <div>
+        <label style="color:#0088ff; font-weight:800;">Calls Taken</label>
+        <input type="number" id="perfCalls" value="{{ perf.calls_taken }}" style="background:#000; color:#fff; border:1px solid rgba(0,136,255,0.4); border-radius:6px; padding:7px;" />
+      </div>
+      <div>
+        <label style="color:#0088ff; font-weight:800;">Calls Target</label>
+        <input type="number" id="perfCallsTarget" value="{{ perf.calls_target }}" style="background:#000; color:#fff; border:1px solid rgba(0,136,255,0.4); border-radius:6px; padding:7px;" />
+      </div>
+    </div>
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+      <div>
+        <label style="color:#0088ff; font-weight:800;">QA Compliance %</label>
+        <input type="number" id="perfCompliance" value="{{ perf.compliance_score }}" style="background:#000; color:#fff; border:1px solid rgba(0,136,255,0.4); border-radius:6px; padding:7px;" />
+      </div>
+      <div>
+        <label style="color:#0088ff; font-weight:800;">Accrued Bonus</label>
+        <input type="text" id="perfBonus" value="{{ perf.bonus_accrued }}" style="background:#000; color:#fff; border:1px solid rgba(0,136,255,0.4); border-radius:6px; padding:7px;" />
+      </div>
+    </div>
+    <div>
+      <label style="color:#0088ff; font-weight:800;">Director Rating &amp; Notes</label>
+      <input type="text" id="perfRating" value="{{ perf.director_rating }}" placeholder="⭐ 5/5 Stellar" style="background:#000; color:#fff; border:1px solid rgba(0,136,255,0.4); border-radius:6px; padding:7px; margin-bottom:6px;" />
+      <input type="text" id="perfNotes" value="{{ perf.notes }}" placeholder="Executive notes..." style="background:#000; color:#fff; border:1px solid rgba(0,136,255,0.4); border-radius:6px; padding:7px;" />
+    </div>
+    <div id="perfFeedback" style="display:none; padding:8px; border-radius:6px; font-size:11.5px;"></div>
+    <button type="button" onclick="savePerfMatrix()" class="btn" style="background:linear-gradient(90deg, #0052cc 0%, #0088ff 55%, #00c8ff 100%); color:#fff; border:1px solid #0088ff; font-weight:900; padding:10px; cursor:pointer; margin-top:4px;">
+      💾 PUBLISH PERFORMANCE MATRIX
+    </button>
+  </div>
+</div>
+<div id="perfBackdrop" onclick="closePerfModal()" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); z-index:9999;"></div>
+
+<script>
+  function openPerfModal(uid) {
+    document.getElementById("perfFeedback").style.display = "none";
+    document.getElementById("perfBackdrop").style.display = "block";
+    document.getElementById("perfModal").style.display = "block";
+    if (uid) {
+      document.getElementById("perfModalUser").value = uid;
+      loadUserPerf(uid);
+    }
+  }
+
+  function closePerfModal() {
+    document.getElementById("perfBackdrop").style.display = "none";
+    document.getElementById("perfModal").style.display = "none";
+  }
+
+  async function loadUserPerf(uid) {
+    try {
+      const res = await fetch("/api/v1/performance_matrix/" + uid);
+      const d = await res.json();
+      if (d.success) {
+        document.getElementById("perfConversions").value = d.conversions;
+        document.getElementById("perfConversionsTarget").value = d.conversions_target;
+        document.getElementById("perfCalls").value = d.calls_taken;
+        document.getElementById("perfCallsTarget").value = d.calls_target;
+        document.getElementById("perfCompliance").value = d.compliance_score;
+        document.getElementById("perfBonus").value = d.bonus_accrued;
+        document.getElementById("perfRating").value = d.director_rating;
+        document.getElementById("perfNotes").value = d.notes;
+      }
+    } catch (e) {}
+  }
+
+  async function savePerfMatrix() {
+    const uid = document.getElementById("perfModalUser").value;
+    const fb = document.getElementById("perfFeedback");
+    const payload = {
+      user_id: uid,
+      conversions: document.getElementById("perfConversions").value,
+      conversions_target: document.getElementById("perfConversionsTarget").value,
+      calls_taken: document.getElementById("perfCalls").value,
+      calls_target: document.getElementById("perfCallsTarget").value,
+      compliance_score: document.getElementById("perfCompliance").value,
+      bonus_accrued: document.getElementById("perfBonus").value,
+      director_rating: document.getElementById("perfRating").value,
+      notes: document.getElementById("perfNotes").value
+    };
+
+    try {
+      const res = await fetch("/api/v1/performance_matrix/update", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const d = await res.json();
+      fb.style.display = "block";
+      if (d.success) {
+        fb.style.background = "rgba(16,185,129,0.15)";
+        fb.style.color = "#10b981";
+        fb.style.border = "1px solid #10b981";
+        fb.textContent = "✓ " + d.message;
+        setTimeout(() => window.location.reload(), 1200);
+      } else {
+        fb.style.background = "rgba(239,68,68,0.15)";
+        fb.style.color = "#ef4444";
+        fb.style.border = "1px solid #ef4444";
+        fb.textContent = d.error || "Save failed.";
+      }
+    } catch (err) {
+      fb.style.display = "block";
+      fb.style.background = "rgba(239,68,68,0.15)";
+      fb.style.color = "#ef4444";
+      fb.textContent = "Network error: " + err.message;
+    }
+  }
+</script>
+{% endblock %}

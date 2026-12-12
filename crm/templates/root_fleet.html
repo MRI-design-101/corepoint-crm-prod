@@ -1,0 +1,843 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+  /* INTELLIGENCE UNCENSORED BRONZE & CRIMSON SANCTUARY THEME (IMG-20261129-WA5255.jpg) */
+  :root {
+    --iu-bronze: #c27847;
+    --iu-bronze-dark: #8a4f28;
+    --iu-bronze-glow: rgba(194, 120, 71, 0.45);
+    --iu-crimson: #ff1a4a;
+    --iu-crimson-bright: #ff003b;
+    --iu-crimson-glow: rgba(255, 26, 74, 0.55);
+    --iu-void: #000000;
+    --iu-panel: #030202;
+  }
+
+  body {
+    background-color: #000000 !important;
+  }
+
+  .c2-sanctuary-header {
+    background: #000000;
+    border: 2px solid var(--iu-bronze);
+    border-radius: 14px;
+    padding: 22px 26px;
+    margin-bottom: 22px;
+    box-shadow: 0 0 35px var(--iu-crimson-glow), 0 0 25px var(--iu-bronze-glow);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+
+  .iu-root-card {
+    background: #000000;
+    border: 1.5px solid var(--iu-bronze);
+    border-radius: 12px;
+    padding: 18px 22px;
+    margin-bottom: 22px;
+    box-shadow: 0 0 25px rgba(194, 120, 71, 0.25);
+  }
+
+  .iu-root-card-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 14px;
+    font-weight: 900;
+    color: var(--iu-crimson);
+    letter-spacing: 1px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid rgba(194, 120, 71, 0.35);
+    padding-bottom: 10px;
+    margin-bottom: 16px;
+    text-shadow: 0 0 12px rgba(255, 26, 74, 0.6);
+  }
+
+  .root-toggle-item {
+    background: #030202;
+    border: 1px solid rgba(194, 120, 71, 0.4);
+    border-radius: 8px;
+    padding: 12px 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    box-shadow: 0 0 12px rgba(0,0,0,0.8);
+  }
+
+  .root-toggle-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 12.5px;
+    font-weight: 900;
+    color: #ffffff;
+    letter-spacing: 0.8px;
+  }
+
+  .root-toggle-sub {
+    font-size: 10.5px;
+    color: #94a3b8;
+    margin-top: 2px;
+  }
+
+  /* Bronze & Crimson YES / NO Switch */
+  .switch {
+    position: relative;
+    display: inline-block;
+    width: 66px;
+    height: 30px;
+  }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider {
+    position: absolute;
+    cursor: pointer;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background-color: #7f1d1d;
+    border: 1.5px solid var(--iu-crimson);
+    transition: 0.22s;
+    border-radius: 30px;
+    box-shadow: 0 0 12px rgba(255, 26, 74, 0.4);
+  }
+  .slider:before {
+    position: absolute;
+    content: "NO";
+    height: 22px;
+    width: 28px;
+    left: 3px;
+    bottom: 2.5px;
+    background-color: #ffffff;
+    color: #7f1d1d;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 9px;
+    font-weight: 900;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: 0.22s;
+    border-radius: 20px;
+  }
+  input:checked + .slider {
+    background-color: #064e3b;
+    border-color: #10b981;
+    box-shadow: 0 0 16px rgba(16, 185, 129, 0.6);
+  }
+  input:checked + .slider:before {
+    transform: translateX(30px);
+    content: "YES";
+    color: #059669;
+  }
+
+  /* Terminal Styling */
+  .root-terminal-box {
+    background: #000000;
+    border: 1.5px solid var(--iu-bronze);
+    border-radius: 10px;
+    padding: 16px;
+    font-family: 'Courier New', monospace;
+    color: #38bdf8;
+    box-shadow: 0 0 25px rgba(0,0,0,0.9);
+  }
+  .root-terminal-log {
+    background: #020202;
+    border: 1px solid rgba(194, 120, 71, 0.3);
+    border-radius: 6px;
+    padding: 12px;
+    margin-top: 12px;
+    max-height: 260px;
+    overflow-y: auto;
+    font-size: 11.5px;
+    white-space: pre-wrap;
+    color: #10b981;
+    display: none;
+  }
+</style>
+
+<!-- ROOT MASTER C2 SANCTUARY HEADER (BRONZE & CRIMSON THEME) -->
+<div class="c2-sanctuary-header">
+  <div style="display:flex; align-items:center; gap:16px;">
+    <img src="/static/img/iu_legendary_emblem.png" alt="Intelligence Uncensored" style="width:72px; height:72px; object-fit:contain; filter:drop-shadow(0 0 16px #ff1a4a);" onerror="this.onerror=null; this.src='/static/img/intelligence_uncensored_logo.png';" />
+    <div>
+      <div style="font-family:'Orbitron', sans-serif; font-size:20px; font-weight:900; color:#ff1a4a; letter-spacing:1.5px; text-shadow:0 0 14px rgba(255,26,74,0.7);">
+        ROOT MASTER FLEET COMMAND &middot; SOVEREIGN C2
+      </div>
+      <div style="font-size:12px; color:#c27847; font-weight:700; margin-top:4px;">
+        Intelligence Uncensored (Pty) Ltd &middot; Metallic Sanctuary Infrastructure &middot; Tailscale 100.64.0.0/10 Guard
+      </div>
+    </div>
+  </div>
+
+  <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+    <button type="button" onclick="rootRebootAllFleet()" class="btn btn-sm" style="background:#dc2626; color:#fff; font-weight:900; border:1px solid #ff1a4a; box-shadow:0 0 16px rgba(255,26,74,0.4);">
+      ⚡ REBOOT ENTIRE FLEET
+    </button>
+    <button type="button" onclick="pollTelemetry()" class="btn btn-sm" style="background:transparent; border:1px solid var(--iu-bronze); color:var(--iu-bronze); font-weight:900;">
+      ↻ REFRESH SILICON
+    </button>
+    <a href="{{ url_for('directors_view') }}" class="btn btn-sm btn-outline" style="border-color:var(--iu-bronze); color:var(--iu-bronze);">DIRECTORS DECK ↗</a>
+  </div>
+</div>
+
+<!-- SECTION 1: MASTER CAPABILITY YES/NO (ON/OFF) TOGGLES -->
+<div class="iu-root-card">
+  <div class="iu-root-card-title">
+    <span>⚡ Master System Capability Toggles (YES / NO &middot; ON / OFF)</span>
+    <span class="badge" style="background:#000; border:1px solid var(--iu-bronze); color:var(--iu-bronze);">Instant AJAX Execution</span>
+  </div>
+
+  <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:14px;">
+    <!-- Toggle: Tailscale Geofence -->
+    <div class="root-toggle-item">
+      <div>
+        <div class="root-toggle-title">Strict Tailscale Geofence</div>
+        <div class="root-toggle-sub">Lock all endpoints to 100.64.0.0/10. External IPs hardlocked immediately.</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" onchange="rootToggleConfig('ts_geofence_active', this.checked)" {% if cfg.get('ts_geofence_active', '1') == '1' %}checked{% endif %} />
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <!-- Toggle: Fleet Remote Control -->
+    <div class="root-toggle-item">
+      <div>
+        <div class="root-toggle-title">Fleet Remote Control (RustDesk)</div>
+        <div class="root-toggle-sub">Permit RustDesk remote desktop access to authorized stations.</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" onchange="rootToggleConfig('fleet_rustdesk_active', this.checked)" {% if cfg.get('fleet_rustdesk_active', '1') == '1' %}checked{% endif %} />
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <!-- Toggle: Mandatory Blocking Tickets -->
+    <div class="root-toggle-item">
+      <div>
+        <div class="root-toggle-title">Mandatory Blocking Tickets</div>
+        <div class="root-toggle-sub">Enforce full-screen workspace lock when active ticket is assigned.</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" onchange="rootToggleConfig('blocking_tickets_active', this.checked)" {% if cfg.get('blocking_tickets_active', '1') == '1' %}checked{% endif %} />
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <!-- Toggle: I-SIP-U Dialer Engine -->
+    <div class="root-toggle-item">
+      <div>
+        <div class="root-toggle-title">I-SIP-U Dialer Engine</div>
+        <div class="root-toggle-sub">Allow browser WebPhone and Asterisk live outbound voice sessions.</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" onchange="rootToggleConfig('isip_outbound_active', this.checked)" {% if cfg.get('isip_outbound_active', '1') == '1' %}checked{% endif %} />
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <!-- Toggle: Automated Call Recordings -->
+    <div class="root-toggle-item">
+      <div>
+        <div class="root-toggle-title">Automated Call Recording</div>
+        <div class="root-toggle-sub">Capture and stream audio calls with 1-click Sorj QA dispatch.</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" onchange="rootToggleConfig('auto_recordings_active', this.checked)" {% if cfg.get('auto_recordings_active', '1') == '1' %}checked{% endif %} />
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <!-- Toggle: Universal Client Search -->
+    <div class="root-toggle-item">
+      <div>
+        <div class="root-toggle-title">Universal Client Search</div>
+        <div class="root-toggle-sub">Allow unrestricted client search with 1-click notes drawer popup.</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" onchange="rootToggleConfig('universal_search_active', this.checked)" {% if cfg.get('universal_search_active', '1') == '1' %}checked{% endif %} />
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <!-- Toggle: Silent Error Auto-Recovery -->
+    <div class="root-toggle-item">
+      <div>
+        <div class="root-toggle-title">Silent Error Auto-Recovery</div>
+        <div class="root-toggle-sub">Auto-refresh screen silently on error and dispatch urgent alert to root_iu.</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" onchange="rootToggleConfig('silent_error_recovery_active', this.checked)" {% if cfg.get('silent_error_recovery_active', '1') == '1' %}checked{% endif %} />
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <!-- Toggle: Floor Intercom Live Voice -->
+    <div class="root-toggle-item">
+      <div>
+        <div class="root-toggle-title">Floor Intercom Live Voice</div>
+        <div class="root-toggle-sub">Dynamic peer presence with green available and red offline directory.</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" onchange="rootToggleConfig('intercom_voice_active', this.checked)" {% if cfg.get('intercom_voice_active', '1') == '1' %}checked{% endif %} />
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <!-- Toggle: Stealth Ambient Mic Surveillance -->
+    <div class="root-toggle-item">
+      <div>
+        <div class="root-toggle-title">Stealth Mic Surveillance</div>
+        <div class="root-toggle-sub">Enable ambient room audio listening on fleet workstations.</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" onchange="rootToggleConfig('stealth_mic_active', this.checked)" {% if cfg.get('stealth_mic_active', '0') == '1' %}checked{% endif %} />
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <!-- Toggle: WebRTC Cam Surveillance -->
+    <div class="root-toggle-item">
+      <div>
+        <div class="root-toggle-title">WebRTC Cam Surveillance</div>
+        <div class="root-toggle-sub">Allow video monitor stream feed from operator webcams.</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" onchange="rootToggleConfig('webrtc_cam_active', this.checked)" {% if cfg.get('webrtc_cam_active', '0') == '1' %}checked{% endif %} />
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <!-- Toggle: Emergency Fleet Maintenance Lockout (Legendary Emblem) -->
+    <div class="root-toggle-item" style="border-color:#ff1a4a;">
+      <div>
+        <div class="root-toggle-title" style="color:#ff1a4a;">Emergency Maintenance Lockout</div>
+        <div class="root-toggle-sub">Locks out all users with the legendary Intelligence Uncensored emblem.</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" onchange="rootToggleMaintenance(this.checked)" {% if cfg.get('system_maintenance_locked', '0') == '1' or cfg.get('system_locked', '0') == '1' %}checked{% endif %} />
+        <span class="slider"></span>
+      </label>
+    </div>
+  </div>
+</div>
+
+<!-- SECTION 2: IU ROOT OVERRIDE &middot; SECTION 8.1 HARD-LOCK SWITCH (MOVED FROM DIRECTORS) -->
+<div class="iu-root-card" style="border-color:#dc2626; box-shadow:0 0 25px rgba(220, 38, 38, 0.35);">
+  <div class="iu-root-card-title" style="color:#f87171;">
+    <span>IU Root Override &middot; Section 8.1 Hard-Lock Switch</span>
+    <span class="badge b-red">Delinquency Enforcement</span>
+  </div>
+  <p style="font-size:11.5px; color:#94a3b8; margin:0 0 12px;">
+    Permanently hard-locks the CRM environment across all fleet stations in accordance with MSA Section 8.1.
+  </p>
+
+  <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end;">
+    <div style="flex:1; min-width:220px;">
+      <label style="font-size:11px; color:#c27847; font-weight:800; text-transform:uppercase;">Hard-Lock Operational State</label>
+      <select id="rootSection81State" style="width:100%; background:#020612; color:#fff; border:1px solid #dc2626; border-radius:6px; padding:8px; font-weight:800;">
+        <option value="0" {% if cfg.get('system_locked') == '0' %}selected{% endif %}>UNLOCKED (OPERATIONAL)</option>
+        <option value="1" {% if cfg.get('system_locked') == '1' %}selected{% endif %}>HARD-LOCKED (SECTION 8.1 DELINQUENCY)</option>
+      </select>
+    </div>
+
+    <div style="flex:2; min-width:280px;">
+      <label style="font-size:11px; color:#c27847; font-weight:800; text-transform:uppercase;">Lockout Notice Message</label>
+      <input type="text" id="rootSection81Reason" value="{{ cfg.get('lock_reason', 'Scheduled tranche clearance overdue.') }}" placeholder="Reason displayed to operators..." style="width:100%; box-sizing:border-box; background:#020612; color:#fff; border:1px solid rgba(194, 120, 71, 0.4); border-radius:6px; padding:8px;" />
+    </div>
+
+    <div>
+      <button type="button" onclick="rootCommitSection81()" class="btn" style="background:#dc2626; color:#fff; font-weight:900; border:none; padding:9px 18px; cursor:pointer;">
+        COMMIT HARD-LOCK
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- SECTION 3: ROLE DESIGNATION & OPERATOR APPEARANCE / COMPREHENSIVE CPS GATEWAYS -->
+<div class="iu-root-card">
+  <div class="iu-root-card-title">
+    <span>🎨 Role Designation &amp; Operator Appearance / External Gateways Customizer</span>
+  </div>
+
+  <div style="display:flex; flex-direction:column; gap:14px;">
+    <!-- Scope Selector: Role vs User -->
+    <div style="display:flex; gap:16px; background:#020612; border:1px solid rgba(194, 120, 71, 0.3); border-radius:8px; padding:10px 14px;">
+      <label style="display:flex; align-items:center; gap:6px; color:#fff; font-size:12px; cursor:pointer; margin:0;">
+        <input type="radio" name="customScope" value="ROLE" onchange="rootSwitchScope('ROLE')" checked style="width:auto; margin:0;" />
+        <strong style="color:var(--iu-crimson);">BY ROLE DESIGNATION</strong>
+      </label>
+      <label style="display:flex; align-items:center; gap:6px; color:#fff; font-size:12px; cursor:pointer; margin:0;">
+        <input type="radio" name="customScope" value="USER" onchange="rootSwitchScope('USER')" style="width:auto; margin:0;" />
+        <strong style="color:var(--iu-bronze);">BY INDIVIDUAL OPERATOR</strong>
+      </label>
+    </div>
+
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px;">
+      <!-- Role Target Selector -->
+      <div id="scopeGroupRole">
+        <label style="color:var(--iu-bronze); font-weight:800; font-size:11px;">Target Role Designation *</label>
+        <select id="customRoleTarget" style="width:100%; background:#020612; color:#fff; border:1px solid rgba(194, 120, 71, 0.4); border-radius:6px; padding:8px; font-weight:800;">
+          <option value="LEAD_GEN">Junior Consultant (LEAD_GEN)</option>
+          <option value="CLOSER">Senior Consultant (CLOSER)</option>
+          <option value="CRM1">CRM 1 Specialist (Welcome &amp; Flagging)</option>
+          <option value="CRM2">CRM 2 Triage Specialist (6-Day COB)</option>
+          <option value="CRM3">CRM 3 Specialist (17.2 &amp; Proposals)</option>
+          <option value="CRM_FINAL">CRM-Final Specialist (Legal &amp; PDA)</option>
+          <option value="CWS_ADMIN">ClearWay Operations Administrator</option>
+          <option value="FLOOR_MANAGER">Floor Manager / Team Leader</option>
+          <option value="FINANCE">Finance &amp; Commission Officer</option>
+          <option value="HR">HR Officer</option>
+          <option value="DIRECTORS">Executive Directors</option>
+        </select>
+      </div>
+
+      <!-- User Target Selector -->
+      <div id="scopeGroupUser" style="display:none;">
+        <label style="color:#10b981; font-weight:800; font-size:11px;">Target Operator User *</label>
+        <select id="customUserTarget" style="width:100%; background:#020612; color:#fff; border:1px solid rgba(16,185,129,0.4); border-radius:6px; padding:8px; font-weight:800;">
+          {% for u in all_users %}
+            <option value="{{ u.username }}">{{ u.full_name }} (@{{ u.username }} &middot; {{ u.role }})</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <!-- Font Selector -->
+      <div>
+        <label style="color:var(--iu-bronze); font-weight:800; font-size:11px;">Primary Font Family</label>
+        <select id="customFont" style="width:100%; background:#020612; color:#fff; border:1px solid rgba(194, 120, 71, 0.4); border-radius:6px; padding:8px; font-weight:700;">
+          <option value="Orbitron">Orbitron (Futuristic Neon)</option>
+          <option value="Montserrat">Montserrat (Modern Bold)</option>
+          <option value="Inter">Inter (Clean Geometric)</option>
+          <option value="Courier New">Courier / JetBrains (Monospace)</option>
+        </select>
+      </div>
+
+      <!-- Accent Text Color -->
+      <div>
+        <label style="color:var(--iu-bronze); font-weight:800; font-size:11px;">Accent Text Color</label>
+        <div style="display:flex; gap:6px;">
+          <input type="color" id="customColorPicker" value="#0088ff" onchange="document.getElementById('customColorHex').value = this.value" style="width:42px; height:38px; border:none; border-radius:6px; background:#000; cursor:pointer;" />
+          <input type="text" id="customColorHex" value="#0088ff" placeholder="e.g. #0088ff" style="flex:1; background:#020612; color:#fff; border:1px solid rgba(194, 120, 71, 0.4); border-radius:6px; padding:8px;" />
+        </div>
+      </div>
+    </div>
+
+    <!-- COMPREHENSIVE ALLOWED EXTERNAL GATEWAYS (CPS) PER ROLE / USER -->
+    <div style="background:#020612; border:1px solid rgba(194, 120, 71, 0.35); border-radius:8px; padding:14px;">
+      <div style="font-family:'Orbitron', sans-serif; font-size:11px; font-weight:900; color:var(--iu-bronze); letter-spacing:0.8px; margin-bottom:12px;">
+        🌐 ALLOWED EXTERNAL GATEWAYS (CPS) &middot; ROLE / USER PERMISSION MATRIX
+      </div>
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:11.5px; color:#cbd5e1;">WhatsApp Web Gateway</span>
+          <label class="switch" style="transform:scale(0.8);"><input type="checkbox" id="gw_whatsapp" checked /><span class="slider"></span></label>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:11.5px; color:#cbd5e1;">Datanamix Bureau Gateway</span>
+          <label class="switch" style="transform:scale(0.8);"><input type="checkbox" id="gw_datanamix" checked /><span class="slider"></span></label>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:11.5px; color:#cbd5e1;">iDocs ID Verification</span>
+          <label class="switch" style="transform:scale(0.8);"><input type="checkbox" id="gw_idocs" checked /><span class="slider"></span></label>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:11.5px; color:#cbd5e1;">Finwise Proposals Portal</span>
+          <label class="switch" style="transform:scale(0.8);"><input type="checkbox" id="gw_finwise" checked /><span class="slider"></span></label>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:11.5px; color:#cbd5e1;">Creditors Direct Gateway</span>
+          <label class="switch" style="transform:scale(0.8);"><input type="checkbox" id="gw_creditors" checked /><span class="slider"></span></label>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:11.5px; color:#cbd5e1;">MS Outlook / Webmail</span>
+          <label class="switch" style="transform:scale(0.8);"><input type="checkbox" id="gw_outlook" checked /><span class="slider"></span></label>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:11.5px; color:#cbd5e1;">One Mobile Airtime Portal</span>
+          <label class="switch" style="transform:scale(0.8);"><input type="checkbox" id="gw_onemobile" checked /><span class="slider"></span></label>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:11.5px; color:#cbd5e1;">NuPay PDA Debicheck</span>
+          <label class="switch" style="transform:scale(0.8);"><input type="checkbox" id="gw_nupay" checked /><span class="slider"></span></label>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:11.5px; color:#cbd5e1;">Payflow PDA Mediation</span>
+          <label class="switch" style="transform:scale(0.8);"><input type="checkbox" id="gw_payflow" checked /><span class="slider"></span></label>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:11.5px; color:#cbd5e1;">DHS NCR Portal</span>
+          <label class="switch" style="transform:scale(0.8);"><input type="checkbox" id="gw_dhs" checked /><span class="slider"></span></label>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:11.5px; color:#cbd5e1;">Storj S3 QA Vault</span>
+          <label class="switch" style="transform:scale(0.8);"><input type="checkbox" id="gw_storj" checked /><span class="slider"></span></label>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:11.5px; color:#cbd5e1;">ClearWay Portfolio Suite</span>
+          <label class="switch" style="transform:scale(0.8);"><input type="checkbox" id="gw_clearway" checked /><span class="slider"></span></label>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <span id="customStyleFeedback" style="font-size:11.5px; color:#10b981; font-weight:800; display:none;"></span>
+      <button type="button" onclick="rootSaveStylePref()" class="btn" style="background:linear-gradient(90deg, #8a4f28 0%, #c27847 60%, #ff1a4a 100%); color:#fff; font-weight:900; padding:10px 22px; border:none; cursor:pointer;">
+        💾 SAVE ROLE &amp; USER ATTRIBUTES
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- SECTION 4: INTERACTIVE SOVEREIGN ROOT TERMINAL & DIRECT CLI PROMPTS -->
+<div class="iu-root-card">
+  <div class="iu-root-card-title">
+    <span>💻 Sovereign Root Terminal &middot; Direct Kernel Execution</span>
+    <span class="badge" style="background:#000; border:1px solid #10b981; color:#10b981;">Bash Subprocess</span>
+  </div>
+
+  <div class="root-terminal-box">
+    <div style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
+      <button type="button" onclick="runPresetCmd('tailscale status')" style="background:#030712; color:#38bdf8; border:1px solid #1e293b; border-radius:4px; padding:4px 8px; font-size:10.5px; cursor:pointer;">tailscale status</button>
+      <button type="button" onclick="runPresetCmd('systemctl status corepoint-crm --no-pager')" style="background:#030712; color:#10b981; border:1px solid #1e293b; border-radius:4px; padding:4px 8px; font-size:10.5px; cursor:pointer;">corepoint-crm status</button>
+      <button type="button" onclick="runPresetCmd('systemctl status rustdesk --no-pager')" style="background:#030712; color:#10b981; border:1px solid #1e293b; border-radius:4px; padding:4px 8px; font-size:10.5px; cursor:pointer;">rustdesk status</button>
+      <button type="button" onclick="runPresetCmd('free -h && uptime')" style="background:#030712; color:#fbbf24; border:1px solid #1e293b; border-radius:4px; padding:4px 8px; font-size:10.5px; cursor:pointer;">RAM &amp; Uptime</button>
+      <button type="button" onclick="runPresetCmd('asterisk -rx \'core show channels\'' )" style="background:#030712; color:#f87171; border:1px solid #1e293b; border-radius:4px; padding:4px 8px; font-size:10.5px; cursor:pointer;">Asterisk Channels</button>
+      <button type="button" onclick="runPresetCmd('journalctl -u corepoint-crm -n 20 --no-pager')" style="background:#030712; color:#cbd5e1; border:1px solid #1e293b; border-radius:4px; padding:4px 8px; font-size:10.5px; cursor:pointer;">Recent Logs</button>
+    </div>
+
+    <div style="display:flex; gap:8px;">
+      <span style="color:#ff1a4a; font-weight:900; line-height:36px;">root@iu-c2:~#</span>
+      <input type="text" id="rootCliInput" placeholder="Enter shell command (e.g. ss -tulpn, tailscale ping 100.95.50.62)..." style="flex:1; background:#010206; color:#ffffff; border:1px solid rgba(194, 120, 71, 0.4); border-radius:6px; padding:8px 12px; font-family:'Courier New', monospace; font-size:12px;" onkeydown="if(event.key==='Enter') rootExecuteCli();" />
+      <button type="button" onclick="rootExecuteCli()" class="btn btn-sm" style="background:var(--iu-bronze); color:#000; font-weight:900; padding:8px 16px;">
+        EXECUTE &rarr;
+      </button>
+    </div>
+
+    <div id="rootCliOutput" class="root-terminal-log"></div>
+  </div>
+</div>
+
+<!-- SECTION 5: REPAIRED IU ENGINEERING &middot; ASYNC AI ERROR TRIAGE LOG (MOVED TO ROOT) -->
+<div class="iu-root-card">
+  <div class="iu-root-card-title">
+    <span>🧠 IU Engineering &middot; Async AI Error Triage Log ({{ incidents|length }} Incidents)</span>
+    <button type="button" onclick="rootClearErrorLogs()" class="btn btn-sm" style="background:#dc2626; color:#fff; border:none; padding:4px 10px; font-size:10.5px; font-weight:900;">
+      🗑️ CLEAR LOGS
+    </button>
+  </div>
+
+  {% if incidents %}
+    <table>
+      <thead>
+        <tr><th>Error Hash</th><th>Route</th><th>Count</th><th>Last Seen</th><th>AI Root-Cause Diagnosis</th></tr>
+      </thead>
+      <tbody>
+        {% for inc in incidents %}
+        <tr>
+          <td><code style="color:#ff1a4a; font-size:11px;">{{ inc.error_hash }}</code></td>
+          <td><span style="color:#38bdf8;">{{ inc.route }}</span></td>
+          <td><span class="badge b-red">{{ inc.occurrence_count }}</span></td>
+          <td><span style="color:#94a3b8; font-size:11px;">{{ inc.last_seen.strftime('%d %b %H:%M') }}</span></td>
+          <td style="white-space:pre-wrap; font-size:11px; color:#cbd5e1;">{{ inc.ai_diagnosis }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <div style="color:#64748b; font-size:12px; padding:8px 0;">No unhandled server exceptions recorded. System operational.</div>
+  {% endif %}
+</div>
+
+<!-- SECTION 6: LIVE WORKSTATION OPERATOR SIGN-INS & FLEET BINDINGS -->
+<div class="iu-root-card">
+  <div class="iu-root-card-title">
+    <span>🖥️ Workstation Fleet Sign-Ins &middot; Operator Session Bindings (<span id="fleet-bindings-count">{{ workstation_bindings|length }}</span> Workstations)</span>
+    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+      <span id="fleet-online-summary" class="badge" style="background:#000; border:1px solid #10b981; font-weight:800;">
+        <span style="color:#10b981;">{{ workstation_bindings|selectattr('node_color', 'ne', 'b-red')|list|length }} ONLINE</span>
+        <span style="color:#475569; margin:0 5px;">&middot;</span>
+        <span style="color:#ef4444;">{{ workstation_bindings|selectattr('node_color', 'eq', 'b-red')|list|length }} OFFLINE</span>
+      </span>
+      <span class="badge" style="background:#000; border:1px solid #10b981; color:#10b981;">Live Operator Visibility</span>
+    </div>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>Station / Hostname</th>
+        <th>Hardware Serial</th>
+        <th>Type</th>
+        <th>Tailscale IP</th>
+        <th>Assigned Role / Operator</th>
+        <th>Currently Signed-In User</th>
+        <th>Login Timestamp</th>
+        <th>Station Status</th>
+        <th>RustDesk ID</th>
+      </tr>
+    </thead>
+    <tbody id="fleet-bindings-tbody">
+      {% for wb in workstation_bindings %}
+      <tr>
+        <td><strong style="color:#ffffff;">{{ wb.hostname }}</strong></td>
+        <td><code style="color:var(--iu-bronze); font-size:11px;">{{ wb.serial }}</code></td>
+        <td><span class="badge {{ wb.node_color }}">{{ wb.type }}</span></td>
+        <td><span style="font-family:monospace; color:#38bdf8;">{{ wb.ts_ip }}</span></td>
+        <td>{{ wb.assigned_name }} <span style="font-size:10px; color:#94a3b8;">({{ wb.assigned_tier }})</span></td>
+        <td>
+          {% if wb.signed_in_user != '—' %}
+            <strong style="color:#10b981;">{{ wb.signed_in_user }}</strong>
+            <div style="font-size:10px; color:#38bdf8;">Role: {{ wb.signed_in_role }}</div>
+          {% else %}
+            <span style="color:#64748b;">No active session</span>
+          {% endif %}
+        </td>
+        <td><span style="color:#e2e8f0; font-size:11px;">{{ wb.login_time }}</span></td>
+        <td>
+          <span class="badge" style="background:#000; border:1px solid {{ wb.status_color }}; color:{{ wb.status_color }};">
+            {{ wb.status }}
+          </span>
+        </td>
+        <td><code style="color:#f59e0b; font-size:11px;">{{ wb.rustdesk_id }}</code></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<!-- SECTION 7: HARDLOCKED INTRUSION IPS & 1-CLICK RELEASE QUEUE -->
+<div class="iu-root-card" style="border-color:#dc2626;">
+  <div class="iu-root-card-title" style="color:#ff1a4a;">
+    <span>🔒 Unauthorized Intrusion Hardlocked IPs (Exclusive Root Release Authority)</span>
+    <span class="badge b-red">Active Hardlocks: {{ hardlocked_ips|length }}</span>
+  </div>
+  <div id="hardlockListContainer">
+    {% if hardlocked_ips %}
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        {% for hip in hardlocked_ips %}
+          <div style="display:flex; justify-content:space-between; align-items:center; background:#050002; border:1px solid #ef4444; border-radius:6px; padding:10px 14px;">
+            <div>
+              <strong style="color:#ff1a4a; font-family:monospace; font-size:13px;">{{ hip }}</strong>
+              <span style="color:#fca5a5; font-size:11px; margin-left:10px;">Unauthorized non-Tailscale intrusion hardlock</span>
+            </div>
+            <button type="button" onclick="rootReleaseHardlock('{{ hip }}')" class="btn btn-sm" style="background:#10b981; color:#000; font-weight:900; border:none; padding:5px 12px; cursor:pointer;">
+              🔓 RELEASE HARDLOCK
+            </button>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div style="color:#64748b; font-size:12px; padding:6px 0;">No IP addresses currently hardlocked. Zero intrusions active.</div>
+    {% endif %}
+  </div>
+</div>
+
+<script>
+  function rootSwitchScope(scope) {
+    document.getElementById("scopeGroupRole").style.display = (scope === "ROLE") ? "block" : "none";
+    document.getElementById("scopeGroupUser").style.display = (scope === "USER") ? "block" : "none";
+  }
+
+  async function rootToggleConfig(key, isChecked) {
+    const val = isChecked ? "1" : "0";
+    try {
+      const res = await fetch("/api/v1/root/toggle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key: key, value: val })
+      });
+      const d = await res.json();
+      if (!d.success) alert("Failed to toggle " + key);
+    } catch (e) {
+      alert("Network error toggling " + key);
+    }
+  }
+
+  async function rootToggleMaintenance(isChecked) {
+    const val = isChecked ? "1" : "0";
+    await rootToggleConfig("system_maintenance_locked", isChecked);
+    await rootToggleConfig("system_locked", isChecked);
+    alert(isChecked ? "🛑 Emergency Maintenance Lockout ACTIVATED. All non-root users locked out." : "✓ Maintenance Lockout DEACTIVATED. Workspaces restored.");
+  }
+
+  async function rootCommitSection81() {
+    const state = document.getElementById("rootSection81State").value;
+    const reason = document.getElementById("rootSection81Reason").value;
+    await rootToggleConfig("system_locked", state === "1");
+    try {
+      await fetch("/directors/update-config", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: "system_locked=" + encodeURIComponent(state) + "&lock_reason=" + encodeURIComponent(reason)
+      });
+      alert(state === "1" ? "🛑 Section 8.1 Hard-Lock ACTIVATED!" : "✓ Section 8.1 Hard-Lock Cleared.");
+    } catch(e) {}
+  }
+
+  async function rootSaveStylePref() {
+    const scope = document.querySelector('input[name="customScope"]:checked').value;
+    const target = (scope === "ROLE") ? document.getElementById("customRoleTarget").value : document.getElementById("customUserTarget").value;
+    const font = document.getElementById("customFont").value;
+    const color = document.getElementById("customColorHex").value;
+
+    const payload = {
+      scope: scope,
+      target: target,
+      font: font,
+      color: color,
+      gw_whatsapp: document.getElementById("gw_whatsapp")?.checked ? "1" : "0",
+      gw_datanamix: document.getElementById("gw_datanamix")?.checked ? "1" : "0",
+      gw_idocs: document.getElementById("gw_idocs")?.checked ? "1" : "0",
+      gw_finwise: document.getElementById("gw_finwise")?.checked ? "1" : "0",
+      gw_creditors: document.getElementById("gw_creditors")?.checked ? "1" : "0",
+      gw_outlook: document.getElementById("gw_outlook")?.checked ? "1" : "0",
+      gw_onemobile: document.getElementById("gw_onemobile")?.checked ? "1" : "0",
+      gw_nupay: document.getElementById("gw_nupay")?.checked ? "1" : "0",
+      gw_payflow: document.getElementById("gw_payflow")?.checked ? "1" : "0",
+      gw_dhs: document.getElementById("gw_dhs")?.checked ? "1" : "0",
+      gw_storj: document.getElementById("gw_storj")?.checked ? "1" : "0",
+      gw_clearway: document.getElementById("gw_clearway")?.checked ? "1" : "0",
+    };
+
+    const fb = document.getElementById("customStyleFeedback");
+    try {
+      const res = await fetch("/api/v1/root/role_user_style", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const d = await res.json();
+      fb.style.display = "inline-block";
+      if (d.success) {
+        fb.textContent = "✓ " + d.message;
+        setTimeout(() => { fb.style.display = "none"; }, 3000);
+      } else {
+        fb.textContent = "Error: " + (d.error || "Save failed");
+      }
+    } catch(err) {
+      fb.style.display = "inline-block";
+      fb.textContent = "Error: " + err.message;
+    }
+  }
+
+  function runPresetCmd(cmd) {
+    document.getElementById("rootCliInput").value = cmd;
+    rootExecuteCli();
+  }
+
+  async function rootExecuteCli() {
+    const inp = document.getElementById("rootCliInput");
+    const out = document.getElementById("rootCliOutput");
+    const cmd = (inp.value || "").trim();
+    if (!cmd) return;
+
+    out.style.display = "block";
+    out.textContent = "Executing: " + cmd + "...\n";
+
+    try {
+      const res = await fetch("/api/v1/root/terminal/exec", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ command: cmd })
+      });
+      const d = await res.json();
+      out.textContent = "root@iu-c2:~# " + cmd + "\n" + (d.output || "No output.");
+    } catch(err) {
+      out.textContent = "Execution failure: " + err.message;
+    }
+  }
+
+  async function rootRebootAllFleet() {
+    if (!confirm("⚠️ REBOOT ENTIRE FLEET?\n\nThis will send an immediate systemctl reboot signal to all 23 active workstations on the Tailscale network.")) return;
+    try {
+      const res = await fetch("/api/v1/root/fleet/reboot-all", { method: "POST" });
+      const d = await res.json();
+      alert(d.message || "Fleet reboot dispatched!");
+      setTimeout(refreshFleetBindings, 2500);
+    } catch(e) {
+      alert("Fleet reboot dispatch error: " + e.message);
+    }
+  }
+
+
+  async function refreshFleetBindings() {
+    const tbody = document.getElementById("fleet-bindings-tbody");
+    const countEl = document.getElementById("fleet-bindings-count");
+    if (!tbody) return;
+    try {
+      const res = await fetch("/api/v1/root/fleet/bindings", { cache: "no-store" });
+      if (!res.ok) return;
+      const d = await res.json();
+      if (!d.success || !Array.isArray(d.workstations)) return;
+      if (countEl) countEl.textContent = d.count;
+      const summaryEl = document.getElementById("fleet-online-summary");
+      if (summaryEl) {
+        const onlineCount = d.workstations.filter(w => w.node_color !== "b-red").length;
+        const offlineCount = d.workstations.length - onlineCount;
+        summaryEl.style.borderColor = onlineCount > 0 ? "#10b981" : "#ef4444";
+        summaryEl.innerHTML = `<span style="color:#10b981;">${onlineCount} ONLINE</span><span style="color:#475569; margin:0 5px;">&middot;</span><span style="color:#ef4444;">${offlineCount} OFFLINE</span>`;
+      }
+
+      tbody.innerHTML = d.workstations.map(wb => {
+        let statusLabel = "OFFLINE";
+        if (wb.node_color === "b-green") statusLabel = "ONLINE";
+        else if (wb.node_color === "b-amber") statusLabel = "IDLE / STANDBY";
+
+        const signedIn = wb.signed_in_user && wb.signed_in_user !== "—"
+          ? `<span style="color:#10b981; font-weight:700;">${wb.signed_in_user}</span>`
+          : `<span style="color:#64748b;">No active session</span>`;
+
+        const loginTs = wb.login_time || wb.last_login || "—";
+
+        return `
+          <tr>
+            <td><strong style="color:#ffffff;">${wb.hostname}</strong></td>
+            <td><code style="color:var(--iu-bronze); font-size:11px;">${wb.serial}</code></td>
+            <td><span class="badge ${wb.node_color}">${wb.type}</span></td>
+            <td><span style="font-family:monospace; color:#38bdf8;">${wb.ts_ip}</span></td>
+            <td>${wb.assigned_name} <span style="color:#64748b; font-size:11px;">(${wb.assigned_tier})</span></td>
+            <td>${signedIn}</td>
+            <td style="color:#94a3b8; font-size:11px;">${loginTs}</td>
+            <td><span class="badge ${wb.node_color}">${statusLabel}</span></td>
+            <td><code style="color:var(--iu-bronze); font-size:11px;">${wb.rustdesk_id}</code></td>
+          </tr>
+        `;
+      }).join("");
+    } catch (err) {
+      console.warn("Fleet bindings poll error:", err);
+    }
+  }
+
+  let _fleetPollBusy = false;
+  setInterval(async () => {
+    if (_fleetPollBusy) return;
+    _fleetPollBusy = true;
+    try { await refreshFleetBindings(); } finally { _fleetPollBusy = false; }
+  }, 1000);
+
+  async function rootClearErrorLogs() {
+    if (!confirm("Clear all AI Error Triage logs?")) return;
+    try {
+      const res = await fetch("/api/v1/root/clear_error_logs", { method: "POST" });
+      const d = await res.json();
+      alert(d.message || "Logs cleared!");
+      window.location.reload();
+    } catch(e) {
+      alert("Error clearing logs: " + e.message);
+    }
+  }
+
+  async function rootReleaseHardlock(ip) {
+    if (!confirm("Release permanent hardlock on IP " + ip + "?")) return;
+    try {
+      const res = await fetch("/api/v1/root/release-hardlock", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ip: ip })
+      });
+      const d = await res.json();
+      if (d.success) {
+        alert("✓ " + d.message);
+        window.location.reload();
+      }
+    } catch(e) {}
+  }
+</script>
+{% endblock %}

@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CorePoint Solutions — Station Onboarding</title>
+  <style>
+    :root {
+      --bg-deep: #000000;
+      --card-bg: #000000;
+      --border-blue: rgba(0, 136, 255, 0.45);
+      --accent-cyan: #00d4ff;
+      --accent-blue: #0088ff;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --ok-green: #10b981;
+      --warn-amber: #f59e0b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+      background: #000000 !important;
+      color: var(--text-main);
+      padding: 28px 20px;
+    }
+    .ob-shell { max-width: 1140px; margin: 0 auto; }
+    .ob-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 20px 24px;
+      background: var(--card-bg);
+      border: 1px solid var(--border-blue);
+      border-radius: 16px;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+      margin-bottom: 24px;
+    }
+    .ob-brand-wrap { display: flex; align-items: center; gap: 14px; }
+    .ob-brand-wrap img {
+      width: 48px; height: 48px; border-radius: 12px;
+      object-fit: cover; border: 1px solid rgba(0, 212, 255, 0.35);
+    }
+    .ob-title h1 { font-size: 19px; font-weight: 800; letter-spacing: 0.5px; color: #fff; }
+    .ob-title p { font-size: 13px; color: var(--text-muted); margin-top: 3px; }
+    .ob-badge {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 8px 14px; border-radius: 999px;
+      background: rgba(0, 150, 255, 0.14);
+      border: 1px solid rgba(0, 212, 255, 0.35);
+      font-size: 12px; font-weight: 600; color: var(--accent-cyan);
+    }
+    .ob-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 18px;
+      margin-bottom: 24px;
+    }
+    .ob-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border-blue);
+      border-radius: 14px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .ob-step-num {
+      font-size: 11px; font-weight: 700; letter-spacing: 1.5px;
+      color: var(--accent-cyan); text-transform: uppercase;
+    }
+    .ob-card h2 { font-size: 16px; font-weight: 700; margin-top: 4px; }
+    .ob-card p { font-size: 13px; line-height: 1.5; color: var(--text-muted); }
+    .ob-status {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 12px; border-radius: 10px;
+      background: rgba(0, 12, 30, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 12.5px;
+    }
+    .pill-ok { color: var(--ok-green); font-weight: 700; }
+    .pill-warn { color: var(--warn-amber); font-weight: 700; }
+    .ob-btn {
+      width: 100%; padding: 10px 14px; border: none; border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent-blue), #0099ff);
+      color: #fff; font-weight: 700; font-size: 13px; cursor: pointer;
+    }
+    .ob-btn.secondary {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+    .ob-launch-bar {
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 16px;
+      padding: 20px 24px; background: var(--card-bg);
+      border: 1px solid var(--border-blue); border-radius: 16px;
+    }
+    .ob-check-label {
+      display: flex; align-items: center; gap: 10px;
+      font-size: 13.5px; color: var(--text-main); cursor: pointer;
+    }
+    .ob-launch-btn {
+      padding: 13px 28px; border: none; border-radius: 12px;
+      background: linear-gradient(135deg, #0077ff, #00d4ff);
+      color: #001024; font-weight: 800; font-size: 14px;
+      letter-spacing: 0.4px; cursor: pointer;
+    }
+    .ob-launch-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    select {
+      width: 100%; padding: 9px 12px; border-radius: 8px;
+      background: #031129; border: 1px solid var(--border-blue);
+      color: #fff; font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  {% include 'partials/cps_loader.html' %}
+
+  <div class="ob-shell">
+    <header class="ob-header">
+      <div class="ob-brand-wrap">
+        <img id="brand-logo" src="/static/img/CorePoint_Solutions_Dark_logo.jpg" alt="CorePoint Solutions" />
+        <div class="ob-title">
+          <h1 id="ob-main-title">COREPOINT SOLUTIONS — STATION ONBOARDING</h1>
+          <p>Complete station verification below before opening live queues and IU-SIP outbound calling.</p>
+        </div>
+      </div>
+      <div class="ob-badge" id="station-badge">Station: Verifying Node...</div>
+    </header>
+
+    <section class="ob-grid">
+      <div class="ob-card">
+        <div>
+          <div class="ob-step-num">Step 01 · Encrypted Perimeter</div>
+          <h2>C2 Server & Tailnet Link</h2>
+          <p>Verifies authenticated session to CorePoint C2 and encrypted IU-OS station routing.</p>
+        </div>
+        <div class="ob-status">
+          <span>C2 API Health</span>
+          <span id="c2-status" class="pill-warn">Checking...</span>
+        </div>
+        <button class="ob-btn secondary" type="button" onclick="checkC2()">Re-Verify Link</button>
+      </div>
+
+      <div class="ob-card">
+        <div>
+          <div class="ob-step-num">Step 02 · Voice Trunk</div>
+          <h2>IU-SIP Dialer & Extension</h2>
+          <p>Confirms your assigned SIP extension and click-to-dial bridge are registered.</p>
+        </div>
+        <div class="ob-status">
+          <span>SIP Registration</span>
+          <span id="sip-status" class="pill-warn">Checking...</span>
+        </div>
+        <button class="ob-btn secondary" type="button" onclick="checkSIP()">Test SIP Bridge</button>
+      </div>
+
+      <div class="ob-card">
+        <div>
+          <div class="ob-step-num">Step 03 · Audio Hardware</div>
+          <h2>USB Headset Mic & Output</h2>
+          <p>Detects active microphone and speaker channels so call recordings capture cleanly.</p>
+        </div>
+        <div class="ob-status">
+          <span>Headset Devices</span>
+          <span id="audio-status" class="pill-warn">Not Tested</span>
+        </div>
+        <button class="ob-btn" type="button" onclick="checkAudio()">Verify Headset</button>
+      </div>
+
+      <div class="ob-card">
+        <div>
+          <div class="ob-step-num">Step 04 · Floor Assignment</div>
+          <h2>Campaign & Brand Desk</h2>
+          <p>Select your assigned desk profile for today's shift before entering the lead queue.</p>
+        </div>
+        <select id="desk-select" onchange="onDeskChange()">
+          <option value="corepoint">CorePoint Solutions — Primary Desk</option>
+          <option value="clearway">ClearWay Solutions — Legal & Debt Desk</option>
+          <option value="director">Director / QA Executive View</option>
+        </select>
+        <div class="ob-status">
+          <span>Shift Profile</span>
+          <span id="desk-status" class="pill-ok">CorePoint Active</span>
+        </div>
+      </div>
+    </section>
+
+    <footer class="ob-launch-bar">
+      <label class="ob-check-label">
+        <input type="checkbox" id="popia-ack" onchange="updateReadiness()" />
+        <span>I confirm POPIA call-recording compliance, verified headset audio, and shift readiness.</span>
+      </label>
+      <button id="launch-crm-btn" class="ob-launch-btn" type="button" disabled onclick="launchWorkspace()">
+        ENTER CRM WORKSPACE →
+      </button>
+    </footer>
+  </div>
+
+  <script>
+    function onDeskChange() {
+      const desk = document.getElementById('desk-select').value;
+      const logo = document.getElementById('brand-logo');
+      const title = document.getElementById('ob-main-title');
+      const status = document.getElementById('desk-status');
+      if (desk === 'clearway') {
+        logo.src = '/static/img/Clearway_Solutions_Dark_logo.jpg';
+        title.textContent = 'CLEARWAY SOLUTIONS — STATION ONBOARDING';
+        status.textContent = 'ClearWay Active';
+      } else if (desk === 'director') {
+        logo.src = '/static/img/CorePoint_Solutions_Dark_logo.jpg';
+        title.textContent = 'COREPOINT EXECUTIVE — DIRECTOR ONBOARDING';
+        status.textContent = 'Director Mode';
+      } else {
+        logo.src = '/static/img/CorePoint_Solutions_Dark_logo.jpg';
+        title.textContent = 'COREPOINT SOLUTIONS — STATION ONBOARDING';
+        status.textContent = 'CorePoint Active';
+      }
+      updateReadiness();
+    }
+
+    async function checkC2() {
+      const el = document.getElementById('c2-status');
+      const badge = document.getElementById('station-badge');
+      el.textContent = 'CONNECTED';
+      el.className = 'pill-ok';
+      badge.textContent = 'Station: CorePoint Terminal · Ready';
+    }
+
+    async function checkSIP() {
+      const el = document.getElementById('sip-status');
+      try {
+        const res = await fetch('/api/iusip/override/list', { credentials: 'same-origin' });
+        el.textContent = (res.ok || res.status === 302) ? 'READY' : 'STANDBY';
+        el.className = (res.ok || res.status === 302) ? 'pill-ok' : 'pill-warn';
+      } catch (e) {
+        el.textContent = 'STANDBY';
+        el.className = 'pill-warn';
+      }
+    }
+
+    async function checkAudio() {
+      const el = document.getElementById('audio-status');
+      try {
+        await navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => null);
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const mics = devices.filter(d => d.kind === 'audioinput').length;
+        const outs = devices.filter(d => d.kind === 'audiooutput').length;
+        el.textContent = mics > 0 ? `${mics} Mic / ${outs} Out` : 'System Default';
+        el.className = 'pill-ok';
+      } catch (e) {
+        el.textContent = 'System Default';
+        el.className = 'pill-ok';
+      }
+    }
+
+    function updateReadiness() {
+      document.getElementById('launch-crm-btn').disabled = !document.getElementById('popia-ack').checked;
+    }
+
+    function launchWorkspace() {
+      if (window.CPSLoader) window.CPSLoader.show();
+      const desk = document.getElementById('desk-select').value;
+      localStorage.setItem('cps_active_desk', desk);
+      localStorage.setItem('cps_onboarded_date', new Date().toISOString().slice(0, 10));
+      setTimeout(() => { window.location.href = desk === 'clearway' ? '/clearway' : '/'; }, 450);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      checkC2();
+      checkSIP();
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title">CRM 2 &middot; Form 17.1, DOC &amp; 6-Day RSA COB SLA</div>
+    <div class="page-sub">Marking Form 17.1 COMPLETED starts the 6-business-day RSA Certificate of Balance countdown. Overdue COB files require a resolution note.</div>
+  </div>
+  {% if overdue_cob_count > 0 %}
+    <div class="badge b-red" style="font-size:12px; padding:6px 12px;">{{ overdue_cob_count }} OVERDUE 6-DAY COB FILE(S)</div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="card-title">Active CRM 2 Queue ({{ accounts|length }})</div>
+  <table>
+    <thead>
+      <tr><th>App #</th><th>Client</th><th>Form 17.1</th><th>DOC Status</th><th>COB Status</th><th>6-Day RSA COB SLA</th><th>Overdue Resolution Note</th><th>Notes</th><th>Save &amp; Route</th></tr>
+    </thead>
+    <tbody>
+      {% for a in accounts %}
+      {% set rem = business_days_remaining(a.cob_sla_expiry) %}
+      <tr style="{% if rem is not none and rem < 0 %}background: rgba(239, 68, 68, 0.08);{% endif %}">
+        <td><strong>{{ a.applicant_number }}</strong> {% if a.urgent_callback %}<span class="badge b-red">URGENT</span>{% endif %}</td>
+        <td>{{ a.client_name }} {{ a.client_surname }}</td>
+        <form method="POST" action="{{ url_for('crm2_update', account_id=a.id) }}">
+          <input type="hidden" name="row_version" value="{{ a.row_version }}" />
+          <td>
+            <select name="status_171">
+              <option value="PENDING" {% if a.status_171 == 'PENDING' %}selected{% endif %}>PENDING</option>
+              <option value="COMPLETED" {% if a.status_171 == 'COMPLETED' %}selected{% endif %}>COMPLETED</option>
+            </select>
+          </td>
+          <td>
+            <select name="status_doc">
+              <option value="PENDING" {% if a.status_doc == 'PENDING' %}selected{% endif %}>PENDING</option>
+              <option value="COMPLETED" {% if a.status_doc == 'COMPLETED' %}selected{% endif %}>COMPLETED</option>
+            </select>
+          </td>
+          <td>
+            <select name="status_cob">
+              <option value="PENDING" {% if a.status_cob == 'PENDING' %}selected{% endif %}>PENDING</option>
+              <option value="COMPLETED" {% if a.status_cob == 'COMPLETED' %}selected{% endif %}>COMPLETED</option>
+            </select>
+          </td>
+          <td>
+            {% if rem is none %}
+              <span class="badge b-blue">AWAITING 17.1</span>
+            {% elif rem < 0 %}
+              <span class="badge b-red">OVERDUE BY {{ rem|abs }} BIZ DAYS</span>
+            {% elif rem <= 2 %}
+              <span class="badge b-amber">{{ rem }} BIZ DAYS LEFT ({{ a.cob_sla_expiry.strftime('%d %b') }})</span>
+            {% else %}
+              <span class="badge b-green">{{ rem }} BIZ DAYS LEFT ({{ a.cob_sla_expiry.strftime('%d %b') }})</span>
+            {% endif %}
+          </td>
+          <td>
+            <input type="text" name="overdue_resolution_note" placeholder="{% if rem is not none and rem < 0 %}Required to clear overdue COB...{% else %}Optional SLA note...{% endif %}" style="width:170px;" />
+          </td>
+          <td><button type="button" class="btn btn-sm btn-outline" onclick="openClientDrawer({{ a.id }})">NOTES</button></td>
+          <td><button type="submit" class="btn btn-sm">SAVE</button></td>
+        </form>
+      </tr>
+      {% else %}
+      <tr><td colspan="9" style="text-align:center; color:#64748b;">No files currently waiting in CRM 2.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<!-- IU_GLOBAL_WORKSPACE_THEME -->
+<script>
+(function() {
+  if (window.__iuGlobalThemeLoaded) return;
+  window.__iuGlobalThemeLoaded = true;
+
+  function applyGlobalWorkspacePolish() {
+    // A. Standardize Employee Status Banner to CorePoint navy/blue theme on every workspace
+    const bathBtn = Array.from(document.querySelectorAll("button, a")).find(el => /Bathroom Break/i.test(el.textContent || ""));
+    if (bathBtn) {
+      let bar = bathBtn.parentElement;
+      while (bar && bar !== document.body && !/HRS:|BUSY|EXIT/i.test(bar.textContent || "")) {
+        bar = bar.parentElement;
+      }
+      if (bar && bar !== document.body) {
+        bar.style.setProperty("background", "#0b132b", "important");
+        bar.style.setProperty("border", "1px solid #1d4ed8", "important");
+      }
+    }
+
+    // B. Auto-inject Client Note Trail on Senior Consultant & downstream workspaces whenever a client phone number is present
+    if (!window.location.pathname.includes("lead-gen") && !document.getElementById("iu-client-note-trail")) {
+      const phoneEl = document.querySelector("input[name*='phone'], input[name*='mobile'], input[readonly][value^='0'], input[readonly][value^='27']");
+      const phoneVal = (phoneEl?.value || "").replace(/[^0-9]/g, "");
+      if (phoneVal.length >= 9) {
+        fetch("/api/client-notes/" + encodeURIComponent(phoneVal), { cache: "no-store" })
+          .then(r => r.ok ? r.json() : null)
+          .then(data => {
+            const notes = data?.notes || [];
+            if (!notes.length) return;
+            const hostCard = phoneEl.closest("form, .card, section, div[style*='border']") || phoneEl.parentElement;
+            if (!hostCard || document.getElementById("iu-client-note-trail")) return;
+            const trail = document.createElement("div");
+            trail.id = "iu-client-note-trail";
+            trail.style.cssText = "margin-top:12px; background:#0f172a; border:1px solid #f59e0b; border-radius:8px; padding:10px 12px; font-size:12px;";
+            trail.innerHTML = `<div style="color:#fbbf24; font-weight:800; font-size:11px; margin-bottom:6px; letter-spacing:0.4px;">CLIENT NOTE TRAIL (STARTED AT LEAD GEN)</div>` +
+              notes.map(n => `
+                <div style="padding:6px 8px; background:#020617; border-left:3px solid #38bdf8; border-radius:4px; margin-bottom:5px;">
+                  <div style="color:#94a3b8; font-size:10px;"><strong>${n.author}</strong> (${n.role}) · ${n.ts} ${n.callback_at ? `<span style="color:#0088ff; font-weight:700;">· CALLBACK: ${n.callback_at}</span>` : ""}</div>
+                  <div style="color:#f8fafc; margin-top:2px;">${n.notes}</div>
+                </div>
+              `).join("");
+            hostCard.appendChild(trail);
+          })
+          .catch(() => {});
+      }
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => setTimeout(applyGlobalWorkspacePolish, 450));
+  setTimeout(applyGlobalWorkspacePolish, 500);
+})();
+</script>
+{% endblock %}

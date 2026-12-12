@@ -1,0 +1,9 @@
+.env
+*.db
+*.sqlite3
+*.bak*
+templates_bak*/
+crm_env/
+__pycache__/
+*.pyc
+*.log

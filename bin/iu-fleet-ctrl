@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+import json
+import os
+import subprocess
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+GOLD = "\033[1;33m"
+CRIMSON = "\033[1;31m"
+GREEN = "\033[1;32m"
+CYAN = "\033[1;36m"
+MAGENTA = "\033[1;35m"
+DIM = "\033[2;37m"
+BOLD = "\033[1;37m"
+RESET = "\033[0m"
+
+BANNER = f"""{GOLD}   ╔═══╗  {CRIMSON}██╗██╗   ██╗{GOLD}   INTELLIGENCE UNCENSORED :: MASTER FLEET C2
+{GOLD}   ║ {CRIMSON}⚡{GOLD} ║  {CRIMSON}██║██║   ██║{DIM}   CorePoint & Clearway Operations Controller
+{GOLD}   ╚═══╝  {CRIMSON}██║╚██████╔╝{RESET}"""
+
+VULTR_IP = "100.124.218.27"
+VULTR_PUB = "139.84.242.215"
+ABEAST_IP = "100.104.70.126"
+
+def get_fleet_nodes(online_only=True):
+    try:
+        raw = subprocess.check_output(['tailscale', 'status', '--json'])
+        peers = json.loads(raw).get('Peer', {})
+        nodes = []
+        for k, p in peers.items():
+            h = p.get('HostName', '')
+            if not h.lower().startswith('cwps-iu-'):
+                continue
+            is_on = p.get('Online', False)
+            if online_only and not is_on:
+                continue
+            addrs = p.get('TailscaleIPs', [])
+            ts_ip = addrs[0] if addrs else ''
+            nodes.append({
+                'hostname': h,
+                'ts_ip': ts_ip,
+                'online': is_on,
+                'cur_addr': p.get('CurAddr', 'relay'),
+                'is_laptop': 'lap' in h.lower()
+            })
+        return sorted(nodes, key=lambda x: (x['is_laptop'], x['hostname']))
+    except Exception as e:
+        print(f"{CRIMSON}[!] Error querying Tailscale mesh: {e}{RESET}")
+        return []
+
+def run_ssh(host_ip, cmd, timeout=10):
+    ssh_cmd = [
+        "ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=4",
+        "-o", "StrictHostKeyChecking=no", f"root@{host_ip}",
+        cmd
+    ]
+    try:
+        res = subprocess.run(ssh_cmd, capture_output=True, text=True, timeout=timeout)
+        return res.returncode == 0, res.stdout.strip(), res.stderr.strip()
+    except Exception as e:
+        return False, "", str(e)
+
+def cmd_dashboard():
+    print(BANNER)
+    nodes = get_fleet_nodes(online_only=False)
+    online_cnt = sum(1 for n in nodes if n['online'])
+    print(f"\n{BOLD}=== FLEET TELEMETRY & STATUS ({GREEN}{online_cnt} ONLINE{BOLD} / {len(nodes)} REGISTERED) ==={RESET}")
+    print(f"{BOLD}{'ROLE':<8} | {'HOSTNAME':<24} | {'TAILSCALE IP':<15} | {'STATE':<9} | {'DETAILS / LINK / KIOSK'}{RESET}")
+    print(f"{DIM}{'-'*98}{RESET}")
+
+    def probe(n):
+        if not n['online']:
+            return n, False, "Offline in Tailscale"
+        ok, out, _ = run_ssh(n['ts_ip'], r"""
+set -u
+IFACE=$(ip route show default 2>/dev/null | awk '/default/ {print $5; exit}')
+LOAD=$(awk '{print $1}' /proc/loadavg)
+MEM=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo)
+BAT=$(cat /sys/class/power_supply/BAT*/capacity 2>/dev/null || echo "")
+KIOSK=$(pgrep -x chromium >/dev/null && echo "Active" || echo "Dead")
+if [ -d "/sys/class/net/${IFACE}/wireless" ]; then
+    SSID=$(iwgetid -r "$IFACE" 2>/dev/null || echo "Wi-Fi")
+    LINK="📡 ${SSID}"
+else
+    LINK="🔌 ${IFACE}"
+fi
+[ -n "$BAT" ] && BAT_STR=" | 🔋${BAT}%" || BAT_STR=""
+echo "${LINK} | Load: ${LOAD} | Free: ${MEM}M${BAT_STR} | Kiosk: ${KIOSK}"
+""", timeout=5)
+        return n, ok, out if ok else "SSH Timeout"
+
+    with ThreadPoolExecutor(max_workers=25) as ex:
+        probed = list(ex.map(probe, nodes))
+
+    for n, ok, detail in probed:
+        role = "LAPTOP" if n['is_laptop'] else "DESKTOP"
+        r_col = GOLD if n['is_laptop'] else CYAN
+        st = f"{GREEN}● ONLINE {RESET}" if n['online'] else f"{CRIMSON}○ OFFLINE{RESET}"
+        print(f"{r_col}{role:<8}{RESET} | {BOLD}{n['hostname']:<24}{RESET} | {CYAN}{n['ts_ip']:<15}{RESET} | {st} | {detail}")
+
+def cmd_update_ui():
+    print(f"{GOLD}[*] Broadcasting v7 UI, 24px cursor, right-aligned taskbar & unblocked portal to all online nodes...{RESET}")
+    script_path = "/home/mr_beast/iu_http/upgrade_iu_ui.sh"
+    with open(script_path, "r") as f:
+        script_data = f.read()
+
+    nodes = get_fleet_nodes(online_only=True)
+    def push(n):
+        ssh_cmd = [
+            "ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
+            "-o", "StrictHostKeyChecking=no", f"root@{n['ts_ip']}",
+            "bash -s"
+        ]
+        try:
+            p = subprocess.run(ssh_cmd, input=script_data, text=True, capture_output=True, timeout=40)
+            return n['hostname'], p.returncode == 0, p.stdout.strip().split("\n")[-1] if p.returncode == 0 else p.stderr.strip().split("\n")[-1]
+        except Exception as e:
+            return n['hostname'], False, str(e)
+
+    with ThreadPoolExecutor(max_workers=25) as ex:
+        res = list(ex.map(push, nodes))
+
+    ok_cnt = 0
+    for host, ok, msg in res:
+        tag = f"{GREEN}[SUCCESS]{RESET}" if ok else f"{CRIMSON}[FAILED]{RESET}"
+        print(f"  {tag} {host:<26} -> {msg}")
+        if ok: ok_cnt += 1
+    print(f"\n{GREEN}[+] UI update completed: {ok_cnt}/{len(res)} nodes upgraded.{RESET}")
+
+def cmd_reboot(target):
+    nodes = get_fleet_nodes(online_only=True)
+    if target != "all":
+        nodes = [n for n in nodes if target.lower() in n['hostname'].lower()]
+        if not nodes:
+            print(f"{CRIMSON}[!] Target node '{target}' not found online.{RESET}")
+            return
+    print(f"{GOLD}[*] Dispatching clean reboot across {len(nodes)} node(s)...{RESET}")
+    def reb(n):
+        ok, _, _ = run_ssh(n['ts_ip'], "nohup sh -c 'sleep 2 && systemctl reboot' >/dev/null 2>&1 &")
+        return n['hostname'], ok
+
+    with ThreadPoolExecutor(max_workers=25) as ex:
+        res = list(ex.map(reb, nodes))
+    for h, ok in res:
+        tag = f"{GREEN}[REBOOT SENT]{RESET}" if ok else f"{CRIMSON}[FAILED]{RESET}"
+        print(f"  {tag} {h}")
+
+def cmd_restart_kiosk(target):
+    nodes = get_fleet_nodes(online_only=True)
+    if target != "all":
+        nodes = [n for n in nodes if target.lower() in n['hostname'].lower()]
+    print(f"{GOLD}[*] Restarting Chromium Kiosk into https://cps-cws.intellisored.com/ on {len(nodes)} node(s)...{RESET}")
+    def rst(n):
+        cmd = r"""
+SEAT_USER=$(awk -F: '$3 >= 1000 && $3 < 60000 {print $1; exit}' /etc/passwd)
+pkill -f chromium 2>/dev/null || true
+sleep 1
+DISPLAY=:0 XAUTHORITY="/home/${SEAT_USER}/.Xauthority" su -s /bin/bash "$SEAT_USER" -c '
+  nohup chromium --window-position=0,38 --start-maximized \
+    --noerrdialogs --disable-infobars --disable-session-crashed-bubble \
+    --force-dark-mode --enable-features=WebUIDarkMode \
+    --app="https://cps-cws.intellisored.com/" >/dev/null 2>&1 &
+'
+"""
+        ok, _, _ = run_ssh(n['ts_ip'], cmd)
+        return n['hostname'], ok
+
+    with ThreadPoolExecutor(max_workers=25) as ex:
+        res = list(ex.map(rst, nodes))
+    for h, ok in res:
+        tag = f"{GREEN}[RESTARTED]{RESET}" if ok else f"{CRIMSON}[FAILED]{RESET}"
+        print(f"  {tag} {h}")
+
+def cmd_exec(command_str):
+    nodes = get_fleet_nodes(online_only=True)
+    print(f"{GOLD}[*] Executing '{command_str}' across {len(nodes)} online nodes in parallel...{RESET}")
+    def run_one(n):
+        ok, out, err = run_ssh(n['ts_ip'], command_str, timeout=15)
+        return n['hostname'], ok, out or err
+
+    with ThreadPoolExecutor(max_workers=25) as ex:
+        res = list(ex.map(run_one, nodes))
+    for h, ok, out in res:
+        col = GREEN if ok else CRIMSON
+        print(f"{col}=== {h} ==={RESET}\n{out}\n")
+
+def cmd_crm_status():
+    print(f"{GOLD}[*] Querying CorePoint CRM services on Vultr ({VULTR_IP} / {VULTR_PUB})...{RESET}")
+    ok, out, err = run_ssh(VULTR_IP, r"""
+echo "--- GUNICORN / CRM ---"
+systemctl status corepoint_crm --no-pager 2>/dev/null | grep -E "Active:|Tasks:" || pgrep -a gunicorn
+echo -e "\n--- NGINX ---"
+systemctl status nginx --no-pager | grep "Active:"
+echo -e "\n--- POSTGRESQL ---"
+systemctl status postgresql --no-pager | grep "Active:"
+echo -e "\n--- ASTERISK VoIP ---"
+asterisk -rx "core show uptime" 2>/dev/null || pgrep -a asterisk
+echo -e "\n--- MEDIASOUP WEBRTC ---"
+pgrep -a mediasoup || echo "Inactive"
+echo -e "\n--- HTTPS ENDPOINT TEST ---"
+curl -sI https://cps-cws.intellisored.com/ | head -n 1
+""")
+    if ok:
+        print(out)
+    else:
+        print(f"{CRIMSON}[!] Failed to connect to Vultr: {err}{RESET}")
+
+def print_help():
+    print(BANNER)
+    print(f"""
+{BOLD}Usage: iu-fleet-ctrl <command> [arguments]{RESET}
+
+{CYAN}FLEET TELEMETRY & MONITORING:{RESET}
+  status | dashboard             Display live telemetry table for all 30 units
+  crm-status                     Inspect cloud app & PBX status on Vultr
+
+{CYAN}FLEET ACTIONS & DEPLOYMENT:{RESET}
+  update-ui                      Push v7 UI, cursor, taskbar & portal settings to fleet
+  reboot <node|all>              Reboot all or a specific node cleanly
+  restart-kiosk <node|all>       Relaunch full-screen CRM portal on nodes
+  exec "<command>"               Execute arbitrary bash command across all online units
+""")
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        cmd_dashboard()
+        sys.exit(0)
+
+    arg = sys.argv[1].lower()
+    if arg in ["status", "dashboard", "list"]:
+        cmd_dashboard()
+    elif arg in ["update-ui", "push-ui", "deploy-ui"]:
+        cmd_update_ui()
+    elif arg == "reboot":
+        target = sys.argv[2] if len(sys.argv) > 2 else "all"
+        cmd_reboot(target)
+    elif arg in ["restart-kiosk", "refresh"]:
+        target = sys.argv[2] if len(sys.argv) > 2 else "all"
+        cmd_restart_kiosk(target)
+    elif arg == "crm-status":
+        cmd_crm_status()
+    elif arg == "exec":
+        if len(sys.argv) < 3:
+            print("[!] Please provide a command in quotes, e.g. iu-fleet-ctrl exec 'uptime'")
+            sys.exit(1)
+        cmd_exec(" ".join(sys.argv[2:]))
+    elif arg in ["help", "-h", "--help"]:
+        print_help()
+    else:
+        print_help()

@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <div class="page-title">Directors' Integrated Sage Payroll &amp; Commission Engine</div>
+    <div class="page-sub">Automatically pulls HR contracts, attendance bonuses, disciplinary deductions, and cleared-debit commissions (&ge;2 cleared DCs).</div>
+  </div>
+  <div style="display:flex; gap:8px;">
+    <a href="{{ url_for('payroll_export_sage', period=period) }}" class="btn">EXPORT SAGE PAYROLL CSV</a>
+  </div>
+</div>
+
+<div class="card" style="border-color: var(--green);">
+  <div class="card-title" style="color: var(--green);">Generate / Recalculate Monthly Payroll Run</div>
+  <form method="POST" class="form-grid">
+    <div><label>Pay Period (YYYY-MM) *</label><input type="text" name="period_label" value="{{ period }}" required /></div>
+    <div><button type="submit" class="btn" style="width:100%;">SYNC HR + COMMISSIONS &amp; GENERATE RUN</button></div>
+  </form>
+</div>
+
+<div class="kpi-grid">
+  <div class="kpi"><div class="kpi-val">{{ runs|length }}</div><div class="kpi-lbl">Employees in Run ({{ period }})</div></div>
+  <div class="kpi"><div class="kpi-val" style="color:var(--green);">R {{ '%.2f'|format(total_net) }}</div><div class="kpi-lbl">Total Net Payroll Disbursement</div></div>
+</div>
+
+<div class="card">
+  <div class="card-title">Sage Payroll Ledger &mdash; Period {{ period }}</div>
+  <table>
+    <thead>
+      <tr>
+        <th>Employee</th><th>Entity</th><th>Basic Salary</th><th>Cleared Comm.</th>
+        <th>Attendance Bonus</th><th>Deductions</th><th>UIF / PAYE</th><th>Net Pay (ZAR)</th><th>Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in runs %}
+      <tr>
+        <td><strong>{{ r.employee_name }}</strong></td>
+        <td><span class="badge b-blue">{{ r.entity }}</span></td>
+        <td>R {{ '%.2f'|format(r.basic_pay) }}</td>
+        <td style="color:var(--green);">+ R {{ '%.2f'|format(r.commission_earned) }}</td>
+        <td style="color:var(--blue-glow);">+ R {{ '%.2f'|format(r.attendance_bonus) }}</td>
+        <td style="color:var(--red);">- R {{ '%.2f'|format(r.deductions) }}</td>
+        <td>- R {{ '%.2f'|format(r.uif_paye) }}</td>
+        <td><strong style="color:#fff; font-size:13px;">R {{ '%.2f'|format(r.net_pay) }}</strong></td>
+        <td><span class="badge b-amber">{{ r.status }}</span></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="9" style="text-align:center; color:#64748b;">Click "SYNC HR + COMMISSIONS &amp; GENERATE RUN" above to populate {{ period }}.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<!-- IU_GLOBAL_WORKSPACE_THEME -->
+<script>
+(function() {
+  if (window.__iuGlobalThemeLoaded) return;
+  window.__iuGlobalThemeLoaded = true;
+
+  function applyGlobalWorkspacePolish() {
+    // A. Standardize Employee Status Banner to CorePoint navy/blue theme on every workspace
+    const bathBtn = Array.from(document.querySelectorAll("button, a")).find(el => /Bathroom Break/i.test(el.textContent || ""));
+    if (bathBtn) {
+      let bar = bathBtn.parentElement;
+      while (bar && bar !== document.body && !/HRS:|BUSY|EXIT/i.test(bar.textContent || "")) {
+        bar = bar.parentElement;
+      }
+      if (bar && bar !== document.body) {
+        bar.style.setProperty("background", "#0b132b", "important");
+        bar.style.setProperty("border", "1px solid #1d4ed8", "important");
+      }
+    }
+
+    // B. Auto-inject Client Note Trail on Senior Consultant & downstream workspaces whenever a client phone number is present
+    if (!window.location.pathname.includes("lead-gen") && !document.getElementById("iu-client-note-trail")) {
+      const phoneEl = document.querySelector("input[name*='phone'], input[name*='mobile'], input[readonly][value^='0'], input[readonly][value^='27']");
+      const phoneVal = (phoneEl?.value || "").replace(/[^0-9]/g, "");
+      if (phoneVal.length >= 9) {
+        fetch("/api/client-notes/" + encodeURIComponent(phoneVal), { cache: "no-store" })
+          .then(r => r.ok ? r.json() : null)
+          .then(data => {
+            const notes = data?.notes || [];
+            if (!notes.length) return;
+            const hostCard = phoneEl.closest("form, .card, section, div[style*='border']") || phoneEl.parentElement;
+            if (!hostCard || document.getElementById("iu-client-note-trail")) return;
+            const trail = document.createElement("div");
+            trail.id = "iu-client-note-trail";
+            trail.style.cssText = "margin-top:12px; background:#0f172a; border:1px solid #f59e0b; border-radius:8px; padding:10px 12px; font-size:12px;";
+            trail.innerHTML = `<div style="color:#fbbf24; font-weight:800; font-size:11px; margin-bottom:6px; letter-spacing:0.4px;">CLIENT NOTE TRAIL (STARTED AT LEAD GEN)</div>` +
+              notes.map(n => `
+                <div style="padding:6px 8px; background:#020617; border-left:3px solid #38bdf8; border-radius:4px; margin-bottom:5px;">
+                  <div style="color:#94a3b8; font-size:10px;"><strong>${n.author}</strong> (${n.role}) · ${n.ts} ${n.callback_at ? `<span style="color:#0088ff; font-weight:700;">· CALLBACK: ${n.callback_at}</span>` : ""}</div>
+                  <div style="color:#f8fafc; margin-top:2px;">${n.notes}</div>
+                </div>
+              `).join("");
+            hostCard.appendChild(trail);
+          })
+          .catch(() => {});
+      }
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => setTimeout(applyGlobalWorkspacePolish, 450));
+  setTimeout(applyGlobalWorkspacePolish, 500);
+})();
+</script>
+{% endblock %}

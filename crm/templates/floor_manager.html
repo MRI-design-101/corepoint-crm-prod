@@ -1,0 +1,343 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="page-header">
+  <div>
+    <div class="page-title" style="font-family:'Orbitron', sans-serif; font-size:20px; font-weight:900; color:#0088ff; letter-spacing:1px;">
+      Floor Manager &middot; Sales Floor Operations Command
+    </div>
+    <div class="page-sub">
+      Load lead batches for CorePoint (CPS) or Clearway (CWS), audit real-time consultant availability, and manage case escalations.
+    </div>
+  </div>
+</div>
+
+<!-- DUAL-CAMPAIGN CLIENT LEAD LOADER -->
+<div class="card" style="border: 1px solid rgba(0, 136, 255, 0.45); background: #000000; box-shadow: 0 0 20px rgba(0, 136, 255, 0.18); margin-bottom: 16px;">
+  <div class="card-title" style="color:#0088ff;">Dual-Campaign Client Lead Loader (XLSX / CSV)</div>
+  <form method="POST" action="{{ url_for('floor_manager_upload_list') }}" enctype="multipart/form-data" class="form-grid">
+    <div>
+      <label>Target Campaign *</label>
+      <select name="campaign" required>
+        <option value="CPS">CorePoint Solutions (CPS · Debt Review)</option>
+        <option value="CWS">Clearway Solutions (CWS · Booster/Removal)</option>
+      </select>
+    </div>
+    <div>
+      <label>Lead List File (.xlsx / .csv) *</label>
+      <input type="file" name="lead_csv" accept=".csv,.xlsx" required />
+    </div>
+    <div>
+      <button type="submit" class="btn" style="width:100%;">LOAD CLIENT BATCH</button>
+    </div>
+  </form>
+  <div style="font-size:11px; color:#94a3b8; margin-top:8px;">
+    Supports export headers: <code>MOBILE, ID, FIRST NAME, SURNAME, GENDER</code> (auto-pads leading zeros on SA IDs &amp; cell numbers). Queued: <strong style="color:#0088ff;">CPS: {{ cps_queued }}</strong> &middot; <strong style="color:#10b981;">CWS: {{ cws_queued }}</strong>
+  </div>
+</div>
+
+<!-- HR-CONTROLLED LUNCHTIME PACING ALERT (CONTROLLED BY HR ONLY) -->
+{% if current_user.role in ['HR', 'DIRECTORS', 'ROOT'] and under_pacing %}
+<div style="background:linear-gradient(90deg, #7f1d1d, #450a0a); border:2px solid #ef4444; border-radius:10px; padding:12px 16px; margin-bottom:16px; box-shadow:0 4px 16px rgba(239,68,68,0.35);">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+    <strong style="color:#fee2e2; font-family:'Orbitron', sans-serif; font-size:12.5px; letter-spacing:0.5px;">🚨 HR PACING ALERT &middot; MIDDAY 12:30 SAST SLA REVIEW</strong>
+    <span class="badge b-red">Target: 250–300 Calls/Day</span>
+  </div>
+  <div style="font-size:11.5px; color:#fca5a5; margin-bottom:8px;">The following consultants are pacing behind the mandatory midday milestone (minimum 125 dials by 12:30 SAST):</div>
+  <div style="display:flex; flex-wrap:wrap; gap:8px;">
+    {% for up in under_pacing %}
+      <span style="background:rgba(0,0,0,0.5); border:1px solid #f87171; border-radius:6px; padding:4px 8px; font-size:11px; color:#fff;">
+        <strong>{{ up.user.full_name }}</strong> ({{ up.user.role }}): {{ up.calls }} dials <span style="color:#f87171;">(-{{ up.deficiency }} behind)</span>
+      </span>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<!-- SALES REPORTING & PERIOD CONTROLS WITH AGENT FILTER & GRAND TOTALS -->
+<div class="card" style="border:1px solid rgba(0, 136, 255, 0.45); background:#000000; box-shadow:0 0 20px rgba(0, 136, 255, 0.18); margin-bottom:16px;">
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; border-bottom:1px solid rgba(0, 136, 255, 0.25); padding-bottom:12px; margin-bottom:14px;">
+    <div>
+      <div style="font-family:'Orbitron', sans-serif; font-size:14.5px; font-weight:900; color:#0088ff; letter-spacing:0.8px;">
+        Sales Production Matrix &middot; Day, Week, Month &amp; Year Analytics
+      </div>
+      <div style="font-size:11.5px; color:#94a3b8; margin-top:3px;">
+        Filter by period and agent. Junior Consultants track Confirmed Sales Count; Senior Consultants track Total DC Rand Value.
+      </div>
+    </div>
+    
+    <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+      <!-- Agent Filter Dropdown -->
+      <div style="display:flex; align-items:center; gap:6px;">
+        <span style="font-size:11px; color:#0088ff; font-weight:800;">AGENT:</span>
+        <select onchange="window.location.href='{{ url_for('floor_manager_view') }}?period={{ period }}&user_id=' + this.value" style="background:#020612; color:#fff; border:1px solid rgba(0,136,255,0.4); border-radius:6px; padding:5px 8px; font-size:11.5px; font-weight:700;">
+          <option value="">-- All Consultants --</option>
+          {% for u in sales_staff %}
+            <option value="{{ u.id }}" {% if selected_user_id == (u.id|string) %}selected{% endif %}>{{ u.full_name }} ({{ 'JC' if u.role == 'LEAD_GEN' else 'SC' }})</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <!-- Period Buttons -->
+      <div style="display:flex; gap:5px;">
+        <a href="{{ url_for('floor_manager_view', period='day', user_id=selected_user_id) }}" class="btn btn-sm {% if period != 'day' %}btn-outline{% endif %}">TODAY</a>
+        <a href="{{ url_for('floor_manager_view', period='week', user_id=selected_user_id) }}" class="btn btn-sm {% if period != 'week' %}btn-outline{% endif %}">WEEK</a>
+        <a href="{{ url_for('floor_manager_view', period='month', user_id=selected_user_id) }}" class="btn btn-sm {% if period != 'month' %}btn-outline{% endif %}">MONTH</a>
+        <a href="{{ url_for('floor_manager_view', period='year', user_id=selected_user_id) }}" class="btn btn-sm {% if period != 'year' %}btn-outline{% endif %}">YEAR</a>
+      </div>
+      <a href="{{ url_for('floor_manager_export_batch_quality_csv') }}" class="btn btn-sm" style="background:#10b981; color:#000; font-weight:900; border:none; text-decoration:none;">📥 EXPORT BATCH CSV</a>
+    </div>
+  </div>
+
+  <!-- GRAND TOTALS SUMMARY CARDS (FAYIAZ & BOETA B SPECIFICATION) -->
+  <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin-bottom:14px;">
+    <div style="background:#020612; border:1.5px solid #0088ff; border-radius:8px; padding:12px 16px; box-shadow:0 0 16px rgba(0, 136, 255, 0.2);">
+      <div style="font-size:10px; font-weight:800; color:#0088ff; text-transform:uppercase; letter-spacing:0.8px;">Total Confirmed Sales (Junior Consultants)</div>
+      <div style="font-family:'Orbitron', sans-serif; font-size:24px; font-weight:900; color:#ffffff; margin-top:4px;">{{ total_confirmed_sales_jc }} <span style="font-size:12px; color:#38bdf8;">CONFIRMED</span></div>
+      <div style="font-size:10.5px; color:#94a3b8; margin-top:4px;">Target: 250–300 Calls/Day per Consultant</div>
+    </div>
+
+    <div style="background:#020612; border:1.5px solid #10b981; border-radius:8px; padding:12px 16px; box-shadow:0 0 16px rgba(16, 185, 129, 0.2);">
+      <div style="font-size:10px; font-weight:800; color:#10b981; text-transform:uppercase; letter-spacing:0.8px;">Total Confirmed DC Value (Senior Consultants)</div>
+      <div style="font-family:'Orbitron', sans-serif; font-size:24px; font-weight:900; color:#10b981; margin-top:4px;">R {{ '{:,.2f}'.format(total_confirmed_dc_amount_sc) }}</div>
+      <div style="font-size:10.5px; color:#94a3b8; margin-top:4px;">Direct Closed DC Portfolio Rand Volume</div>
+    </div>
+  </div>
+</div>
+
+<!-- SALES MATRIX (APPROVED / DECLINED / RESCHEDULED) -->
+<div class="kpi-grid">
+  <div class="kpi"><div class="kpi-val" style="color:var(--green);">{{ approved_cnt }}</div><div class="kpi-lbl">Approved (Sales Made)</div></div>
+  <div class="kpi"><div class="kpi-val" style="color:var(--red);">{{ declined_cnt }}</div><div class="kpi-lbl">Declined (DNC / Failed)</div></div>
+  <div class="kpi"><div class="kpi-val" style="color:var(--amber);">{{ rescheduled_cnt }}</div><div class="kpi-lbl">Rescheduled / Follow-Up</div></div>
+  <div class="kpi"><div class="kpi-val" style="color:#0088ff;">{{ total_list }}</div><div class="kpi-lbl">Total Prospects Loaded</div></div>
+  <div class="kpi"><div class="kpi-val">{{ called_cnt }}</div><div class="kpi-lbl">Total Contacted</div></div>
+</div>
+
+<!-- CONSULTANT PERFORMANCE STATS TABLE -->
+<div class="card" style="border:1px solid rgba(0, 136, 255, 0.45); background:#000000; margin-bottom:20px;">
+  <div class="card-title">Consultant Target Matrix ({{ period|upper }} Filter Active)</div>
+  <table>
+    <thead>
+      <tr><th>Consultant</th><th>Role</th><th>Period Activity</th><th>Key Production Metric</th><th>Midday Pacing</th></tr>
+    </thead>
+    <tbody>
+      {% for kpi in agent_kpis %}
+      <tr>
+        <td><strong>{{ kpi.user.full_name }}</strong> <span style="color:#94a3b8; font-size:11px;">({{ kpi.user.username }})</span></td>
+        <td><span class="badge b-blue">{{ kpi.role_label }}</span></td>
+        <td>{{ kpi.calls }} leads processed</td>
+        <td><strong style="color:{% if kpi.role_label == 'Junior Consultant' %}#38bdf8{% else %}#10b981{% endif %}; font-size:13px;">{{ kpi.metric_value }}</strong> <span style="font-size:10.5px; color:#94a3b8;">({{ kpi.metric_label }})</span></td>
+        <td>
+          {% if kpi.calls >= 120 %}
+            <span class="badge b-green">ON TRACK (&ge;120)</span>
+          {% else %}
+            <span class="badge b-amber">PACING ({{ kpi.calls }}/125)</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<!-- DYNAMIC SALES FLOOR ROSTER & REAL-TIME AVAILABILITY CONSOLE -->
+<div class="card" style="border:1px solid #0088ff; background:#000000; box-shadow:0 0 25px rgba(0, 136, 255, 0.22); margin-bottom:20px;">
+  <div class="card-title" style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(0, 136, 255, 0.3); padding-bottom:10px; margin-bottom:14px;">
+    <span style="font-family:'Orbitron', sans-serif; font-size:13px; font-weight:900; letter-spacing:0.8px; display:flex; align-items:center; gap:8px;">
+      <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:#10b981; box-shadow:0 0 8px #10b981;"></span>
+      <span>SALES FLOOR ROSTER &middot; LIVE INTERACTIVE AVAILABILITY</span>
+    </span>
+    <div style="display:flex; align-items:center; gap:8px;">
+      <span style="font-size:11px; color:#94a3b8;">Auto-Polling Live: <strong id="rosterLastSync" style="color:#0088ff;">Syncing...</strong></span>
+      <button type="button" onclick="iuPollFloorRoster()" class="btn btn-sm" style="background:rgba(0,136,255,0.15); border:1px solid #0088ff; color:#0088ff; font-weight:800; padding:3px 8px;">↻ REFRESH</button>
+    </div>
+  </div>
+
+  <div id="dynamicFloorGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:14px;">
+    <!-- Roster cards auto-populated and updated via live AJAX polling -->
+    {% for u in sales_staff %}
+    <div class="floor-agent-card" id="agentCard-{{ u.id }}" style="background:#020612; border:1px solid rgba(0, 136, 255, 0.35); border-radius:10px; padding:12px 14px; box-shadow:0 0 12px rgba(0, 136, 255, 0.1);">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:8px;">
+        <div>
+          <div style="font-size:13.5px; font-weight:900; color:#ffffff;">{{ u.full_name }}</div>
+          <div style="font-size:10.5px; color:#0088ff; font-weight:700;">@{{ u.username }} &middot; <span class="badge b-blue" style="font-size:9px; padding:1px 6px;">{{ u.role }}</span></div>
+        </div>
+        <div>
+          {% if u.online_status == 'ONLINE' and not u.is_available %}
+            <span class="badge" style="background:rgba(245,158,11,0.2); border:1px solid #f59e0b; color:#f59e0b; font-weight:900; font-size:10px;">ON CALL</span>
+          {% elif u.is_available %}
+            <span class="badge" style="background:rgba(16,185,129,0.2); border:1px solid #10b981; color:#10b981; font-weight:900; font-size:10px;">AVAILABLE</span>
+          {% else %}
+            <span class="badge" style="background:#1e293b; color:#94a3b8; font-size:10px;">STANDBY</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; background:#000000; border:1px solid rgba(0, 136, 255, 0.2); border-radius:6px; padding:6px; margin-bottom:10px; text-align:center;">
+        <div>
+          <div style="font-size:9px; color:#94a3b8; text-transform:uppercase;">Calls Today</div>
+          <div style="font-family:'Orbitron', sans-serif; font-size:13px; font-weight:900; color:#fff;">{{ u.performance.calls_taken if u.performance else 0 }}</div>
+        </div>
+        <div>
+          <div style="font-size:9px; color:#94a3b8; text-transform:uppercase;">Conversions</div>
+          <div style="font-family:'Orbitron', sans-serif; font-size:13px; font-weight:900; color:#0088ff;">{{ u.performance.conversions if u.performance else 0 }}</div>
+        </div>
+        <div>
+          <div style="font-size:9px; color:#94a3b8; text-transform:uppercase;">QA SLA</div>
+          <div style="font-family:'Orbitron', sans-serif; font-size:13px; font-weight:900; color:#10b981;">{{ u.performance.compliance_score if u.performance else 95 }}%</div>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:6px;">
+        <button type="button" onclick="iuChanSpyListen('{{ u.full_name }}')" class="btn btn-sm" style="flex:1; background:rgba(0,136,255,0.15); border:1px solid #0088ff; color:#0088ff; font-weight:800; font-size:10px; padding:4px 0;">
+          🎧 SPY LISTEN
+        </button>
+        <button type="button" onclick="iuQuickPing('{{ u.id }}', '{{ u.full_name }}')" class="btn btn-sm" style="flex:1; background:linear-gradient(90deg, #0052cc 0%, #0088ff 55%, #00c8ff 100%); border:1px solid #0088ff; color:#fff; font-weight:900; font-size:10px; padding:4px 0;">
+          💬 PING
+        </button>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- NEW CLEARWAY SOLUTIONS INTAKE & DIRECT ASSIGNMENT (HAMZA) -->
+<div class="card" style="border: 2px solid #0088ff; background: #000000; box-shadow: 0 0 25px rgba(0, 136, 255, 0.2); margin-top:16px;">
+  <div class="card-title" style="color:#0088ff; display:flex; justify-content:space-between; align-items:center;">
+    <span>New Clearway Solutions Intake &middot; Direct Allocation</span>
+    <span class="badge b-blue">Direct to Fadia / Leethan / Taryn</span>
+  </div>
+  <form method="POST" action="/floor-manager/cws-intake" class="form-grid">
+    <div>
+      <label>Product Line *</label>
+      <select name="product_line" required>
+        <option value="CREDIT_BOOSTER">Credit Booster (NuPay PDA)</option>
+        <option value="REMOVAL">Debt Review Removal (NuPay + DHS + Legal)</option>
+        <option value="MEDIATION">Creditor Mediation (Payflow PDA + 6d COB)</option>
+      </select>
+    </div>
+    <div><label>Client First Name *</label><input type="text" name="client_name" required placeholder="e.g. Sipho" /></div>
+    <div><label>Client Surname *</label><input type="text" name="client_surname" required placeholder="e.g. Dlamini" /></div>
+    <div><label>13-Digit SA ID *</label><input type="text" name="id_number" maxlength="13" required placeholder="13 digits" style="font-family:monospace;" /></div>
+    <div><label>Contact Number *</label><input type="text" name="contact_number" required placeholder="082..." /></div>
+    <div>
+      <label>Assign Directly To Consultant *</label>
+      <select name="portfolio_owner" required style="border-color:#0088ff; font-weight:800; color:#0088ff;">
+        <option value="Fadia Sassman">Fadia Sassman (Credit Booster Lead · NuPay PDA)</option>
+        <option value="Tarryn Robyn Bloys">Tarryn Robyn Bloys (Debt Removal Lead · NuPay PDA)</option>
+        <option value="Leethan Dlablehleli">Leethan Dlablehleli (Mediation Lead · Payflow PDA)</option>
+      </select>
+    </div>
+    <div>
+      <label>Agreed Fee / Settlement (ZAR)</label>
+      <input type="number" step="0.01" name="fee_amount" placeholder="0.00" />
+    </div>
+    <div>
+      <label>Debit Order Day (1–31)</label>
+      <select name="debit_date">
+        {% for d in range(1, 32) %}
+          <option value="{{ d }}" {% if d == 25 %}selected{% endif %}>{{ d }}{% if d in [15, 20, 25, 30] %} ★{% endif %}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div style="grid-column: span 2;">
+      <label>Case Handover Instructions / Notes</label>
+      <input type="text" name="notes" placeholder="Client instructions, debt amounts, special intake circumstances..." />
+    </div>
+    <div style="grid-column: span 2; margin-top:8px;">
+      <button type="submit" class="btn" style="width:100%; font-weight:900; font-size:13px; padding:10px;">
+        CONFIRM / APPROVE INTAKE &amp; ASSIGN TO CONSULTANT
+      </button>
+    </div>
+  </form>
+</div>
+
+<!-- AGENT COACHING TIPS &middot; PENDING APPROVAL -->
+<div class="card" style="margin-top:16px; border:1px solid rgba(0, 136, 255, 0.45); background:#000000;">
+  <div class="card-title" style="color:#0088ff;">Agent Coaching Tips &middot; Pending Floor Manager Approval ({{ pending_tips|length }})</div>
+  {% if pending_tips %}
+    {% for t in pending_tips %}
+    <form method="POST" action="/floor-manager/tips/approve/{{ t.id }}" style="background:#020612; border:1px solid rgba(0, 136, 255, 0.3); border-radius:8px; padding:10px; margin-bottom:10px;">
+      <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:6px;">
+        <strong>{{ t.username }} ({{ t.role }})</strong>
+        <span style="color:#94a3b8;">{{ t.snapshot }}</span>
+      </div>
+      <textarea name="tip_text" rows="2" style="width:100%; background:#000000; color:#f8fafc; border:1px solid rgba(0, 136, 255, 0.4); border-radius:6px; padding:6px; font-size:12px;">{{ t.tip_text }}</textarea>
+      <button type="submit" class="btn btn-sm" style="margin-top:6px; background:#10b981; color:#000; border:none; padding:5px 12px; font-weight:900; font-size:11px; cursor:pointer;">APPROVE &amp; PUSH TO AGENT</button>
+    </form>
+    {% endfor %}
+  {% else %}
+    <div style="font-size:12px; color:#94a3b8;">No pending auto-generated coaching tips right now. Tips generate automatically once an agent logs 3+ dispositions today.</div>
+  {% endif %}
+</div>
+
+<script>
+  function iuChanSpyListen(agentName) {
+    alert("ChanSpy Audio Monitor: Listening to live Asterisk bridge for " + agentName + "...");
+  }
+
+  function iuQuickPing(uid, name) {
+    openIntercomDrawer();
+    const sel = document.getElementById("iu-call-target");
+    if (sel) sel.value = uid;
+  }
+
+  async function iuPollFloorRoster() {
+    try {
+      const res = await fetch("/api/v1/floor/roster_status");
+      if (!res.ok) return;
+      const data = await res.json();
+      document.getElementById("rosterLastSync").textContent = data.timestamp + " SAST";
+      
+      const grid = document.getElementById("dynamicFloorGrid");
+      if (grid && data.staff) {
+        grid.innerHTML = data.staff.map(u => `
+          <div class="floor-agent-card" id="agentCard-${u.id}" style="background:#020612; border:1px solid rgba(0, 136, 255, 0.35); border-radius:10px; padding:12px 14px; box-shadow:0 0 12px rgba(0, 136, 255, 0.1);">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:8px;">
+              <div>
+                <div style="font-size:13.5px; font-weight:900; color:#ffffff;">${u.full_name}</div>
+                <div style="font-size:10.5px; color:#0088ff; font-weight:700;">@${u.username} &middot; <span class="badge b-blue" style="font-size:9px; padding:1px 6px;">${u.role}</span></div>
+              </div>
+              <div>
+                ${u.line_state === 'ON CALL' ?
+                  '<span class="badge" style="background:rgba(245,158,11,0.2); border:1px solid #f59e0b; color:#f59e0b; font-weight:900; font-size:10px;">ON CALL</span>' :
+                  u.is_available ?
+                  '<span class="badge" style="background:rgba(16,185,129,0.2); border:1px solid #10b981; color:#10b981; font-weight:900; font-size:10px;">AVAILABLE</span>' :
+                  '<span class="badge" style="background:#1e293b; color:#94a3b8; font-size:10px;">STANDBY</span>'
+                }
+              </div>
+            </div>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; background:#000000; border:1px solid rgba(0, 136, 255, 0.2); border-radius:6px; padding:6px; margin-bottom:10px; text-align:center;">
+              <div>
+                <div style="font-size:9px; color:#94a3b8; text-transform:uppercase;">Calls Today</div>
+                <div style="font-family:'Orbitron', sans-serif; font-size:13px; font-weight:900; color:#fff;">${u.calls_today}</div>
+              </div>
+              <div>
+                <div style="font-size:9px; color:#94a3b8; text-transform:uppercase;">Conversions</div>
+                <div style="font-family:'Orbitron', sans-serif; font-size:13px; font-weight:900; color:#0088ff;">${u.conversions_today}</div>
+              </div>
+              <div>
+                <div style="font-size:9px; color:#94a3b8; text-transform:uppercase;">QA SLA</div>
+                <div style="font-family:'Orbitron', sans-serif; font-size:13px; font-weight:900; color:#10b981;">${u.compliance}</div>
+              </div>
+            </div>
+
+            <div style="display:flex; gap:6px;">
+              <button type="button" onclick="iuChanSpyListen('${u.full_name}')" class="btn btn-sm" style="flex:1; background:rgba(0,136,255,0.15); border:1px solid #0088ff; color:#0088ff; font-weight:800; font-size:10px; padding:4px 0;">
+                🎧 SPY LISTEN
+              </button>
+              <button type="button" onclick="iuQuickPing('${u.id}', '${u.full_name}')" class="btn btn-sm" style="flex:1; background:linear-gradient(90deg, #0052cc 0%, #0088ff 55%, #00c8ff 100%); border:1px solid #0088ff; color:#fff; font-weight:900; font-size:10px; padding:4px 0;">
+                💬 PING
+              </button>
+            </div>
+          </div>
+        `).join("");
+      }
+    } catch(e) {}
+  }
+
+  setInterval(iuPollFloorRoster, 4000);
+</script>
+{% endblock %}

@@ -1,0 +1,11 @@
+[Unit]
+Description=IU-OS C2 Telemetry, Lease & USB Siphon Server (8081/8082)
+After=network-online.target tailscaled.service
+[Service]
+Type=simple
+WorkingDirectory=/opt/iu_provision
+ExecStart=/usr/bin/python3 /opt/iu_provision/iu_c2_server.py
+Restart=always
+RestartSec=3
+[Install]
+WantedBy=multi-user.target

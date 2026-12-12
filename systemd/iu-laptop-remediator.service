@@ -1,0 +1,14 @@
+[Unit]
+Description=IU Fleet Autonomous Laptop Geofence Remediator
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/local/bin/iu-laptop-remediator.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
