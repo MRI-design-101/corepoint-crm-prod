@@ -2186,7 +2186,7 @@ document.addEventListener("DOMContentLoaded", function() {
           closeAllOverlays();
           return;
         }
-        if (!res.ok) throw new Error('Authorization required');
+        if (!res.ok) throw new Error('HTTP ' + res.status + ' loading remote screens');
         remoteScreensData = await res.json();
 
         document.getElementById('remoteScreensLoading').style.display = 'none';

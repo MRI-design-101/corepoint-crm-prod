@@ -4265,28 +4265,38 @@ def api_remote_screens() -> Any:
         return jsonify({"success": False, "error": "Authentication required"}), 401
 
     role = (getattr(user, "role", "") or "").upper()
-    is_root = (role == "ROOT" or user.username == "root_iu")
+    is_root = (role == "ROOT" or getattr(user, "username", "") == "root_iu")
     if role not in ("DIRECTORS", "ROOT") and not is_root:
         return jsonify({"success": False, "error": "Remote screen viewing is restricted to Directors and Root only."}), 403
 
-    bindings = get_fleet_workstation_bindings()
+    bindings = get_fleet_workstation_bindings() or []
     desktops, laptops = [], []
     for wb in bindings:
+        host = wb.get("hostname") or "Unknown"
+        serial = wb.get("serial") or ""
+        ip = wb.get("ts_ip") or wb.get("ip") or ""
+        assigned = wb.get("assigned_name") or wb.get("assigned_user") or "Unassigned"
+        tier = wb.get("assigned_tier") or wb.get("tier") or "Workstation"
+        signed_in = wb.get("signed_in_user") or ""
+        if signed_in in ("—", "-", "No active session", "None"):
+            signed_in = ""
+        is_online = bool(wb.get("online") if "online" in wb else (wb.get("is_online") or str(wb.get("status", "")).upper() in ("ONLINE", "ACTIVE", "SIGNED IN")))
         item = {
-            "hostname": wb["hostname"],
-            "clean_name": f"{wb['hostname']} ({wb['serial']})",
-            "serial": wb["serial"],
-            "assigned_name": wb["assigned_name"],
-            "assigned_user": wb["assigned_name"],
-            "assigned_role": wb["assigned_tier"],
-            "signed_in_user": wb["signed_in_user"] if wb["signed_in_user"] != "—" else "",
-            "is_logged_in": bool(wb["signed_in_user"] and wb["signed_in_user"] != "—"),
-            "ip": wb["ts_ip"],
-            "online": bool(wb["online"]),
-            "vnc_ws_path": f"novnc-ws/{wb['ts_ip']}" if str(wb.get("ts_ip", "")).startswith("100.") else "",
+            "hostname": host,
+            "clean_name": f"{host} ({serial})" if serial else host,
+            "serial": serial,
+            "assigned_name": assigned,
+            "assigned_user": assigned,
+            "assigned_role": tier,
+            "signed_in_user": signed_in,
+            "is_logged_in": bool(signed_in),
+            "ip": ip,
+            "online": is_online,
+            "vnc_ws_path": f"novnc-ws/{ip}" if str(ip).startswith("100.") else "",
             "can_control": is_root,
         }
-        if (wb.get("type") or "").lower() == "desktop":
+        wtype = (wb.get("type") or "").lower()
+        if wtype == "desktop" or "desk" in host.lower():
             desktops.append(item)
         else:
             laptops.append(item)
