@@ -4280,7 +4280,15 @@ def api_remote_screens() -> Any:
         signed_in = wb.get("signed_in_user") or ""
         if signed_in in ("—", "-", "No active session", "None"):
             signed_in = ""
-        is_online = bool(wb.get("online") if "online" in wb else (wb.get("is_online") or str(wb.get("status", "")).upper() in ("ONLINE", "ACTIVE", "SIGNED IN")))
+        st_str = str(wb.get("status") or "").upper()
+        nc_str = str(wb.get("node_color") or "").lower()
+        is_online = bool(
+            wb.get("online")
+            or wb.get("is_online")
+            or nc_str in ("green", "badge-ok", "badge-info")
+            or any(k in st_str for k in ("ONLINE", "ACTIVE", "SIGNED", "GOOD", "IDLE"))
+            or bool(signed_in)
+        )
         item = {
             "hostname": host,
             "clean_name": f"{host} ({serial})" if serial else host,

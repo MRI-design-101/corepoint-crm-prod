@@ -2380,6 +2380,8 @@ document.addEventListener("DOMContentLoaded", function() {
         card.onmouseenter = () => card.style.borderColor = '#38bdf8';
         card.onmouseleave = () => card.style.borderColor = '#1e293b';
 
+        const userAndWsOnline = Boolean(item.online && item.is_logged_in);
+        const userColor = userAndWsOnline ? '#10b981' : '#ef4444';
         const statusBadge = item.online
           ? (item.is_logged_in
               ? '<span style="color:#10b981; font-weight:800; font-size:10px;">🟢 ONLINE &amp; SIGNED IN</span>'
@@ -2396,7 +2398,7 @@ document.addEventListener("DOMContentLoaded", function() {
               <strong style="color:#f8fafc; font-size:13px;">${item.clean_name}</strong>
               ${statusBadge}
             </div>
-            <div style="font-size:11.5px; color:#06d6a0; font-weight:800; margin-bottom:2px;">👤 ${item.assigned_user}</div>
+            <div style="font-size:11.5px; color:${userColor}; font-weight:900; margin-bottom:2px;">👤 ${item.assigned_user}</div>
             <div style="font-size:10.5px; color:#38bdf8; font-weight:700; margin-bottom:4px;">Role: ${item.assigned_role || 'Field Operator'}</div>
             ${item.signed_in_user ? '<div style="font-size:10px; color:#10b981; margin-bottom:4px;">Active: ' + item.signed_in_user + '</div>' : ''}
             ${offlineNotice}
@@ -2416,8 +2418,75 @@ document.addEventListener("DOMContentLoaded", function() {
       });
     }
 
+    let _rootTalkCtx = null, _rootTalkWs = null, _rootTalkStream = null;
+    function stopRootTalk() {
+      if (_rootTalkWs) { try { _rootTalkWs.close(); } catch(e){} _rootTalkWs = null; }
+      if (_rootTalkCtx) { try { _rootTalkCtx.close(); } catch(e){} _rootTalkCtx = null; }
+      if (_rootTalkStream) { _rootTalkStream.getTracks().forEach(t => t.stop()); _rootTalkStream = null; }
+      const btn = document.getElementById('gNoVncTalkBtn');
+      if (btn) { btn.textContent = '🎙️ SPEAK (MUTED TO THEM)'; btn.style.background = '#1e293b'; btn.style.color = '#94a3b8'; }
+    }
+    async function toggleRootTalk(ip) {
+      const btn = document.getElementById('gNoVncTalkBtn');
+      if (_rootTalkWs) { stopRootTalk(); return; }
+      try {
+        // Strictly audio-only; local webcam is NEVER requested
+        _rootTalkStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        _rootTalkWs = new WebSocket(`${proto}//${window.location.host}/novnc-talk/${ip}`);
+        _rootTalkWs.binaryType = 'arraybuffer';
+        _rootTalkCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+        const srcNode = _rootTalkCtx.createMediaStreamSource(_rootTalkStream);
+        const proc = _rootTalkCtx.createScriptProcessor(2048, 1, 1);
+        proc.onaudioprocess = (ev) => {
+          if (!_rootTalkWs || _rootTalkWs.readyState !== 1) return;
+          const f32 = ev.inputBuffer.getChannelData(0);
+          const i16 = new Int16Array(f32.length);
+          for (let i = 0; i < f32.length; i++) {
+            const s = Math.max(-1, Math.min(1, f32[i]));
+            i16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+          }
+          _rootTalkWs.send(i16.buffer);
+        };
+        srcNode.connect(proc);
+        proc.connect(_rootTalkCtx.destination);
+        if (btn) { btn.textContent = '🔴 LIVE VOICE TO OPERATOR'; btn.style.background = '#dc2626'; btn.style.color = '#fff'; }
+      } catch (err) {
+        stopRootTalk();
+        alert('Mic unavailable: ' + err.message);
+      }
+    }
+    function toggleRootCam(ip) {
+      const pip = document.getElementById('gNoVncCamPip');
+      const img = document.getElementById('gNoVncCamImg');
+      const btn = document.getElementById('gNoVncCamBtn');
+      if (!pip || !img) return;
+      if (pip.style.display === 'block') {
+        img.src = '';
+        pip.style.display = 'none';
+        if (btn) { btn.textContent = '📷 VIEW WEBCAM'; btn.style.background = '#1e293b'; btn.style.color = '#38bdf8'; }
+      } else {
+        img.src = `/novnc-cam/${ip}?t=${Date.now()}`;
+        pip.style.display = 'block';
+        if (btn) { btn.textContent = '📷 HIDE WEBCAM'; btn.style.background = '#0ea5e9'; btn.style.color = '#000'; }
+      }
+    }
+    function closeGlobalNoVnc() {
+      stopRootTalk();
+      const a = document.getElementById('gNoVncAudio');
+      if (a) { a.pause(); a.src = ''; }
+      const img = document.getElementById('gNoVncCamImg');
+      const pip = document.getElementById('gNoVncCamPip');
+      if (img) img.src = '';
+      if (pip) pip.style.display = 'none';
+      const fr = document.getElementById('gNoVncFr');
+      if (fr) fr.src = 'about:blank';
+      const m = document.getElementById('globalNoVncOverlay');
+      if (m) m.style.display = 'none';
+    }
     function connectNoVncScreen(host, ip, user, canControl) {
       if (!ip || !ip.startsWith('100.')) { alert('Workstation offline or no Tailscale IP.'); return; }
+      stopRootTalk();
       const viewOnly = canControl ? 'false' : 'true';
       let modal = document.getElementById('globalNoVncOverlay');
       if (!modal) {
@@ -2425,29 +2494,48 @@ document.addEventListener("DOMContentLoaded", function() {
         modal.id = 'globalNoVncOverlay';
         modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.94);z-index:10060;display:flex;flex-direction:column;';
         modal.innerHTML = `
-          <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 18px;background:#020617;border-bottom:1px solid #38bdf8;gap:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 18px;background:#020617;border-bottom:1px solid #38bdf8;gap:10px;flex-wrap:wrap;">
             <span id="gNoVncLbl" style="color:#38bdf8;font-weight:900;font-size:13px;"></span>
-            <div style="display:flex;align-items:center;gap:10px;">
-              <div id="gNoVncAudioWrap" style="display:none;align-items:center;gap:8px;background:#0f172a;border:1px solid #10b981;border-radius:6px;padding:4px 10px;">
-                <span style="color:#10b981;font-size:11px;font-weight:900;">🔊 ROOT AUDIO TAP:</span>
-                <audio id="gNoVncAudio" controls autoplay style="height:24px;width:210px;"></audio>
+            <div id="gNoVncRootControls" style="display:none;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div style="display:flex;align-items:center;gap:6px;background:#0f172a;border:1px solid #10b981;border-radius:6px;padding:3px 8px;">
+                <span style="color:#10b981;font-size:10.5px;font-weight:900;">🔊 HEAR:</span>
+                <audio id="gNoVncAudio" controls autoplay style="height:22px;width:170px;"></audio>
               </div>
-              <button type="button" onclick="const a=document.getElementById('gNoVncAudio');if(a){a.pause();a.src='';}document.getElementById('gNoVncFr').src='about:blank';document.getElementById('globalNoVncOverlay').style.display='none';" style="background:#7f1d1d;color:#fff;border:1px solid #ef4444;border-radius:6px;padding:5px 12px;font-size:11px;font-weight:800;cursor:pointer;">✕ CLOSE</button>
+              <button type="button" id="gNoVncTalkBtn" style="background:#1e293b;color:#94a3b8;border:1px solid #475569;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:800;cursor:pointer;">🎙️ SPEAK (MUTED TO THEM)</button>
+              <button type="button" id="gNoVncCamBtn" style="background:#1e293b;color:#38bdf8;border:1px solid #38bdf8;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:800;cursor:pointer;">📷 VIEW WEBCAM</button>
             </div>
+            <button type="button" onclick="closeGlobalNoVnc()" style="background:#7f1d1d;color:#fff;border:1px solid #ef4444;border-radius:6px;padding:5px 12px;font-size:11px;font-weight:800;cursor:pointer;">✕ CLOSE</button>
           </div>
-          <iframe id="gNoVncFr" style="flex:1;width:100%;border:none;background:#000;"></iframe>`;
+          <div style="position:relative;flex:1;display:flex;">
+            <iframe id="gNoVncFr" style="flex:1;width:100%;border:none;background:#000;"></iframe>
+            <div id="gNoVncCamPip" style="display:none;position:absolute;bottom:16px;right:16px;width:300px;background:#020617;border:2px solid #38bdf8;border-radius:8px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,0.85);z-index:10;">
+              <div style="background:#0f172a;color:#38bdf8;font-size:10px;font-weight:900;padding:4px 8px;display:flex;justify-content:space-between;">
+                <span>📷 OPERATOR WEBCAM (LED OFF)</span>
+                <span style="cursor:pointer;color:#ef4444;" onclick="document.getElementById('gNoVncCamBtn').click()">✕</span>
+              </div>
+              <img id="gNoVncCamImg" style="width:100%;display:block;background:#000;" />
+            </div>
+          </div>`;
         document.body.appendChild(modal);
       }
       const userLabel = user ? '· Signed In: ' + user : '· No User Logged In (Display :0)';
       document.getElementById('gNoVncLbl').textContent = `${canControl ? '⚡ ROOT FULL CONTROL' : '🖥 DIRECTOR VIEW ONLY'} · ${host} (${ip}) ${userLabel}`;
-      const audWrap = document.getElementById('gNoVncAudioWrap');
+      const rc = document.getElementById('gNoVncRootControls');
       const audEl = document.getElementById('gNoVncAudio');
-      if (canControl && audWrap && audEl) {
-        audWrap.style.display = 'flex';
+      const talkBtn = document.getElementById('gNoVncTalkBtn');
+      const camBtn = document.getElementById('gNoVncCamBtn');
+      const pip = document.getElementById('gNoVncCamPip');
+      const img = document.getElementById('gNoVncCamImg');
+      if (pip) pip.style.display = 'none';
+      if (img) img.src = '';
+      if (canControl && rc && audEl) {
+        rc.style.display = 'flex';
         audEl.src = `/novnc-audio/${ip}?t=${Date.now()}`;
         audEl.play().catch(() => {});
-      } else if (audWrap && audEl) {
-        audWrap.style.display = 'none';
+        if (talkBtn) { talkBtn.textContent = '🎙️ SPEAK (MUTED TO THEM)'; talkBtn.style.background = '#1e293b'; talkBtn.style.color = '#94a3b8'; talkBtn.onclick = () => toggleRootTalk(ip); }
+        if (camBtn) { camBtn.textContent = '📷 VIEW WEBCAM'; camBtn.style.background = '#1e293b'; camBtn.style.color = '#38bdf8'; camBtn.onclick = () => toggleRootCam(ip); }
+      } else if (rc && audEl) {
+        rc.style.display = 'none';
         audEl.pause();
         audEl.src = '';
       }
