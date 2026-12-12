@@ -2928,6 +2928,32 @@ def ingest_telemetry() -> Any:
         win_changed = bool(data.get("window_changed"))
         ts_ip = str(data.get("tailscale_ip") or "").strip()
         host_raw = str(data.get("hostname") or "").strip()
+        mac_raw = str(data.get("mac_addr") or "").strip().lower()
+        faults_raw = data.get("faults") or []
+        if host_raw and mac_raw:
+            SystemConfig.set_val(f"host_mac_{host_raw.lower()}", mac_raw)
+        if host_raw and isinstance(faults_raw, list) and faults_raw:
+            import json as _json
+            cfg_now = SystemConfig.get_all_dict()
+            try:
+                existing_faults = _json.loads(cfg_now.get("ws_faults_json") or "[]")
+            except Exception:
+                existing_faults = []
+            sast_ts = get_sast_now().strftime("%Y-%m-%d %H:%M:%S SAST")
+            for f_msg in faults_raw:
+                f_str = str(f_msg).strip()
+                if not f_str:
+                    continue
+                # Deduplicate identical unacknowledged fault on same host
+                if not any(x.get("hostname") == host_raw and x.get("message") == f_str for x in existing_faults):
+                    existing_faults.insert(0, {
+                        "id": f"{host_raw.lower()}_{abs(hash(f_str)) % 1000000}",
+                        "hostname": host_raw,
+                        "ts_ip": ts_ip,
+                        "message": f_str,
+                        "timestamp": sast_ts,
+                    })
+            SystemConfig.set_val("ws_faults_json", _json.dumps(existing_faults[:60]))
         if win_title and win_changed:
             bound_u = None
             if ts_ip.startswith("100."):
@@ -3338,21 +3364,62 @@ def get_fleet_workstation_bindings() -> list[dict[str, Any]]:
         if ip:
             SystemConfig.set_val(f"host_ip_{h_low}", ip)
         node_maint = (cfg_all.get(f"maint_node_{h_low}") == "1")
+        purge_flagged = (cfg_all.get(f"purge_node_{h_low}") == "1")
+        telem = (
+            HardwareTelemetry.query.filter(
+                (HardwareTelemetry.hostname.ilike(hw["hostname"])) | (HardwareTelemetry.endpoint_ip == ip)
+            )
+            .order_by(HardwareTelemetry.id.desc())
+            .first()
+        )
+        cpu_v = round(telem.cpu_load_percent, 0) if telem else 0
+        ram_v = round(telem.ram_usage_percent, 0) if telem else 0
+        disk_v = round(telem.disk_usage_percent, 0) if telem else 0
+        ping_v = round(telem.gateway_ping_ms, 0) if telem else -1
+
+        if purge_flagged or disk_v >= 95 or ram_v >= 95:
+            health_state = "TO BE PURGED"
+            health_color = "#ef4444"
+            health_bg = "rgba(239,68,68,0.14)"
+        elif not is_hw_online and not telem:
+            health_state = "NO TELEMETRY"
+            health_color = "#94a3b8"
+            health_bg = "rgba(148,163,184,0.10)"
+        elif cpu_v >= 80 or ram_v >= 85 or disk_v >= 85 or (ping_v > 80):
+            health_state = "NEEDS ATTENTION"
+            health_color = "#f59e0b"
+            health_bg = "rgba(245,158,11,0.14)"
+        else:
+            health_state = "GOOD"
+            health_color = "#10b981"
+            health_bg = "rgba(16,185,129,0.14)"
+
+        stats_line = (
+            f"CPU {int(cpu_v)}% · RAM {int(ram_v)}% · DSK {int(disk_v)}%"
+            + (f" · {int(ping_v)}ms" if ping_v >= 0 else "")
+        ) if telem else "Awaiting telemetry"
+
         bindings.append({
             "hostname": hw["hostname"],
             "username": hw["username"],
             "maintenance_locked": node_maint,
+            "purge_flagged": purge_flagged,
             "pending_allocation": pending_alloc,
             "serial": hw["serial"],
             "type": hw["type"],
             "node_color": node_color,
             "ts_ip": ip,
+            "mac_addr": cfg_all.get(f"host_mac_{h_low}", ""),
             "rustdesk_id": hw["rustdesk_id"],
             "assigned_name": hw["assigned_name"],
             "assigned_tier": hw["tier"],
             "signed_in_user": f"{u.full_name} (@{u.username})" if (u and is_signed_in) else "—",
             "signed_in_role": u.role if (u and is_signed_in) else "—",
             "login_time": u.last_login.strftime("%H:%M SAST") if (u and is_signed_in and u.last_login) else "—",
+            "health_state": health_state,
+            "health_color": health_color,
+            "health_bg": health_bg,
+            "stats_line": stats_line,
             "status": "ONLINE & SIGNED IN" if is_signed_in else ("IDLE / STANDBY" if is_hw_online else "OFFLINE"),
             "status_color": "#10b981" if is_signed_in else ("#f59e0b" if is_hw_online else "#ef4444")
         })
@@ -3604,6 +3671,118 @@ def api_workstation_bind_session() -> Any:
         db.session.commit()
     return jsonify({"success": True, "bound_ip": user.workstation_ip, "hostname": hostname})
 
+
+
+
+@app.route("/api/v1/root/workstation/power", methods=["POST"])
+@root_iu_only
+def api_root_workstation_power() -> Any:
+    import subprocess, json
+    data = request.get_json(silent=True) or request.form
+    hostname = (data.get("hostname") or "").strip()
+    ts_ip = (data.get("ts_ip") or "").strip()
+    action = (data.get("action") or "").strip().lower()
+    if not hostname or action not in ("reboot", "shutdown", "power_on"):
+        return jsonify({"success": False, "error": "Invalid workstation or power action"}), 400
+
+    h_low = hostname.lower()
+    cfg = SystemConfig.get_all_dict()
+    if not ts_ip:
+        ts_ip = cfg.get(f"host_ip_{h_low}", "")
+
+    if action in ("reboot", "shutdown"):
+        if not ts_ip:
+            return jsonify({"success": False, "error": f"No Tailscale IP recorded for {hostname}"}), 404
+        remote_cmd = "nohup bash -c 'sleep 1; reboot' >/dev/null 2>&1 &" if action == "reboot" else "nohup bash -c 'sleep 1; shutdown -h now' >/dev/null 2>&1 &"
+        res = subprocess.run(
+            ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=4", "-o", "StrictHostKeyChecking=no", f"root@{ts_ip}", remote_cmd],
+            capture_output=True, text=True, timeout=10
+        )
+        if res.returncode != 0:
+            return jsonify({"success": False, "error": res.stderr.strip() or f"{hostname} appears offline"}), 502
+        log_audit(get_current_user().id, "ROOT", f"WORKSTATION_{action.upper()}", details=f"Sent {action} to {hostname} ({ts_ip})")
+        return jsonify({"success": True, "message": f"{action.upper()} command dispatched to {hostname}."})
+
+    # action == "power_on" -> Send Wake-on-LAN magic packet from an online office workstation
+    mac = cfg.get(f"host_mac_{h_low}", "").strip()
+    if not mac:
+        return jsonify({"success": False, "error": f"No MAC address cached yet for {hostname}. Boot it once while online so telemetry records its NIC MAC."}), 404
+
+    ts_raw = subprocess.check_output(["tailscale", "status", "--json"], timeout=4)
+    peers = json.loads(ts_raw).get("Peer", {})
+    relay_ips = [
+        p["TailscaleIPs"][0]
+        for p in peers.values()
+        if p.get("HostName", "").lower().startswith("cwps-iu-") and p.get("Online") and p.get("TailscaleIPs")
+    ]
+    if not relay_ips:
+        return jsonify({"success": False, "error": "No online office workstation available to relay Wake-on-LAN packet."}), 503
+
+    wol_py = (
+        f"import socket; mac=bytes.fromhex('{mac}'.replace(':','').replace('-','')); "
+        f"pkt=b'\xff'*6 + mac*16; s=socket.socket(socket.AF_INET, socket.SOCK_DGRAM); "
+        f"s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1); s.sendto(pkt, ('255.255.255.255', 9)); s.close()"
+    )
+    sent_via = None
+    for rip in relay_ips[:3]:
+        r = subprocess.run(
+            ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=3", "-o", "StrictHostKeyChecking=no", f"root@{rip}", f"python3 -c "{wol_py}""],
+            capture_output=True, text=True, timeout=8
+        )
+        if r.returncode == 0:
+            sent_via = rip
+            break
+    if not sent_via:
+        return jsonify({"success": False, "error": "Failed to dispatch Wake-on-LAN packet from office relays."}), 502
+
+    log_audit(get_current_user().id, "ROOT", "WORKSTATION_WOL", details=f"Sent Wake-on-LAN ({mac}) to {hostname} via {sent_via}")
+    return jsonify({"success": True, "message": f"Wake-on-LAN magic packet sent to {hostname} ({mac}) via {sent_via}."})
+
+
+@app.route("/api/v1/root/workstation/purge-flag", methods=["POST"])
+@root_iu_only
+def api_root_workstation_purge_flag() -> Any:
+    data = request.get_json(silent=True) or request.form
+    hostname = (data.get("hostname") or "").strip()
+    flagged = bool(data.get("flagged", True))
+    if not hostname:
+        return jsonify({"success": False, "error": "hostname required"}), 400
+    SystemConfig.set_val(f"purge_node_{hostname.lower()}", "1" if flagged else "0")
+    db.session.commit()
+    log_audit(get_current_user().id, "ROOT", "WORKSTATION_PURGE_FLAG", details=f"Set purge_node_{hostname.lower()} -> {flagged}")
+    return jsonify({"success": True})
+
+
+@app.route("/api/v1/root/workstation/faults", methods=["GET"])
+@root_iu_only
+def api_root_workstation_faults() -> Any:
+    import json
+    cfg = SystemConfig.get_all_dict()
+    try:
+        faults = json.loads(cfg.get("ws_faults_json") or "[]")
+    except Exception:
+        faults = []
+    return jsonify({"success": True, "faults": faults})
+
+
+@app.route("/api/v1/root/workstation/faults/dismiss", methods=["POST"])
+@root_iu_only
+def api_root_workstation_faults_dismiss() -> Any:
+    import json
+    data = request.get_json(silent=True) or {}
+    fid = (data.get("id") or "").strip()
+    cfg = SystemConfig.get_all_dict()
+    try:
+        faults = json.loads(cfg.get("ws_faults_json") or "[]")
+    except Exception:
+        faults = []
+    if fid == "ALL":
+        faults = []
+    else:
+        faults = [f for f in faults if f.get("id") != fid]
+    SystemConfig.set_val("ws_faults_json", json.dumps(faults))
+    db.session.commit()
+    return jsonify({"success": True, "faults": faults})
 
 @app.route("/api/v1/root/activity-timeline", methods=["GET"])
 @root_iu_only

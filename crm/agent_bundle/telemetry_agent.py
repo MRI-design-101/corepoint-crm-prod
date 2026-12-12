@@ -14,6 +14,53 @@ BUFFER_DB = "/var/lib/iu_telemetry/buffer.db"
 MAX_BUFFER_ROWS = 10000
 
 
+def get_primary_mac() -> str:
+    net_dir = "/sys/class/net"
+    for iface in sorted(os.listdir(net_dir)):
+        if iface == "lo" or iface.startswith(("tailscale", "docker", "br-", "veth")):
+            continue
+        addr_file = os.path.join(net_dir, iface, "address")
+        if os.path.exists(addr_file):
+            try:
+                mac = open(addr_file).read().strip().lower()
+                if mac and mac != "00:00:00:00:00:00":
+                    return mac
+            except Exception:
+                pass
+    return ""
+
+
+def detect_station_faults(cpu: float, ram: float, disk: float) -> list[str]:
+    faults = []
+    if disk >= 95.0:
+        faults.append(f"CRITICAL DISK FULL ({disk}%) - PURGE REQUIRED")
+    elif disk >= 85.0:
+        faults.append(f"HIGH DISK USAGE ({disk}%)")
+    if ram >= 95.0:
+        faults.append(f"CRITICAL RAM EXHAUSTION ({ram}%)")
+    if cpu >= 92.0:
+        faults.append(f"SUSTAINED HIGH CPU ({cpu}%)")
+    if os.path.exists("/var/lib/iu-os/HARD_LOCK"):
+        faults.append("SECURITY HARD_LOCK TRIGGERED ON WORKSTATION")
+    try:
+        out = subprocess.check_output(
+            ["systemctl", "--failed", "--no-legend", "--plain"], text=True, timeout=2
+        ).strip()
+        if out:
+            units = [line.split()[0] for line in out.splitlines() if line.strip()]
+            if units:
+                faults.append("FAILED SERVICES: " + ", ".join(units[:4]))
+    except Exception:
+        pass
+    try:
+        x_up = subprocess.run(["pgrep", "-x", "Xorg"], stdout=subprocess.DEVNULL).returncode == 0
+        if not x_up:
+            faults.append("X11 DISPLAY SERVER OFFLINE")
+    except Exception:
+        pass
+    return faults
+
+
 def get_tailscale_ip() -> str:
     try:
         out = subprocess.check_output(["tailscale", "ip", "-4"], text=True, timeout=2).strip()
@@ -274,18 +321,23 @@ def run_loop() -> None:
     while True:
         win_title, idle_sec = get_active_window_and_idle()
         ts_ip = get_tailscale_ip()
+        cpu_v = read_cpu_percent()
+        ram_v = read_ram_percent()
+        disk_v = read_disk_percent()
         payload = {
             "hostname": socket.gethostname(),
             "tailscale_ip": ts_ip,
+            "mac_addr": get_primary_mac(),
             "active_user": detect_desktop_user(),
             "active_window": win_title,
             "window_changed": bool(win_title and win_title != last_win),
             "idle_seconds": idle_sec,
-            "cpu_load": read_cpu_percent(),
-            "ram_usage": read_ram_percent(),
-            "disk_usage": read_disk_percent(),
+            "cpu_load": cpu_v,
+            "ram_usage": ram_v,
+            "disk_usage": disk_v,
             "nic_speed_mbps": read_nic_speed_mbps(),
             "gateway_ping_ms": read_gateway_ping_ms(),
+            "faults": detect_station_faults(cpu_v, ram_v, disk_v),
         }
         if win_title:
             last_win = win_title
