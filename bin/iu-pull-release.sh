@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+set -u
+BASE_URL="https://cps-cws.intellisored.com/static/iu_release"
+LOCAL_VER_FILE="/var/lib/iu-os/RELEASE_VER"
+mkdir -p /var/lib/iu-os /opt/iu-os/assets /usr/local/share/iu-os /opt/iu-telemetry
+
+REMOTE_VER=$(curl -fsS --max-time 5 "${BASE_URL}/VERSION" 2>/dev/null | tr -d '[:space:]' || true)
+[ -n "$REMOTE_VER" ] || exit 0
+
+CURRENT_VER=$(cat "$LOCAL_VER_FILE" 2>/dev/null | tr -d '[:space:]' || true)
+if [ "$REMOTE_VER" = "$CURRENT_VER" ] && [ ! -f /var/lib/iu-os/PENDING_UPDATE ]; then
+  exit 0
+fi
+
+TMP_DIR=$(mktemp -d /tmp/iu_rel.XXXXXX)
+trap 'rm -rf "$TMP_DIR"' EXIT
+
+for f in maintenance.html sanctuary_splash.html standby.html iu-dualscreen.sh iu-maint-watcher.sh telemetry_agent.py; do
+  curl -fsS --max-time 15 "${BASE_URL}/${f}" -o "${TMP_DIR}/${f}" || exit 1
+done
+
+# Download media assets if missing or size differs
+for asset in clearpointway_silent.mp4 iu_legendary_emblem.png; do
+  if [ ! -s "/opt/iu-os/assets/${asset}" ]; then
+    curl -fsS --max-time 30 "${BASE_URL}/${asset}" -o "/opt/iu-os/assets/${asset}" || true
+  fi
+  cp -f "/opt/iu-os/assets/${asset}" "/usr/local/share/iu-os/${asset}" 2>/dev/null || true
+done
+
+cp -f "${TMP_DIR}/maintenance.html" /opt/iu-os/maintenance.html
+cp -f "${TMP_DIR}/sanctuary_splash.html" /usr/local/share/iu-os/sanctuary_splash.html
+cp -f "${TMP_DIR}/standby.html" /usr/local/share/iu-os/sanctuary_screensaver.html
+cp -f "${TMP_DIR}/standby.html" /opt/iu-os/standby.html
+
+install -m 0755 "${TMP_DIR}/iu-dualscreen.sh" /usr/local/bin/iu-dualscreen.sh
+install -m 0755 "${TMP_DIR}/iu-maint-watcher.sh" /usr/local/bin/iu-maint-watcher.sh
+
+DEST=$(find /opt /usr/local -name "telemetry_agent.py" 2>/dev/null | head -n1)
+[ -z "$DEST" ] && DEST="/opt/iu-telemetry/telemetry_agent.py"
+mkdir -p "$(dirname "$DEST")"
+cp -f "${TMP_DIR}/telemetry_agent.py" "$DEST"
+
+# Ensure idle watcher respects MAINTENANCE_LOCK
+if [ -f /usr/local/bin/iu-idle-watcher.sh ] && ! grep -q "MAINTENANCE_LOCK" /usr/local/bin/iu-idle-watcher.sh; then
+  sed -i 's/while true; do/while true; do\n  if [ -f \/var\/lib\/iu-os\/MAINTENANCE_LOCK ]; then sleep 4; continue; fi/' /usr/local/bin/iu-idle-watcher.sh
+fi
+
+# Ensure .xinitrc has dualscreen + MAINTENANCE_LOCK hook
+XINIT="/home/iu_seat/.xinitrc"
+if [ -f "$XINIT" ] && ! grep -q "MAINTENANCE_LOCK" "$XINIT"; then
+  python3 - <<'PY_X'
+from pathlib import Path
+p = Path("/home/iu_seat/.xinitrc")
+c = p.read_text()
+hook = '''  /usr/local/bin/iu-dualscreen.sh >/dev/null 2>&1 || true
+  if [ -f /var/lib/iu-os/MAINTENANCE_LOCK ]; then
+    rm -rf /tmp/maint_prof 2>/dev/null || true
+    chromium --kiosk --user-data-dir=/tmp/maint_prof --noerrdialogs --disable-infobars --no-first-run --disable-session-crashed-bubble "file:///opt/iu-os/maintenance.html"
+    sleep 1
+    continue
+  fi
+'''
+c = c.replace("while true; do\n", "while true; do\n" + hook, 1)
+p.write_text(c)
+PY_X
+  chown iu_seat:iu_seat "$XINIT"
+fi
+
+echo "$REMOTE_VER" > "$LOCAL_VER_FILE"
+rm -f /var/lib/iu-os/PENDING_UPDATE
+
+systemctl restart iu-maint-watcher.service 2>/dev/null || true
+SVC=$(systemctl list-unit-files --type=service --no-legend | awk '/telemetry/{print $1; exit}')
+if [ -n "$SVC" ]; then
+  systemctl restart "$SVC" 2>/dev/null || true
+else
+  pkill -f telemetry_agent.py 2>/dev/null || true
+  nohup python3 "$DEST" >/var/log/iu-telemetry.log 2>&1 &
+fi
+/usr/local/bin/iu-dualscreen.sh >/dev/null 2>&1 || true
