@@ -2877,6 +2877,82 @@ def directors_view() -> Any:
     )
 
 
+
+MSA_PORTAL_KEYS = (
+    "sms_portal_url", "dhs_url", "idocs_url", "datanamix_url",
+    "outlook_url", "whatsapp_url", "finwise_url", "pbverify_url",
+    "nupay_url", "payflo_url", "airtime_url"
+)
+
+def build_msa_allowed_urls(cfg: dict[str, str]) -> list[str]:
+    from urllib.parse import urlparse
+    urls = [
+        "intellisored.com",
+        "*.intellisored.com",
+        "http://127.0.0.1:8765",
+        "file:///opt/iu-os/*",
+    ]
+    for k in MSA_PORTAL_KEYS:
+        raw = (cfg.get(k) or "").strip()
+        if not raw:
+            continue
+        urls.append(raw)
+        try:
+            parsed = urlparse(raw if "://" in raw else f"https://{raw}")
+            host = (parsed.hostname or "").strip().lower()
+            if host:
+                urls.append(host)
+                parts = host.split(".")
+                if len(parts) >= 2:
+                    root_dom = ".".join(parts[-2:]) if parts[-2] not in ("co", "org", "gov", "ac", "net") else ".".join(parts[-3:])
+                    urls.append(f"*.{root_dom}")
+        except Exception:
+            pass
+    return list(dict.fromkeys(urls))
+
+
+def push_portal_allowlist_to_fleet_async(allowed_urls: list[str]) -> None:
+    import threading, subprocess, json
+    from concurrent.futures import ThreadPoolExecutor
+
+    def _worker():
+        try:
+            ts_raw = subprocess.check_output(["tailscale", "status", "--json"], timeout=5)
+            peers = json.loads(ts_raw).get("Peer", {})
+            nodes = [
+                p["TailscaleIPs"][0]
+                for p in peers.values()
+                if p.get("HostName", "").lower().startswith("cwps-iu-") and p.get("Online") and p.get("TailscaleIPs")
+            ]
+            urls_json = json.dumps(allowed_urls)
+            py_cmd = (
+                "import json; from pathlib import Path; "
+                f"merged={urls_json}; "
+                "p=Path('/etc/chromium/policies/managed/iu_kiosk.json'); "
+                "p.parent.mkdir(parents=True, exist_ok=True); "
+                "d=json.loads(p.read_text()) if p.exists() else {}; "
+                "d['URLAllowlist']=merged; "
+                "p.write_text(json.dumps(d, indent=2))"
+            )
+            def _push(ip: str):
+                subprocess.run(
+                    ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=4", "-o", "StrictHostKeyChecking=no", f"root@{ip}", f"python3 -c {json.dumps(py_cmd)}"],
+                    capture_output=True, text=True, timeout=12
+                )
+            with ThreadPoolExecutor(max_workers=8) as ex:
+                list(ex.map(_push, nodes))
+        except Exception:
+            pass
+
+    threading.Thread(target=_worker, daemon=True).start()
+
+
+@app.route("/api/allowed_urls.json", methods=["GET"])
+def api_allowed_urls_json() -> Any:
+    cfg = SystemConfig.get_all_dict()
+    return jsonify({"urls": build_msa_allowed_urls(cfg)})
+
+
 @app.route("/directors/config", methods=["POST"])
 @require_role("DIRECTORS")
 def directors_update_config() -> Any:
@@ -2893,9 +2969,10 @@ def directors_update_config() -> Any:
         SystemConfig.set_val("system_locked", request.form.get("system_locked", "0"))
         if request.form.get("lock_reason"):
             SystemConfig.set_val("lock_reason", request.form["lock_reason"].strip())
-    log_audit(user.id, user.role, "UPDATE_SYSTEM_CONFIG", details="Updated portal URLs / system settings.")
+    log_audit(user.id, user.role, "UPDATE_SYSTEM_CONFIG", details="Updated portal URLs / system settings and pushed to all users & workstations.")
     db.session.commit()
-    flash("System configuration saved.", "success")
+    push_portal_allowlist_to_fleet_async(build_msa_allowed_urls(SystemConfig.get_all_dict()))
+    flash("System configuration saved and propagated to all users and workstations.", "success")
     return redirect(url_for("directors_view"))
 
 

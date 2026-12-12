@@ -616,13 +616,41 @@
 
       <div class="nav-label">External Gateways ({{ active_entity }})</div>
       <div class="dock-grid" style="display:flex; flex-direction:column; gap:6px;">
-        <a href="{{ config.get('whatsapp_url', 'https://web.whatsapp.com') }}" target="iu_win_whatsapp" onclick="return iuOpenGatewayTab(this.href, 'whatsapp')" class="dock-btn" style="border-color:#10b981; color:#34d399;">WHATSAPP</a>
-        <a href="{{ config.get('datanamix_url', 'https://datanamix.co.za/') }}" target="iu_win_datanamix" onclick="return iuOpenGatewayTab(this.href, 'datanamix')" class="dock-btn" style="border-color:#0088ff; color:#0088ff;">DATANAMIX</a>
-        <a href="{{ config.get('idocs_url', 'https://www.idocs.co.za/') }}" target="iu_win_idocs" onclick="return iuOpenGatewayTab(this.href, 'idocs')" class="dock-btn" style="border-color:#0088ff; color:#0088ff;">iDOCS</a>
+        {% if config.get('whatsapp_url', 'https://web.whatsapp.com') %}
+          <a href="{{ config.get('whatsapp_url', 'https://web.whatsapp.com') }}" target="iu_win_whatsapp" onclick="return iuOpenGatewayTab(this.href, 'whatsapp')" class="dock-btn" style="border-color:#10b981; color:#34d399;">WHATSAPP</a>
+        {% endif %}
+        {% if config.get('datanamix_url', 'https://datanamix.co.za/') %}
+          <a href="{{ config.get('datanamix_url', 'https://datanamix.co.za/') }}" target="iu_win_datanamix" onclick="return iuOpenGatewayTab(this.href, 'datanamix')" class="dock-btn" style="border-color:#0088ff; color:#0088ff;">DATANAMIX</a>
+        {% endif %}
+        {% if config.get('idocs_url', 'https://www.idocs.co.za/') %}
+          <a href="{{ config.get('idocs_url', 'https://www.idocs.co.za/') }}" target="iu_win_idocs" onclick="return iuOpenGatewayTab(this.href, 'idocs')" class="dock-btn" style="border-color:#0088ff; color:#0088ff;">iDOCS</a>
+        {% endif %}
+        {% if config.get('sms_portal_url') %}
+          <a href="{{ config.get('sms_portal_url') }}" target="iu_win_sms" onclick="return iuOpenGatewayTab(this.href, 'sms')" class="dock-btn" style="border-color:#0088ff; color:#0088ff;">SMS PORTAL</a>
+        {% endif %}
+        {% if config.get('dhs_url') %}
+          <a href="{{ config.get('dhs_url') }}" target="iu_win_dhs" onclick="return iuOpenGatewayTab(this.href, 'dhs')" class="dock-btn" style="border-color:#0088ff; color:#0088ff;">DHS PORTAL</a>
+        {% endif %}
         {% if current_user.role != 'LEAD_GEN' %}
-          <a href="https://app.finwise.co.za/" target="iu_win_finwise" onclick="return iuOpenGatewayTab(this.href, 'finwise')" class="dock-btn" style="border-color:#0088ff; color:#0088ff;">FINWISE</a>
+          {% if config.get('finwise_url', 'https://app.finwise.co.za/') %}
+            <a href="{{ config.get('finwise_url', 'https://app.finwise.co.za/') }}" target="iu_win_finwise" onclick="return iuOpenGatewayTab(this.href, 'finwise')" class="dock-btn" style="border-color:#0088ff; color:#0088ff;">FINWISE</a>
+          {% endif %}
           <a href="javascript:void(0)" onclick="openCreditorModal()" class="dock-btn" style="border-color:#0088ff; color:#0088ff;">CREDITORS</a>
-          <a href="https://outlook.office.com/" target="iu_win_outlook" onclick="return iuOpenGatewayTab(this.href, 'outlook')" class="dock-btn" style="border-color:#0088ff; color:#0088ff;">OUTLOOK</a>
+          {% if config.get('outlook_url', 'https://outlook.office.com/') %}
+            <a href="{{ config.get('outlook_url', 'https://outlook.office.com/') }}" target="iu_win_outlook" onclick="return iuOpenGatewayTab(this.href, 'outlook')" class="dock-btn" style="border-color:#0088ff; color:#0088ff;">OUTLOOK</a>
+          {% endif %}
+          {% if config.get('pbverify_url') %}
+            <a href="{{ config.get('pbverify_url') }}" target="iu_win_pbverify" onclick="return iuOpenGatewayTab(this.href, 'pbverify')" class="dock-btn" style="border-color:#0088ff; color:#0088ff;">PBVERIFY</a>
+          {% endif %}
+          {% if config.get('nupay_url') %}
+            <a href="{{ config.get('nupay_url') }}" target="iu_win_nupay" onclick="return iuOpenGatewayTab(this.href, 'nupay')" class="dock-btn" style="border-color:#0088ff; color:#0088ff;">NUPAY PDA</a>
+          {% endif %}
+          {% if config.get('payflo_url') %}
+            <a href="{{ config.get('payflo_url') }}" target="iu_win_payflo" onclick="return iuOpenGatewayTab(this.href, 'payflo')" class="dock-btn" style="border-color:#0088ff; color:#0088ff;">PAY-FLO</a>
+          {% endif %}
+          {% if config.get('airtime_url') %}
+            <a href="{{ config.get('airtime_url') }}" target="iu_win_airtime" onclick="return iuOpenGatewayTab(this.href, 'airtime')" class="dock-btn" style="border-color:#0088ff; color:#0088ff;">AIRTIME</a>
+          {% endif %}
         {% endif %}
       </div>
     </div>
@@ -731,13 +759,41 @@
 
       <!-- EXTERNAL GATEWAYS (CUSTOM FOR USER ROLE WITH TAB CYCLER) -->
       <span style="font-size:10px; font-weight:800; color:#0088ff; text-transform:uppercase; letter-spacing:1px; white-space:nowrap; margin-right:4px;">GATEWAYS:</span>
-      <a href="{{ config.get('whatsapp_url', 'https://web.whatsapp.com') }}" target="iu_win_whatsapp" onclick="return iuOpenGatewayTab(this.href, 'whatsapp')" class="screen-tab" style="color:#10b981; border-color:rgba(16,185,129,0.4);">WhatsApp</a>
-      <a href="{{ config.get('datanamix_url', 'https://datanamix.co.za/') }}" target="iu_win_datanamix" onclick="return iuOpenGatewayTab(this.href, 'datanamix')" class="screen-tab">Datanamix</a>
-      <a href="{{ config.get('idocs_url', 'https://www.idocs.co.za/') }}" target="iu_win_idocs" onclick="return iuOpenGatewayTab(this.href, 'idocs')" class="screen-tab">iDocs</a>
+      {% if config.get('whatsapp_url', 'https://web.whatsapp.com') %}
+        <a href="{{ config.get('whatsapp_url', 'https://web.whatsapp.com') }}" target="iu_win_whatsapp" onclick="return iuOpenGatewayTab(this.href, 'whatsapp')" class="screen-tab" style="color:#10b981; border-color:rgba(16,185,129,0.4);">WhatsApp</a>
+      {% endif %}
+      {% if config.get('datanamix_url', 'https://datanamix.co.za/') %}
+        <a href="{{ config.get('datanamix_url', 'https://datanamix.co.za/') }}" target="iu_win_datanamix" onclick="return iuOpenGatewayTab(this.href, 'datanamix')" class="screen-tab">Datanamix</a>
+      {% endif %}
+      {% if config.get('idocs_url', 'https://www.idocs.co.za/') %}
+        <a href="{{ config.get('idocs_url', 'https://www.idocs.co.za/') }}" target="iu_win_idocs" onclick="return iuOpenGatewayTab(this.href, 'idocs')" class="screen-tab">iDocs</a>
+      {% endif %}
+      {% if config.get('sms_portal_url') %}
+        <a href="{{ config.get('sms_portal_url') }}" target="iu_win_sms" onclick="return iuOpenGatewayTab(this.href, 'sms')" class="screen-tab">SMS</a>
+      {% endif %}
+      {% if config.get('dhs_url') %}
+        <a href="{{ config.get('dhs_url') }}" target="iu_win_dhs" onclick="return iuOpenGatewayTab(this.href, 'dhs')" class="screen-tab">DHS</a>
+      {% endif %}
       {% if current_user.role != 'LEAD_GEN' %}
-        <a href="https://app.finwise.co.za/" target="iu_win_finwise" onclick="return iuOpenGatewayTab(this.href, 'finwise')" class="screen-tab">Finwise</a>
+        {% if config.get('finwise_url', 'https://app.finwise.co.za/') %}
+          <a href="{{ config.get('finwise_url', 'https://app.finwise.co.za/') }}" target="iu_win_finwise" onclick="return iuOpenGatewayTab(this.href, 'finwise')" class="screen-tab">Finwise</a>
+        {% endif %}
         <a href="javascript:void(0)" onclick="openCreditorModal()" class="screen-tab">Creditors</a>
-        <a href="https://outlook.office.com/" target="iu_win_outlook" onclick="return iuOpenGatewayTab(this.href, 'outlook')" class="screen-tab">Outlook</a>
+        {% if config.get('outlook_url', 'https://outlook.office.com/') %}
+          <a href="{{ config.get('outlook_url', 'https://outlook.office.com/') }}" target="iu_win_outlook" onclick="return iuOpenGatewayTab(this.href, 'outlook')" class="screen-tab">Outlook</a>
+        {% endif %}
+        {% if config.get('pbverify_url') %}
+          <a href="{{ config.get('pbverify_url') }}" target="iu_win_pbverify" onclick="return iuOpenGatewayTab(this.href, 'pbverify')" class="screen-tab">PBVerify</a>
+        {% endif %}
+        {% if config.get('nupay_url') %}
+          <a href="{{ config.get('nupay_url') }}" target="iu_win_nupay" onclick="return iuOpenGatewayTab(this.href, 'nupay')" class="screen-tab">NuPay</a>
+        {% endif %}
+        {% if config.get('payflo_url') %}
+          <a href="{{ config.get('payflo_url') }}" target="iu_win_payflo" onclick="return iuOpenGatewayTab(this.href, 'payflo')" class="screen-tab">Pay-Flo</a>
+        {% endif %}
+        {% if config.get('airtime_url') %}
+          <a href="{{ config.get('airtime_url') }}" target="iu_win_airtime" onclick="return iuOpenGatewayTab(this.href, 'airtime')" class="screen-tab">Airtime</a>
+        {% endif %}
       {% endif %}
 
       <!-- Active Gateway Tab Cycler & Keyboard Shortcut -->

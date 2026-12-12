@@ -78,3 +78,20 @@ else
   nohup python3 "$DEST" >/var/log/iu-telemetry.log 2>&1 &
 fi
 /usr/local/bin/iu-dualscreen.sh >/dev/null 2>&1 || true
+
+# Sync Chromium URLAllowlist from Directors MSA Sec 2.2 configuration
+URLS_JSON=$(curl -fsS --max-time 6 "https://cps-cws.intellisored.com/api/allowed_urls.json" 2>/dev/null || true)
+if [ -n "$URLS_JSON" ]; then
+  python3 - "$URLS_JSON" <<'PY_U' 2>/dev/null || true
+import json, sys
+from pathlib import Path
+data = json.loads(sys.argv[1])
+urls = data.get("urls", []) if isinstance(data, dict) else data
+if urls:
+    p = Path("/etc/chromium/policies/managed/iu_kiosk.json")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    d = json.loads(p.read_text()) if p.exists() else {}
+    d["URLAllowlist"] = urls
+    p.write_text(json.dumps(d, indent=2))
+PY_U
+fi
