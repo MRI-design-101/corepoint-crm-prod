@@ -119,3 +119,35 @@ if buf.exists():
     c.close()
 PY_LEASE_FIX
 pkill -9 -f locked.html 2>/dev/null || true
+
+# Ensure x11vnc + websockify (iu-vnc.service) is installed and running for noVNC live viewing
+if [ ! -f /etc/systemd/system/iu-vnc.service ]; then
+  DEBIAN_FRONTEND=noninteractive apt-get update -qq && apt-get install -y -qq x11vnc websockify >/dev/null 2>&1 || true
+  cat <<'VNC_SH' > /usr/local/sbin/iu-vnc-start.sh
+#!/usr/bin/env bash
+set -u
+pkill -9 x11vnc 2>/dev/null || true
+pkill -9 -f "websockify.*6080" 2>/dev/null || true
+TS_IP=$(tailscale ip -4 2>/dev/null | head -n1)
+[ -z "$TS_IP" ] && TS_IP="127.0.0.1"
+x11vnc -display :0 -auth guess -rfbport 5900 -nopw -localhost -shared -forever -noxdamage -bg -o /var/log/x11vnc.log
+exec websockify "${TS_IP}:6080" 127.0.0.1:5900
+VNC_SH
+  chmod +x /usr/local/sbin/iu-vnc-start.sh
+  cat <<'VNC_SVC' > /etc/systemd/system/iu-vnc.service
+[Unit]
+Description=IU-OS Live Screen View (x11vnc + websockify over Tailscale)
+After=network-online.target display-manager.service tailscaled.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/iu-vnc-start.sh
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+VNC_SVC
+  systemctl daemon-reload
+  systemctl enable --now iu-vnc.service >/dev/null 2>&1 || true
+fi

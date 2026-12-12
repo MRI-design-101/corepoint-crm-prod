@@ -3516,6 +3516,7 @@ def get_fleet_workstation_bindings() -> list[dict[str, Any]]:
             "ts_ip": ip,
             "mac_addr": cfg_all.get(f"host_mac_{h_low}", ""),
             "rustdesk_id": hw["rustdesk_id"],
+            "vnc_ws_path": f"novnc-ws/{ip}" if ip.startswith("100.") else "",
             "assigned_name": hw["assigned_name"],
             "assigned_tier": hw["tier"],
             "signed_in_user": f"{u.full_name} (@{u.username})" if (u and is_signed_in) else "—",
@@ -4270,7 +4271,7 @@ def api_remote_screens() -> Any:
 
     role = (getattr(user, "role", "") or "").upper()
     if role in ["LEAD_GEN", "CLOSER"]:
-        return jsonify({"success": False, "error": "Leadgens and Closers are strictly prohibited from RustDesk remote viewing."}), 403
+        return jsonify({"success": False, "error": "Leadgens and Closers are strictly prohibited from noVNC live screen viewing."}), 403
 
     map_file = "/opt/rustdesk-server/fleet_mapping.json"
     if not os.path.exists(map_file):
@@ -4384,6 +4385,7 @@ def api_remote_screens() -> Any:
             "ip": data["ip"],
             "online": is_online,
             "rustdesk_id": data["rustdesk_id"] if can_connect else "LOCKED",
+            "vnc_ws_path": (f"novnc-ws/{data['ip']}" if (can_connect and str(data.get("ip", "")).startswith("100.")) else ""),
             "password": ("IU_Desk_View2026!" if data["tier"] == "DESKTOP" else "IU_Lap_Director2026!") if can_connect else "LOCKED"
         }
         if data["tier"] == "DESKTOP":
@@ -4415,7 +4417,7 @@ def api_remote_screens_request() -> Any:
 
     role = (getattr(user, "role", "") or "").upper()
     if role in ["LEAD_GEN", "CLOSER"]:
-        return jsonify({"success": False, "error": "Leadgens and Closers are strictly prohibited from RustDesk remote viewing."}), 403
+        return jsonify({"success": False, "error": "Leadgens and Closers are strictly prohibited from noVNC live screen viewing."}), 403
 
     data = request.get_json(silent=True) or {}
     reason = (data.get("reason") or "").strip()
