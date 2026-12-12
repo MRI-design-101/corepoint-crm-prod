@@ -3765,6 +3765,46 @@ def api_root_workstation_faults() -> Any:
     return jsonify({"success": True, "faults": faults})
 
 
+
+
+@app.route("/api/v1/root/workstation/clear-hardlock", methods=["POST"])
+@root_iu_only
+def api_root_workstation_clear_hardlock() -> Any:
+    import subprocess, json
+    data = request.get_json(silent=True) or {}
+    hostname = (data.get("hostname") or "").strip()
+    fid = (data.get("id") or "").strip()
+    if not hostname:
+        return jsonify({"success": False, "error": "hostname required"}), 400
+
+    ts_raw = subprocess.check_output(["tailscale", "status", "--json"], timeout=4)
+    peers = json.loads(ts_raw).get("Peer", {})
+    target_ip = None
+    for p in peers.values():
+        if p.get("HostName", "").lower() == hostname.lower() and p.get("Online") and p.get("TailscaleIPs"):
+            target_ip = p["TailscaleIPs"][0]
+            break
+
+    if not target_ip:
+        return jsonify({"success": False, "error": f"{hostname} is offline"}), 404
+
+    subprocess.run([
+        "ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=4", "-o", "StrictHostKeyChecking=no",
+        f"root@{target_ip}",
+        "rm -f /var/lib/iu-os/HARD_LOCK && echo 0 > /var/lib/iu-os/strikes && pkill -9 -f locked.html 2>/dev/null || true"
+    ], check=False, timeout=10)
+
+    cfg = SystemConfig.get_all_dict()
+    try:
+        faults = json.loads(cfg.get("ws_faults_json") or "[]")
+    except Exception:
+        faults = []
+    faults = [f for f in faults if f.get("id") != fid and not (f.get("hostname", "").lower() == hostname.lower() and "HARD_LOCK" in f.get("message", ""))]
+    SystemConfig.set_val("ws_faults_json", json.dumps(faults))
+    db.session.commit()
+    log_audit(get_current_user().id, "ROOT", "CLEAR_WORKSTATION_HARDLOCK", details=f"Cleared HARD_LOCK on {hostname} ({target_ip})")
+    return jsonify({"success": True, "message": f"HARD_LOCK cleared on {hostname}."})
+
 @app.route("/api/v1/root/workstation/faults/dismiss", methods=["POST"])
 @root_iu_only
 def api_root_workstation_faults_dismiss() -> Any:

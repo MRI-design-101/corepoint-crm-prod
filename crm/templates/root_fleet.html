@@ -1048,11 +1048,27 @@
             <span style="color:#94a3b8; font-size:10.5px; margin-left:8px;">${f.timestamp || ""}</span>
           </div>
           <div style="display:flex; gap:6px;">
+            ${f.message.includes("HARD_LOCK") ? `<button type="button" onclick="clearWsHardlock('${f.hostname}', '${f.id}')" style="background:#052e16; color:#10b981; border:1px solid #10b981; border-radius:4px; padding:3px 8px; font-size:10px; font-weight:800; cursor:pointer;">🔓 Clear Lock</button>` : ""}
             <button type="button" onclick="togglePurgeFlag('${f.hostname}', true)" style="background:#7f1d1d; color:#fff; border:1px solid #ef4444; border-radius:4px; padding:3px 8px; font-size:10px; font-weight:800; cursor:pointer;">🔴 Mark Purge</button>
             <button type="button" onclick="dismissWsFault('${f.id}')" style="background:#0f172a; color:#cbd5e1; border:1px solid #334155; border-radius:4px; padding:3px 8px; font-size:10px; cursor:pointer;">Dismiss</button>
           </div>
         </div>
       `).join("");
+    } catch (e) {}
+  }
+
+
+  async function clearWsHardlock(hostname, fid) {
+    try {
+      const res = await fetch("/api/v1/root/workstation/clear-hardlock", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hostname: hostname, id: fid })
+      });
+      const d = await res.json();
+      alert(d.success ? ("✓ " + d.message) : ("⚠ " + (d.error || "Failed")));
+      await refreshWsFaults();
     } catch (e) {}
   }
 
