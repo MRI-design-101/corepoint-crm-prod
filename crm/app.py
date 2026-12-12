@@ -3225,8 +3225,8 @@ def get_fleet_workstation_bindings() -> list[dict[str, Any]]:
         {"serial": "R90K3LQR", "hostname": "cWPs-IU-Lap-03", "assigned_name": "Aneeqah Johnson", "username": "aneeqah.crm3.cp01", "tier": "CRM 3 Proposals", "ts_ip": "100.114.46.18", "rustdesk_id": "362002614", "type": "Laptop"},
         {"serial": "PC0B3C1A", "hostname": "cWPs-IU-Lap-04", "assigned_name": "Darren Ohlsson", "username": "darren.tl.cp01", "tier": "Floor Team Lead", "ts_ip": "100.87.226.101", "rustdesk_id": "498464394", "type": "Laptop"},
         {"serial": "R90L7VAW", "hostname": "cWPs-IU-Lap-05", "assigned_name": "Fadia Sassman", "username": "fadia.admin.cw03", "tier": "CWS Administrator", "ts_ip": "100.113.144.90", "rustdesk_id": "1868250075", "type": "Laptop"},
-        {"serial": "5CG7401Y64", "hostname": "cWPs-IU-Lap-06", "assigned_name": "Taryn Robyn Bloys", "username": "taryn.admin.cw02", "tier": "CWS Administrator", "ts_ip": "100.127.174.45", "rustdesk_id": "250650160", "type": "Laptop"},
-        {"serial": "5CG71130TQ", "hostname": "cWPs-IU-Lap-07", "assigned_name": "Leethan Dlablehleli", "username": "leethan.admin.cw01", "tier": "CWS Administrator", "ts_ip": "100.119.225.10", "rustdesk_id": "351276990", "type": "Laptop"},
+        {"serial": "5CG7401Y64", "hostname": "cWPs-IU-Lap-06", "assigned_name": "Leethan Dlablehleli", "username": "leethan.admin.cw01", "tier": "CWS Administrator", "ts_ip": "100.127.174.45", "rustdesk_id": "250650160", "type": "Laptop"},
+        {"serial": "5CG71130TQ", "hostname": "cWPs-IU-Lap-07", "assigned_name": "Taryn Robyn Bloys", "username": "taryn.admin.cw02", "tier": "CWS Administrator", "ts_ip": "100.119.225.10", "rustdesk_id": "351276990", "type": "Laptop"},
         {"serial": "R90L7VCR", "hostname": "cWPs-IU-Lap-08", "assigned_name": "Management Reserve", "username": "spare", "tier": "Spare Operations", "ts_ip": "100.123.182.45", "rustdesk_id": "363158107", "type": "Laptop"},
     ]
     ts_online = {}
@@ -3270,25 +3270,54 @@ def get_fleet_workstation_bindings() -> list[dict[str, Any]]:
     user_by_uname = {u.username: u for u in active_users}
     user_by_ip = {u.workstation_ip: u for u in active_users if u.workstation_ip}
 
+    cfg_all = SystemConfig.get_all_dict()
     bindings = []
     for hw in hardware_map:
         ip = hw["ts_ip"]
-        u = user_by_ip.get(ip) or user_by_uname.get(hw["username"])
-        is_signed_in = bool(u and u.is_online)
+        h_low = hw["hostname"].lower()
+
+        # Apply any root_iu confirmed allocation override
+        alloc_raw = cfg_all.get(f"ws_alloc_{h_low}")
+        if alloc_raw:
+            try:
+                ov = json.loads(alloc_raw)
+                hw["username"] = ov.get("username") or hw["username"]
+                hw["assigned_name"] = ov.get("assigned_name") or hw["assigned_name"]
+                hw["tier"] = ov.get("tier") or hw["tier"]
+            except Exception:
+                pass
+
+        pending_alloc = None
+        pend_raw = cfg_all.get(f"ws_alloc_pending_{h_low}")
+        if pend_raw:
+            try:
+                pending_alloc = json.loads(pend_raw)
+            except Exception:
+                pending_alloc = None
+
         is_hw_online = ts_online.get(ip, False)
+        u = user_by_ip.get(ip)
+        if not u and is_hw_online:
+            cand = user_by_uname.get(hw["username"])
+            if cand and (not cand.workstation_ip or cand.workstation_ip == ip):
+                u = cand
+
+        # Never display a user as signed into an OFFLINE workstation
+        is_signed_in = bool(is_hw_online and u and u.is_online)
 
         if not is_hw_online:
             node_color = "b-red"
         else:
             node_color = "b-green"
 
-        h_low = hw["hostname"].lower()
         if ip:
             SystemConfig.set_val(f"host_ip_{h_low}", ip)
-        node_maint = (SystemConfig.get_all_dict().get(f"maint_node_{h_low}") == "1")
+        node_maint = (cfg_all.get(f"maint_node_{h_low}") == "1")
         bindings.append({
             "hostname": hw["hostname"],
+            "username": hw["username"],
             "maintenance_locked": node_maint,
+            "pending_allocation": pending_alloc,
             "serial": hw["serial"],
             "type": hw["type"],
             "node_color": node_color,
@@ -3438,6 +3467,100 @@ def api_root_terminal_exec() -> Any:
 def api_root_fleet_bindings() -> Any:
     bindings = get_fleet_workstation_bindings()
     return jsonify({"success": True, "count": len(bindings), "workstations": bindings})
+
+
+@app.route("/api/v1/root/workstation/allocate", methods=["POST"])
+@root_iu_only
+def api_root_workstation_allocate() -> Any:
+    import json
+    data = request.get_json(silent=True) or request.form
+    hostname = (data.get("hostname") or "").strip()
+    target_username = (data.get("username") or "").strip()
+    custom_tier = (data.get("tier") or "").strip()
+    if not hostname or not target_username:
+        return jsonify({"success": False, "error": "hostname and username required"}), 400
+
+    h_low = hostname.lower()
+    if target_username == "spare":
+        payload = {
+            "hostname": hostname,
+            "username": "spare",
+            "assigned_name": "Management Reserve",
+            "tier": custom_tier or "Spare Operations",
+            "requested_by": "root_iu",
+            "requested_at": get_sast_now().strftime("%Y-%m-%d %H:%M:%S SAST"),
+        }
+        SystemConfig.set_val(f"ws_alloc_{h_low}", json.dumps(payload))
+        SystemConfig.set_val(f"ws_alloc_pending_{h_low}", "")
+        db.session.commit()
+        log_audit(get_current_user().id, "ROOT", "WORKSTATION_ALLOCATED", details=f"Set {hostname} to Spare Operations")
+        return jsonify({"success": True, "status": "APPLIED", "message": f"{hostname} set to Management Reserve."})
+
+    target_user = User.query.filter_by(username=target_username).first()
+    if not target_user:
+        return jsonify({"success": False, "error": f"User @{target_username} not found"}), 404
+
+    payload = {
+        "hostname": hostname,
+        "username": target_user.username,
+        "assigned_name": target_user.full_name,
+        "tier": custom_tier or target_user.role,
+        "requested_by": "root_iu",
+        "requested_at": get_sast_now().strftime("%Y-%m-%d %H:%M:%S SAST"),
+    }
+    SystemConfig.set_val(f"ws_alloc_pending_{h_low}", json.dumps(payload))
+    db.session.commit()
+    log_audit(get_current_user().id, "ROOT", "WORKSTATION_ALLOCATION_QUEUED", details=f"Queued {hostname} -> {target_user.full_name} (@{target_user.username}); awaiting user workstation confirmation.")
+    return jsonify({"success": True, "status": "PENDING_CONFIRM", "message": f"Reassignment queued for {target_user.full_name}. User must click Confirm on workstation {hostname}."})
+
+
+@app.route("/api/v1/workstation/allocation-check", methods=["GET"])
+def api_workstation_allocation_check() -> Any:
+    import json
+    user = get_current_user()
+    if not user or user.username == "root_iu":
+        return jsonify({"pending": None})
+    cfg = SystemConfig.get_all_dict()
+    client_ip = getattr(user, "workstation_ip", None) or get_real_client_ip()
+    for k, v in cfg.items():
+        if k.startswith("ws_alloc_pending_") and v:
+            try:
+                pend = json.loads(v)
+            except Exception:
+                continue
+            h_low = k.replace("ws_alloc_pending_", "", 1)
+            mapped_ip = cfg.get(f"host_ip_{h_low}", "")
+            if pend.get("username") == user.username or (client_ip and mapped_ip == client_ip):
+                return jsonify({"pending": pend})
+    return jsonify({"pending": None})
+
+
+@app.route("/api/v1/workstation/allocation-confirm", methods=["POST"])
+def api_workstation_allocation_confirm() -> Any:
+    import json
+    user = get_current_user()
+    if not user or user.username == "root_iu":
+        return jsonify({"success": False, "error": "Invalid operator session"}), 403
+    data = request.get_json(silent=True) or request.form
+    hostname = (data.get("hostname") or "").strip()
+    if not hostname:
+        return jsonify({"success": False, "error": "hostname required"}), 400
+    h_low = hostname.lower()
+    cfg = SystemConfig.get_all_dict()
+    raw = cfg.get(f"ws_alloc_pending_{h_low}")
+    if not raw:
+        return jsonify({"success": False, "error": "No pending allocation for this workstation"}), 404
+    pend = json.loads(raw)
+    pend["confirmed_by"] = user.username
+    pend["confirmed_at"] = get_sast_now().strftime("%Y-%m-%d %H:%M:%S SAST")
+    SystemConfig.set_val(f"ws_alloc_{h_low}", json.dumps(pend))
+    SystemConfig.set_val(f"ws_alloc_pending_{h_low}", "")
+    mapped_ip = cfg.get(f"host_ip_{h_low}")
+    if mapped_ip:
+        user.workstation_ip = mapped_ip
+    db.session.commit()
+    log_audit(user.id, user.role, "WORKSTATION_ALLOCATION_CONFIRMED", details=f"Operator @{user.username} confirmed workstation binding for {hostname}.")
+    return jsonify({"success": True, "message": f"Workstation {hostname} confirmed and bound to {user.full_name}."})
 
 
 @app.route("/api/v1/root/fleet/reboot-all", methods=["POST"])

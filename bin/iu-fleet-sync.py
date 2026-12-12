@@ -11,6 +11,41 @@ MAP_FILE = "/opt/rustdesk-server/fleet_mapping.json"
 LAPTOP_B64_RC = "PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPG9wZW5ib3hfY29uZmlnIHhtbG5zPSJodHRwOi8vb3BlbmJveC5vcmcvMy40L3JjIj4KICA8cmVzaXN0YW5jZT48c3RyZW5ndGg+MTA8L3N0cmVuZ3RoPjxzY3JlZW5fZWRnZV9zdHJlbmd0aD4yMDwvc2NyZWVuX2VkZ2Vfc3RyZW5ndGg+PC9yZXNpc3RhbmNlPgogIDxmb2N1cz48Zm9jdXNOZXc+eWVzPC9mb2N1c05ldz48L2ZvY3VzPgogIDx0aGVtZT4KICAgIDxuYW1lPklVLVNhbmN0dWFyeTwvbmFtZT4KICAgIDxrZWVwQm9yZGVyPm5vPC9rZWVwQm9yZGVyPgogICAgPGJvcmRlcldpZHRoPjA8L2JvcmRlcldpZHRoPgogIDwvdGhlbWU+CiAgPGRlc2t0b3BzPjxudW1iZXI+MTwvbnVtYmVyPjwvZGVza3RvcHM+CiAgPGtleWJvYXJkPgogICAgPGtleWJpbmQga2V5PSJBLVRhYiI+CiAgICAgIDxhY3Rpb24gbmFtZT0iTmV4dFdpbmRvdyIvPgogICAgPC9rZXliaW5kPgogICAgPGtleWJpbmQga2V5PSJBLVMtVGFiIj4KICAgICAgPGFjdGlvbiBuYW1lPSJQcmV2aW91c1dpbmRvdyIvPgogICAgPC9rZXliaW5kPgogICAgPGtleWJpbmQga2V5PSJBLUY0Ij4KICAgICAgPGFjdGlvbiBuYW1lPSJDbG9zZSIvPgogICAgPC9rZXliaW5kPgogIDwva2V5Ym9hcmQ+CiAgPG1hcmdpbnM+CiAgICA8dG9wPjA8L3RvcD4KICAgIDxib3R0b20+MDwvYm90dG9tPgogICAgPGxlZnQ+MDwvbGVmdD4KICAgIDxyaWdodD4wPC9yaWdodD4KICA8L21hcmdpbnM+CiAgPGFwcGxpY2F0aW9ucz4KICAgIDxhcHBsaWNhdGlvbiBjbGFzcz0iVGludDIiIG5hbWU9InRpbnQyIj4KICAgICAgPGRlY29yPm5vPC9kZWNvcj4KICAgICAgPGJvcmRlcj4wPC9ib3JkZXI+CiAgICAgIDxsYXllcj5hYm92ZTwvbGF5ZXI+CiAgICAgIDxza2lwX3BhZ2VyPnllczwvc2tpcF9wYWdlcj4KICAgICAgPHNraXBfdGFza2Jhcj55ZXM8L3NraXBfdGFza2Jhcj4KICAgICAgPHBvc2l0aW9uIGZvcmNlPSJ5ZXMiPjx4PjA8L3g+PHk+MDwveT48L3Bvc2l0aW9uPgogICAgPC9hcHBsaWNhdGlvbj4KICAgIDxhcHBsaWNhdGlvbiB0aXRsZT0iKldpLUZpIENvbm5lY3Rpb24gTWFuYWdlcioiPgogICAgICA8ZGVjb3I+eWVzPC9kZWNvcj4KICAgICAgPGxheWVyPmFib3ZlPC9sYXllcj4KICAgICAgPHBvc2l0aW9uIGZvcmNlPSJ5ZXMiPjx4PmNlbnRlcjwveD48eT5jZW50ZXI8L3k+PC9wb3NpdGlvbj4KICAgIDwvYXBwbGljYXRpb24+CiAgICA8YXBwbGljYXRpb24gY2xhc3M9IioiPgogICAgICA8ZGVjb3I+eWVzPC9kZWNvcj4KICAgICAgPGJvcmRlcj4xPC9ib3JkZXI+CiAgICAgIDxsYXllcj5ub3JtYWw8L2xheWVyPgogICAgICA8bWF4aW1pemVkPnllczwvbWF4aW1pemVkPgogICAgPC9hcHBsaWNhdGlvbj4KICA8L2FwcGxpY2F0aW9ucz4KPC9vcGVuYm94X2NvbmZpZz4K"
 LAPTOP_B64_XINIT = "IyEvdXNyL2Jpbi9lbnYgYmFzaApleHBvcnQgWENVUlNPUl9USEVNRT1pdS1zYW5jdHVhcnkKZXhwb3J0IFhDVVJTT1JfU0laRT0xOQp4c2V0cm9vdCAtY3Vyc29yX25hbWUgbGVmdF9wdHIgJgp4c2V0IHMgb2ZmIC1kcG1zIHMgbm9ibGFuayAmCm9wZW5ib3ggLS1jb25maWctZmlsZSAvZXRjL3hkZy9vcGVuYm94L3JjLnhtbCAmCnNsZWVwIDEKdGludDIgLWMgL2V0Yy94ZGcvdGludDIvdGludDJyYyAmCgpwa2lsbCAtOSAtZiBpdS1pZGxlLXdhdGNoZXIuc2ggMj4vZGV2L251bGwgfHwgdHJ1ZQovdXNyL2xvY2FsL2Jpbi9pdS1pZGxlLXdhdGNoZXIuc2ggJgoKVEFSR0VUX1VSTD0iaHR0cHM6Ly9jcHMtY3dzLmludGVsbGlzb3JlZC5jb20vIgoKd2hpbGUgdHJ1ZTsgZG8KICBybSAtcmYgfi8uY29uZmlnL2Nocm9taXVtL1NpbmdsZXRvbiogMj4vZGV2L251bGwgfHwgdHJ1ZQogIGNocm9taXVtIC0td2luZG93LXBvc2l0aW9uPTAsMzggLS1zdGFydC1tYXhpbWl6ZWQgXAogICAgLS1ub2VycmRpYWxvZ3MgLS1kaXNhYmxlLWluZm9iYXJzIC0tZGlzYWJsZS1zZXNzaW9uLWNyYXNoZWQtYnViYmxlIFwKICAgIC0tZm9yY2UtZGFyay1tb2RlIC0tZW5hYmxlLWZlYXR1cmVzPVdlYlVJRGFya01vZGUgXAogICAgIiR7VEFSR0VUX1VSTH0iICYKICBDSFJPTUVfUElEPSQhCgogIHNsZWVwIDEKICBXSUQ9JCh3bWN0cmwgLWwgMj4vZGV2L251bGwgfCBhd2sgJy9TYW5jdHVhcnl8Q29yZVBvaW50fENocm9taXVtfGNwcy1jd3MvIHtwcmludCAkMTsgZXhpdH0nKQogIGlmIFsgLW4gIiRXSUQiIF07IHRoZW4KICAgIHdtY3RybCAtaSAtciAiJFdJRCIgLWIgYWRkLG1heGltaXplZF92ZXJ0LG1heGltaXplZF9ob3J6IDI+L2Rldi9udWxsIHx8IHRydWUKICBmaQoKICB3YWl0ICIkQ0hST01FX1BJRCIgfHwgdHJ1ZQogIFRBUkdFVF9VUkw9Imh0dHBzOi8vY3BzLWN3cy5pbnRlbGxpc29yZWQuY29tLyIKICBzbGVlcCAxCmRvbmUK"
 
+def is_node_in_maintenance(hostname: str) -> bool:
+    try:
+        import urllib.request
+        url = f"http://127.0.0.1:5050/api/v1/maintenance_state?host={hostname.lower()}"
+        with urllib.request.urlopen(url, timeout=3) as r:
+            data = json.loads(r.read().decode())
+            return bool(data.get("locked"))
+    except Exception:
+        return False
+
+def queue_update_until_reboot(name: str, ip: str, tier: str):
+    q_cmd = """
+mkdir -p /var/lib/iu-os
+date -Iseconds > /var/lib/iu-os/PENDING_UPDATE
+cat <<'BOOT_UNIT' > /etc/systemd/system/iu-boot-apply.service
+[Unit]
+Description=IU-OS Apply Queued Maintenance Updates on Reboot
+Before=getty@tty1.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash -c 'rm -f /var/lib/iu-os/PENDING_UPDATE; /usr/local/bin/iu-dualscreen.sh || true'
+
+[Install]
+WantedBy=multi-user.target
+BOOT_UNIT
+systemctl daemon-reload >/dev/null 2>&1 || true
+systemctl enable iu-boot-apply.service >/dev/null 2>&1 || true
+"""
+    try:
+        subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no", "-o", "ConnectTimeout=4", f"root@{ip}", q_cmd], capture_output=True, text=True, timeout=15)
+        return (name, ip, tier, True, "QUEUED_FOR_REBOOT")
+    except Exception as e:
+        return (name, ip, tier, False, str(e))
+
 def sync_laptop(name, ip):
     cmd = f"""
 export DEBIAN_FRONTEND=noninteractive
@@ -199,7 +234,10 @@ def run_fleet_sync():
     with ThreadPoolExecutor(max_workers=8) as ex:
         futures = []
         for h, ip, is_lap in active_nodes:
-            if is_lap:
+            tier_lbl = "LAPTOP" if is_lap else "DESKTOP"
+            if not is_node_in_maintenance(h):
+                futures.append(ex.submit(queue_update_until_reboot, h, ip, tier_lbl))
+            elif is_lap:
                 futures.append(ex.submit(sync_laptop, h, ip))
             else:
                 futures.append(ex.submit(sync_desktop, h, ip))

@@ -2370,6 +2370,67 @@ document.addEventListener("DOMContentLoaded", function() {
     }
   </script>
 
+
+<!-- WORKSTATION ALLOCATION OPERATOR CONFIRMATION MODAL -->
+<div id="iuWsConfirmModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.88); z-index:999998; align-items:center; justify-content:center; padding:24px;">
+  <div style="max-width:480px; width:100%; background:#020612; border:2px solid #ff1a4a; border-radius:14px; padding:26px; text-align:center; box-shadow:0 0 50px rgba(255,26,74,0.5);">
+    <img src="/static/img/iu_legendary_emblem.png" alt="IU" style="width:68px; height:68px; object-fit:contain; margin-bottom:12px; filter:drop-shadow(0 0 14px #ff1a4a);" />
+    <div style="font-family:'Orbitron',sans-serif; font-size:15px; font-weight:900; color:#ff1a4a; letter-spacing:2px; margin-bottom:8px;">
+      WORKSTATION ALLOCATION ASSIGNMENT
+    </div>
+    <p style="color:#e2e8f0; font-size:13px; line-height:1.55; margin-bottom:16px;">
+      Root Command (<code>root_iu</code>) has assigned workstation <strong id="iuWsConfirmHost" style="color:#38bdf8;"></strong>
+      (<span id="iuWsConfirmTier" style="color:#c27847;"></span>) to <strong id="iuWsConfirmName" style="color:#10b981;"></strong>.
+    </p>
+    <button type="button" id="iuWsConfirmBtn" onclick="iuConfirmWorkstationAlloc()" style="background:linear-gradient(90deg,#8a4f28,#ff1a4a); color:#fff; font-family:'Orbitron',sans-serif; font-size:12px; font-weight:900; letter-spacing:1.5px; border:none; border-radius:8px; padding:12px 24px; cursor:pointer; box-shadow:0 0 20px rgba(255,26,74,0.45);">
+      ✓ CONFIRM &amp; APPLY WORKSTATION ALLOCATION
+    </button>
+  </div>
+</div>
+<script>
+(function() {
+  let _pendingHost = null;
+  async function checkWsAlloc() {
+    try {
+      const r = await fetch("/api/v1/workstation/allocation-check", { credentials: "same-origin" });
+      if (!r.ok) return;
+      const d = await r.json();
+      const modal = document.getElementById("iuWsConfirmModal");
+      if (d.pending && modal) {
+        _pendingHost = d.pending.hostname;
+        document.getElementById("iuWsConfirmHost").textContent = d.pending.hostname;
+        document.getElementById("iuWsConfirmTier").textContent = d.pending.tier || "Assigned Operator";
+        document.getElementById("iuWsConfirmName").textContent = d.pending.assigned_name;
+        modal.style.display = "flex";
+      } else if (modal) {
+        modal.style.display = "none";
+      }
+    } catch (e) {}
+  }
+  window.iuConfirmWorkstationAlloc = async function() {
+    if (!_pendingHost) return;
+    const btn = document.getElementById("iuWsConfirmBtn");
+    if (btn) btn.disabled = true;
+    try {
+      const r = await fetch("/api/v1/workstation/allocation-confirm", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hostname: _pendingHost })
+      });
+      const d = await r.json();
+      if (d.success) {
+        document.getElementById("iuWsConfirmModal").style.display = "none";
+        _pendingHost = null;
+      }
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  };
+  setInterval(checkWsAlloc, 8000);
+  setTimeout(checkWsAlloc, 1500);
+})();
+</script>
 </body>
 
 <script>
