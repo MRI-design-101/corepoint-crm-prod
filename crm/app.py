@@ -4259,151 +4259,44 @@ def api_set_floor_dialer_mode() -> Any:
     return jsonify({"error": "Invalid dialer mode"}), 400
 
 @app.route("/api/v1/remote_screens", methods=["GET"])
-@require_role("FLOOR_MANAGER", "DIRECTORS", "ROOT")
 def api_remote_screens() -> Any:
-    import json, os, subprocess
-    from datetime import datetime, timezone
-    from sqlalchemy import text
-
     user = get_current_user()
     if not user:
-        return jsonify({"success": False, "error": "Unauthorized"}), 401
+        return jsonify({"success": False, "error": "Authentication required"}), 401
 
     role = (getattr(user, "role", "") or "").upper()
-    if role in ["LEAD_GEN", "CLOSER"]:
-        return jsonify({"success": False, "error": "Leadgens and Closers are strictly prohibited from noVNC live screen viewing."}), 403
+    is_root = (role == "ROOT" or user.username == "root_iu")
+    if role not in ("DIRECTORS", "ROOT") and not is_root:
+        return jsonify({"success": False, "error": "Remote screen viewing is restricted to Directors and Root only."}), 403
 
-    map_file = "/opt/rustdesk-server/fleet_mapping.json"
-    if not os.path.exists(map_file):
-        return jsonify({"success": False, "error": "Mapping not found"}), 500
-
-    with open(map_file) as f:
-        mapping = json.load(f)
-
-    # 1. Check Approval Gate for Floor Manager / Laptops
-    approval_status = "REQUIRED"
-    active_approval = None
-    pending_request = None
-    can_connect = False
-
-    if role in ["DIRECTORS", "ROOT"]:
-        can_connect = True
-        approval_status = "DIRECTOR_OMNIPRESENT" if role == "DIRECTORS" else "ROOT_BYPASS"
-    elif role == "FLOOR_MANAGER":
-        # Check active approval
-        appr_row = db.session.execute(text("""
-            SELECT id, status, reviewed_by, expires_at, reason, TO_CHAR(expires_at, 'HH24:MI')
-            FROM rustdesk_access_requests
-            WHERE requester_id = :uid AND status = 'APPROVED' AND (expires_at IS NULL OR expires_at > NOW())
-            ORDER BY id DESC LIMIT 1
-        """), {"uid": user.id}).fetchone()
-
-        if appr_row:
-            can_connect = True
-            approval_status = "APPROVED"
-            active_approval = {
-                "id": appr_row[0],
-                "reviewed_by": appr_row[2] or "Directors",
-                "expires_at": appr_row[5] or "End of Session",
-                "reason": appr_row[4]
-            }
-        else:
-            # Check if pending
-            pend_row = db.session.execute(text("""
-                SELECT id, reason, TO_CHAR(created_at, 'HH24:MI')
-                FROM rustdesk_access_requests
-                WHERE requester_id = :uid AND status = 'PENDING'
-                ORDER BY id DESC LIMIT 1
-            """), {"uid": user.id}).fetchone()
-
-            if pend_row:
-                approval_status = "PENDING"
-                pending_request = {
-                    "id": pend_row[0],
-                    "reason": pend_row[1],
-                    "time": pend_row[2]
-                }
-            else:
-                approval_status = "REQUIRED"
-
-    # 2. Get pending approvals for Directors/Root queue
-    pending_queue = []
-    if role in ["DIRECTORS", "ROOT"]:
-        q_rows = db.session.execute(text("""
-            SELECT r.id, r.requester_username, r.requester_role, r.reason, TO_CHAR(r.created_at, 'HH24:MI'), u.full_name
-            FROM rustdesk_access_requests r
-            LEFT JOIN users u ON u.id = r.requester_id
-            WHERE r.status = 'PENDING'
-            ORDER BY r.id DESC LIMIT 10
-        """)).fetchall()
-        for qr in q_rows:
-            pending_queue.append({
-                "id": qr[0],
-                "username": qr[1],
-                "role": qr[2],
-                "reason": qr[3],
-                "time": qr[4],
-                "full_name": qr[5] or qr[1]
-            })
-
-    # 3. Build Node List
-    online_map = {}
-    try:
-        ts_raw = subprocess.check_output(["tailscale", "status", "--json"], timeout=4)
-        ts_data = json.loads(ts_raw)
-        for p in ts_data.get("Peer", {}).values():
-            online_map[p.get("HostName", "").lower()] = p.get("Online", False)
-    except Exception:
-        pass
-
-    desktops = []
-    laptops = []
-
-    active_users = User.query.filter(User.is_active.is_(True), User.username != "root_iu", ~User.username.startswith("ghost.")).all()
-    user_by_uname = {u.username: u for u in active_users}
-    user_by_ip = {u.workstation_ip: u for u in active_users if u.workstation_ip}
-
-    # Only expose passwords and connection credentials if can_connect is True
-    for name, data in sorted(mapping.items()):
-        clean_name = name.replace("cWPs-IU-Desk-", "Desk-").replace("cWPs-IU-Lap-", "Lap-")
-        is_online = online_map.get(name.lower(), True)
-
-        assigned_user = data.get("assigned_user", "")
-        u = user_by_ip.get(data["ip"]) or user_by_uname.get(assigned_user) or user_by_uname.get(data.get("username", ""))
-        is_logged_in = bool(u and u.is_online)
-        assigned_role = u.role if u else ("Sales Floor Agent" if data["tier"] == "DESKTOP" else "Field Operator")
-
-        display_name = f"{clean_name} ({assigned_user or ('Agent ' + clean_name)})"
-
+    bindings = get_fleet_workstation_bindings()
+    desktops, laptops = [], []
+    for wb in bindings:
         item = {
-            "hostname": name,
-            "clean_name": display_name,
-            "assigned_user": assigned_user or f"Agent {clean_name}",
-            "assigned_role": assigned_role,
-            "signed_in_user": f"{u.full_name} (@{u.username})" if (u and is_logged_in) else None,
-            "is_logged_in": is_logged_in,
-            "ip": data["ip"],
-            "online": is_online,
-            "rustdesk_id": data["rustdesk_id"] if can_connect else "LOCKED",
-            "vnc_ws_path": (f"novnc-ws/{data['ip']}" if (can_connect and str(data.get("ip", "")).startswith("100.")) else ""),
-            "password": ("IU_Desk_View2026!" if data["tier"] == "DESKTOP" else "IU_Lap_Director2026!") if can_connect else "LOCKED"
+            "hostname": wb["hostname"],
+            "serial": wb["serial"],
+            "assigned_name": wb["assigned_name"],
+            "assigned_role": wb["assigned_tier"],
+            "signed_in_user": wb["signed_in_user"] if wb["signed_in_user"] != "—" else "",
+            "is_logged_in": bool(wb["signed_in_user"] and wb["signed_in_user"] != "—"),
+            "ip": wb["ts_ip"],
+            "online": bool(wb["online"]),
+            "vnc_ws_path": f"novnc-ws/{wb['ts_ip']}" if str(wb.get("ts_ip", "")).startswith("100.") else "",
+            "can_control": is_root,
         }
-        if data["tier"] == "DESKTOP":
+        if (wb.get("type") or "").lower() == "desktop":
             desktops.append(item)
-        elif data["tier"] == "LAPTOP":
+        else:
             laptops.append(item)
 
     return jsonify({
         "success": True,
-        "user_role": role,
-        "can_connect": can_connect,
-        "approval_status": approval_status,
-        "active_approval": active_approval,
-        "pending_request": pending_request,
-        "pending_queue": pending_queue,
-        "desktops": desktops if can_connect else [],
-        "laptops": laptops if (can_connect and role in ["DIRECTORS", "ROOT"]) else [],
-        "can_view_laptops": role in ["DIRECTORS", "ROOT"]
+        "role": role,
+        "is_root": is_root,
+        "can_control": is_root,
+        "desktops": desktops,
+        "laptops": laptops,
+        "pending_requests": [],
     })
 
 
