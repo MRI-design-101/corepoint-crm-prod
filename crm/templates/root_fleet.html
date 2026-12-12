@@ -610,6 +610,7 @@
         <th>Type</th>
         <th>Tailscale IP</th>
         <th>Workstation Health &amp; Stats</th>
+        <th>Force Sign-Out</th>
         <th>Currently Signed-In User</th>
         <th>Login Timestamp</th>
         <th>Power Controls</th>
@@ -634,6 +635,11 @@
             </button>
           </div>
           <div style="font-family:monospace; font-size:10px; color:#cbd5e1; margin-top:3px;">{{ wb.stats_line }}</div>
+        </td>
+        <td>
+          <button type="button" onclick="forceSignOutWs('{{ wb.hostname }}', '{{ wb.ts_ip }}', '{{ wb.username }}')" title="Force Sign-Out Active Operator on {{ wb.hostname }}" style="background:#2d060e; color:#ff1a4a; border:1px solid #ff1a4a; border-radius:6px; padding:5px 10px; font-size:10.5px; font-weight:800; cursor:pointer; white-space:nowrap;">
+            ⏏ Force Out
+          </button>
         </td>
         <td>
           {% if wb.signed_in_user != '—' %}
@@ -901,6 +907,11 @@
               </div>
               <div style="font-family:monospace; font-size:10px; color:#cbd5e1; margin-top:3px;">${wb.stats_line}</div>
             </td>
+            <td>
+              <button type="button" onclick="forceSignOutWs('${wb.hostname}', '${wb.ts_ip}', '${wb.username || ""}')" title="Force Sign-Out Active Operator on ${wb.hostname}" style="background:#2d060e; color:#ff1a4a; border:1px solid #ff1a4a; border-radius:6px; padding:5px 10px; font-size:10.5px; font-weight:800; cursor:pointer; white-space:nowrap;">
+                ⏏ Force Out
+              </button>
+            </td>
             <td>${signedIn}</td>
             <td style="color:#94a3b8; font-size:11px;">${loginTs}</td>
             <td>
@@ -995,6 +1006,24 @@
         window.location.reload();
       }
     } catch(e) {}
+  }
+
+
+  async function forceSignOutWs(hostname, tsIp, username) {
+    if (!confirm(`Force sign out active operator on ${hostname}?`)) return;
+    try {
+      const res = await fetch("/api/v1/root/workstation/force-signout", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hostname: hostname, ts_ip: tsIp, username: username })
+      });
+      const d = await res.json();
+      await refreshFleetBindings();
+      alert(d.success ? ("✓ " + d.message) : ("⚠ " + (d.error || "Failed")));
+    } catch (e) {
+      alert("Network error: " + e.message);
+    }
   }
 
   async function wsPowerAction(hostname, tsIp, action) {

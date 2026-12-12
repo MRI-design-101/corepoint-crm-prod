@@ -3674,6 +3674,48 @@ def api_workstation_bind_session() -> Any:
 
 
 
+
+
+@app.route("/api/v1/root/workstation/force-signout", methods=["POST"])
+@root_iu_only
+def api_root_workstation_force_signout() -> Any:
+    import subprocess
+    data = request.get_json(silent=True) or request.form
+    hostname = (data.get("hostname") or "").strip()
+    ts_ip = (data.get("ts_ip") or "").strip()
+    username = (data.get("username") or "").strip()
+    if not hostname:
+        return jsonify({"success": False, "error": "hostname required"}), 400
+
+    h_low = hostname.lower()
+    cfg = SystemConfig.get_all_dict()
+    if not ts_ip:
+        ts_ip = cfg.get(f"host_ip_{h_low}", "")
+
+    signed_out_users = []
+    # Clear bound CRM user sessions on this IP or hostname
+    q_users = User.query.filter(User.username != "root_iu").all()
+    for u in q_users:
+        if (ts_ip and u.workstation_ip == ts_ip) or (username and u.username == username):
+            u.last_seen = None
+            u.workstation_ip = None
+            signed_out_users.append(f"{u.full_name} (@{u.username})")
+
+    SystemConfig.set_val(f"active_user_on_{h_low}", "")
+    db.session.commit()
+
+    # Also clear Chromium session cookies on the workstation over SSH so browser immediately drops to login
+    if ts_ip and ts_ip.startswith("100."):
+        ssh_cmd = "rm -rf /home/iu_seat/.config/chromium/Default/Cookies* /home/iu_seat/.config/chromium/Default/Session* 2>/dev/null || true; pkill -9 -f chromium 2>/dev/null || true"
+        subprocess.run(
+            ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=4", "-o", "StrictHostKeyChecking=no", f"root@{ts_ip}", ssh_cmd],
+            capture_output=True, text=True, timeout=8
+        )
+
+    who_str = ", ".join(signed_out_users) if signed_out_users else "active station session"
+    log_audit(get_current_user().id, "ROOT", "FORCE_WORKSTATION_SIGNOUT", details=f"Force signed out {who_str} on {hostname} ({ts_ip})")
+    return jsonify({"success": True, "message": f"Force signed out {who_str} on {hostname}."})
+
 @app.route("/api/v1/root/workstation/power", methods=["POST"])
 @root_iu_only
 def api_root_workstation_power() -> Any:
