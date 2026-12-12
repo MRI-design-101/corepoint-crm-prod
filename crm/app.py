@@ -2914,7 +2914,7 @@ def ingest_telemetry() -> Any:
     data = request.get_json(silent=True) or {}
     try:
         log = HardwareTelemetry(
-            endpoint_ip=request.remote_addr or "0.0.0.0",
+            endpoint_ip=(str(data.get("tailscale_ip") or "").strip() or get_real_client_ip() or "0.0.0.0")[:64],
             hostname=str(data.get("hostname", "linux-endpoint"))[:120],
             active_user=str(data.get("active_user", "operator"))[:64],
             cpu_load_percent=float(data.get("cpu_load", 0.0)),
@@ -3346,6 +3346,10 @@ def get_fleet_workstation_bindings() -> list[dict[str, Any]]:
         is_hw_online = ts_online.get(ip, False)
         u = user_by_ip.get(ip)
         if not u and is_hw_online:
+            bound_uname = cfg_all.get(f"active_user_on_{h_low}") or cfg_all.get(f"active_user_on_cwps-iu-lap-{hw['serial'].lower()}")
+            if bound_uname:
+                u = user_by_uname.get(bound_uname)
+        if not u and is_hw_online:
             cand = user_by_uname.get(hw["username"])
             if cand:
                 c_ip = cand.workstation_ip or ""
@@ -3365,9 +3369,12 @@ def get_fleet_workstation_bindings() -> list[dict[str, Any]]:
             SystemConfig.set_val(f"host_ip_{h_low}", ip)
         node_maint = (cfg_all.get(f"maint_node_{h_low}") == "1")
         purge_flagged = (cfg_all.get(f"purge_node_{h_low}") == "1")
+        ser = hw["serial"]
         telem = (
             HardwareTelemetry.query.filter(
-                (HardwareTelemetry.hostname.ilike(hw["hostname"])) | (HardwareTelemetry.endpoint_ip == ip)
+                (HardwareTelemetry.hostname.ilike(hw["hostname"]))
+                | (HardwareTelemetry.hostname.ilike(f"%{ser}%"))
+                | (HardwareTelemetry.endpoint_ip == ip)
             )
             .order_by(HardwareTelemetry.id.desc())
             .first()
@@ -3870,10 +3877,13 @@ def api_root_workstation_faults_dismiss() -> Any:
 @root_iu_only
 def api_root_activity_timeline() -> Any:
     target_user_id = request.args.get("user_id", type=int)
+    target_host = (request.args.get("hostname") or "").strip()
     q = AuditLog.query.order_by(AuditLog.id.desc())
     if target_user_id:
         q = q.filter(AuditLog.user_id == target_user_id)
-    logs = q.limit(120).all()
+    if target_host:
+        q = q.filter(AuditLog.details.ilike(f"%{target_host}%"))
+    logs = q.limit(150).all()
     users_by_id = {u.id: u for u in User.query.all()}
     items = []
     for lg in logs:

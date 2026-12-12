@@ -90,6 +90,7 @@ class LocalIdentityHandler(BaseHTTPRequestHandler):
     def _send_cors(self, code=200):
         self.send_response(code)
         self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Private-Network", "true")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.send_header("Content-Type", "application/json")
