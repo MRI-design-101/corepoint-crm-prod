@@ -96,7 +96,7 @@ if urls:
 PY_U
 fi
 
-# === IU-OS MASTER RELEASE 2026.12.12-r9 ===
+# === IU-OS MASTER RELEASE 2026.12.12-r10 ===
 # Runs systematically on wake/boot/new-install BEFORE display-manager/work session starts
 
 # 1. Ensure iu-pull-release systemd unit runs BEFORE display-manager/lightdm on boot/wake
@@ -241,9 +241,9 @@ TS_IP=$(tailscale ip -4 2>/dev/null | head -n1)
 [ -z "$TS_IP" ] && TS_IP="127.0.0.1"
 XAUTH=$(ls -t /tmp/serverauth.* /var/run/lightdm/root/:0 /home/iu_seat/.Xauthority 2>/dev/null | head -n1)
 if [ -n "$XAUTH" ]; then
-  x11vnc -display :0 -auth "$XAUTH" -rfbport 5900 -nopw -localhost -shared -forever -noxdamage -bg -o /var/log/x11vnc.log
+  x11vnc -display :0 -auth "$XAUTH" -noshm -rfbport 5900 -nopw -localhost -shared -forever -noxdamage -bg -o /var/log/x11vnc.log
 else
-  x11vnc -display :0 -auth guess -rfbport 5900 -nopw -localhost -shared -forever -noxdamage -bg -o /var/log/x11vnc.log
+  x11vnc -display :0 -auth guess -noshm -rfbport 5900 -nopw -localhost -shared -forever -noxdamage -bg -o /var/log/x11vnc.log
 fi
 exec websockify "${TS_IP}:6080" 127.0.0.1:5900
 VNC_SH
