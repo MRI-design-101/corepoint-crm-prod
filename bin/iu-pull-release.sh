@@ -277,29 +277,27 @@ class ThreadedHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
 
 class AudioTapHandler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        if not self.path.startswith("/stream.ogg"):
+        if not (self.path.startswith("/stream.ogg") or self.path.startswith("/stream.mp3")):
             self.send_response(404)
             self.end_headers()
             return
         self.send_response(200)
-        self.send_header("Content-Type", "audio/ogg")
+        self.send_header("Content-Type", "audio/mpeg")
         self.send_header("Cache-Control", "no-cache, no-store")
         self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
-        sink_mon = subprocess.run(
-            ["su", "-s", "/bin/bash", "iu_seat", "-c", "XDG_RUNTIME_DIR=/run/user/1000 pactl get-default-sink"],
-            capture_output=True, text=True
-        ).stdout.strip()
-        mon_dev = f"{sink_mon}.monitor" if sink_mon else "@DEFAULT_SINK@.monitor"
         cmd = [
             "su", "-s", "/bin/bash", "iu_seat", "-c",
-            f"XDG_RUNTIME_DIR=/run/user/1000 parec --format=s16le --rate=16000 --channels=1 -d {mon_dev} | "
-            "ffmpeg -hide_banner -loglevel error -f s16le -ar 16000 -ac 1 -i pipe:0 -c:a libopus -b:a 24k -application voip -f ogg pipe:1"
+            "export XDG_RUNTIME_DIR=/run/user/1000 PULSE_SERVER=unix:/run/user/1000/pulse/native; "
+            "SINK=$(pactl get-default-sink 2>/dev/null); "
+            "MON=${SINK:+${SINK}.monitor}; MON=${MON:-default}; "
+            "exec ffmpeg -hide_banner -loglevel error -fflags nobuffer -flags low_delay "
+            "-f pulse -i \"$MON\" -ac 1 -ar 16000 -c:a libmp3lame -b:a 32k -flush_packets 1 -f mp3 pipe:1"
         ]
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         try:
             while True:
-                chunk = proc.stdout.read(2048)
+                chunk = proc.stdout.read(512)
                 if not chunk:
                     break
                 self.wfile.write(chunk)
@@ -308,6 +306,10 @@ class AudioTapHandler(http.server.BaseHTTPRequestHandler):
             pass
         finally:
             proc.terminate()
+            try:
+                proc.wait(timeout=2)
+            except Exception:
+                proc.kill()
 
     def log_message(self, *args):
         pass
