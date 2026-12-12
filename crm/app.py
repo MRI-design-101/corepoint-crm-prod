@@ -288,7 +288,9 @@ def enforce_session_and_lock() -> Any:
         session.clear()
         return redirect(url_for("login"))
 
-    user.record_heartbeat(request.remote_addr)
+    existing_ws_ip = getattr(user, "workstation_ip", None) or ""
+    hb_ip = client_ip if (client_ip and client_ip != "127.0.0.1") else existing_ws_ip
+    user.record_heartbeat(hb_ip or None)
     # Comprehensive audit logging and timestamping for every user access (excluding background pollers)
     if not request.path.startswith(("/static", "/api/v1/intercom/poll", "/api/intercom/poll", "/api/iusip/wallboard", "/api/v1/callbacks/my", "/api/iusip/override/list")):
         sast_stamp = get_sast_now().strftime("%Y-%m-%d %H:%M:%S SAST")
@@ -3299,8 +3301,11 @@ def get_fleet_workstation_bindings() -> list[dict[str, Any]]:
         u = user_by_ip.get(ip)
         if not u and is_hw_online:
             cand = user_by_uname.get(hw["username"])
-            if cand and (not cand.workstation_ip or cand.workstation_ip == ip):
-                u = cand
+            if cand:
+                c_ip = cand.workstation_ip or ""
+                # Match if cand has no specific Tailscale IP bound, or is bound to this workstation
+                if not c_ip.startswith("100.") or c_ip == ip:
+                    u = cand
 
         # Never display a user as signed into an OFFLINE workstation
         is_signed_in = bool(is_hw_online and u and u.is_online)
