@@ -2544,6 +2544,88 @@ document.addEventListener("DOMContentLoaded", function() {
 })();
 </script>
 {% endif %}
+
+<!-- CLEARWAYPOINT UNIQUE SOUND & MIC LEVEL ADJUSTMENT BAR -->
+<div id="cwpAudioBar" style="position:fixed; bottom:12px; left:240px; z-index:9990; display:flex; align-items:center; gap:12px; background:linear-gradient(90deg, rgba(2,10,24,0.96) 0%, rgba(7,22,44,0.96) 100%); border:1px solid rgba(56,189,248,0.45); border-radius:999px; padding:6px 14px; box-shadow:0 6px 24px rgba(0,0,0,0.65); backdrop-filter:blur(8px); font-family:inherit;">
+  <span style="font-size:10px; font-weight:900; letter-spacing:1.2px; color:#38bdf8; text-transform:uppercase; border-right:1px solid rgba(56,189,248,0.25); padding-right:10px;">CWP AUDIO</span>
+
+  <div style="display:flex; align-items:center; gap:6px;">
+    <button type="button" id="cwpSpkMuteBtn" onclick="cwpToggleAudioMute('speaker')" title="Mute / Unmute Speaker" style="background:none; border:none; color:#10b981; font-size:14px; cursor:pointer; padding:0;">🔊</button>
+    <input type="range" id="cwpSpkSlider" min="0" max="100" value="85" oninput="cwpSetAudio('speaker', this.value)" style="width:82px; accent-color:#38bdf8; cursor:pointer;" />
+    <span id="cwpSpkPct" style="font-size:10.5px; font-family:monospace; color:#e2e8f0; min-width:30px;">85%</span>
+  </div>
+
+  <div style="width:1px; height:16px; background:rgba(148,163,184,0.25);"></div>
+
+  <div style="display:flex; align-items:center; gap:6px;">
+    <button type="button" id="cwpMicMuteBtn" onclick="cwpToggleAudioMute('mic')" title="Mute / Unmute Microphone" style="background:none; border:none; color:#10b981; font-size:14px; cursor:pointer; padding:0;">🎙️</button>
+    <input type="range" id="cwpMicSlider" min="0" max="100" value="85" oninput="cwpSetAudio('mic', this.value)" style="width:82px; accent-color:#10b981; cursor:pointer;" />
+    <span id="cwpMicPct" style="font-size:10.5px; font-family:monospace; color:#e2e8f0; min-width:30px;">85%</span>
+  </div>
+</div>
+<script>
+  let _cwpAudioState = { speaker: 85, speaker_muted: false, mic: 85, mic_muted: false };
+  let _cwpAudioTimer = null;
+
+  function _renderCwpAudio(st) {
+    _cwpAudioState = st;
+    const spkS = document.getElementById("cwpSpkSlider");
+    const micS = document.getElementById("cwpMicSlider");
+    const spkP = document.getElementById("cwpSpkPct");
+    const micP = document.getElementById("cwpMicPct");
+    const spkB = document.getElementById("cwpSpkMuteBtn");
+    const micB = document.getElementById("cwpMicMuteBtn");
+    if (spkS) spkS.value = Math.min(100, st.speaker ?? 85);
+    if (micS) micS.value = Math.min(100, st.mic ?? 85);
+    if (spkP) spkP.textContent = (st.speaker ?? 85) + "%";
+    if (micP) micP.textContent = (st.mic ?? 85) + "%";
+    if (spkB) { spkB.textContent = st.speaker_muted ? "🔇" : "🔊"; spkB.style.color = st.speaker_muted ? "#ff1a4a" : "#10b981"; }
+    if (micB) { micB.textContent = st.mic_muted ? "🔕" : "🎙️"; micB.style.color = st.mic_muted ? "#ff1a4a" : "#10b981"; }
+  }
+
+  async function cwpSyncAudio() {
+    try {
+      const r = await fetch("http://127.0.0.1:8765/audio");
+      if (r.ok) _renderCwpAudio(await r.json());
+    } catch (e) {}
+  }
+
+  function cwpSetAudio(kind, val) {
+    const pctEl = document.getElementById(kind === "speaker" ? "cwpSpkPct" : "cwpMicPct");
+    if (pctEl) pctEl.textContent = val + "%";
+    clearTimeout(_cwpAudioTimer);
+    _cwpAudioTimer = setTimeout(async () => {
+      try {
+        const body = {};
+        body[kind] = parseInt(val, 10);
+        body[kind + "_muted"] = false;
+        const r = await fetch("http://127.0.0.1:8765/audio", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        });
+        if (r.ok) _renderCwpAudio(await r.json());
+      } catch (e) {}
+    }, 120);
+  }
+
+  async function cwpToggleAudioMute(kind) {
+    try {
+      const body = {};
+      body[kind + "_muted"] = !_cwpAudioState[kind + "_muted"];
+      const r = await fetch("http://127.0.0.1:8765/audio", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      if (r.ok) _renderCwpAudio(await r.json());
+    } catch (e) {}
+  }
+
+  cwpSyncAudio();
+  setInterval(cwpSyncAudio, 15000);
+</script>
+
 </body>
 
 <script>

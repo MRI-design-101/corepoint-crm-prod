@@ -83,7 +83,79 @@ def get_board_serial() -> str:
     return socket.gethostname().split("-")[-1].upper()
 
 
+
+def _run_seat_audio(cmd_str: str) -> str:
+    import pwd
+    try:
+        uid = pwd.getpwnam("iu_seat").pw_uid
+        full = f"su -s /bin/bash iu_seat -c 'export XDG_RUNTIME_DIR=/run/user/{uid}; {cmd_str}'"
+    except Exception:
+        full = cmd_str
+    r = subprocess.run(["bash", "-c", full], capture_output=True, text=True, timeout=4)
+    return (r.stdout or "").strip()
+
+def get_audio_state() -> dict:
+    import re
+    spk_vol, spk_mute, mic_vol, mic_mute = 85, False, 85, False
+    out = _run_seat_audio("pactl get-sink-volume @DEFAULT_SINK@ 2>/dev/null; echo ---; pactl get-sink-mute @DEFAULT_SINK@ 2>/dev/null; echo ---; pactl get-source-volume @DEFAULT_SOURCE@ 2>/dev/null; echo ---; pactl get-source-mute @DEFAULT_SOURCE@ 2>/dev/null")
+    parts = out.split("---")
+    if len(parts) == 4 and "%" in parts[0]:
+        m1 = re.search(r"(\d+)%", parts[0])
+        m2 = re.search(r"(\d+)%", parts[2])
+        if m1: spk_vol = min(150, int(m1.group(1)))
+        if m2: mic_vol = min(150, int(m2.group(1)))
+        spk_mute = "yes" in parts[1].lower()
+        mic_mute = "yes" in parts[3].lower()
+    else:
+        a_out = subprocess.run(["amixer", "get", "Master"], capture_output=True, text=True, timeout=3).stdout
+        m = re.search(r"\[(\d+)%\]", a_out)
+        if m: spk_vol = int(m.group(1))
+        spk_mute = "[off]" in a_out.lower()
+    return {"speaker": spk_vol, "speaker_muted": spk_mute, "mic": mic_vol, "mic_muted": mic_mute}
+
+def set_audio_state(payload: dict) -> dict:
+    cmds = []
+    if "speaker" in payload:
+        v = max(0, min(120, int(payload["speaker"])))
+        cmds.append(f"pactl set-sink-volume @DEFAULT_SINK@ {v}% 2>/dev/null || true")
+        subprocess.run(["amixer", "-q", "sset", "Master", f"{min(100, v)}%"], check=False, timeout=2)
+    if "speaker_muted" in payload:
+        m = "1" if payload["speaker_muted"] else "0"
+        cmds.append(f"pactl set-sink-mute @DEFAULT_SINK@ {m} 2>/dev/null || true")
+        subprocess.run(["amixer", "-q", "sset", "Master", "mute" if m == "1" else "unmute"], check=False, timeout=2)
+    if "mic" in payload:
+        v = max(0, min(120, int(payload["mic"])))
+        cmds.append(f"pactl set-source-volume @DEFAULT_SOURCE@ {v}% 2>/dev/null || true")
+        subprocess.run(["amixer", "-q", "sset", "Capture", f"{min(100, v)}%"], check=False, timeout=2)
+    if "mic_muted" in payload:
+        m = "1" if payload["mic_muted"] else "0"
+        cmds.append(f"pactl set-source-mute @DEFAULT_SOURCE@ {m} 2>/dev/null || true")
+        subprocess.run(["amixer", "-q", "sset", "Capture", "nocap" if m == "1" else "cap"], check=False, timeout=2)
+    if cmds:
+        _run_seat_audio("; ".join(cmds))
+    return get_audio_state()
+
 class LocalIdentityHandler(BaseHTTPRequestHandler):
+
+    def do_POST(self):
+        if self.path.startswith("/audio"):
+            length = int(self.headers.get("Content-Length", "0") or 0)
+            raw = self.rfile.read(length) if length > 0 else b"{}"
+            try:
+                payload = json.loads(raw.decode("utf-8"))
+            except Exception:
+                payload = {}
+            body = json.dumps(set_audio_state(payload)).encode()
+            self.send_response(200)
+            self._send_cors()
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        self.send_response(404)
+        self._send_cors()
+        self.end_headers()
+
     def log_message(self, format, *args):
         return
 
@@ -100,6 +172,14 @@ class LocalIdentityHandler(BaseHTTPRequestHandler):
         self._send_cors(204)
 
     def do_GET(self):
+        if self.path.startswith("/audio"):
+            body = json.dumps(get_audio_state()).encode()
+            self.send_response(200)
+            self._send_cors()
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path.startswith("/identity"):
             self._send_cors(200)
             payload = {
