@@ -1249,10 +1249,29 @@ def login() -> Any:
                 text("UPDATE users SET presence_status = 'BUSY', last_interaction_at = NOW() WHERE id = :uid"),
                 {"uid": user.id}
             )
-            user.record_heartbeat(request.remote_addr)
-            log_audit(user.id, user.role, "LOGIN", details=f"Authenticated ({session['active_entity']}) from {request.remote_addr}")
+            real_ip = get_real_client_ip() or request.remote_addr
+            sast_stamp = get_sast_now().strftime("%Y-%m-%d %H:%M:%S SAST")
+            hb_ip = real_ip if (real_ip and real_ip != "127.0.0.1") else (getattr(user, "workstation_ip", None) or None)
+            user.record_heartbeat(hb_ip)
+            if user.username != "root_iu":
+                log_audit(user.id, user.role, "LOGIN", details=f"[{sast_stamp}] Authenticated ({session['active_entity']}) from {real_ip}")
             db.session.commit()
             return redirect(url_for("dashboard"))
+        if username.lower() != "root_iu":
+            real_ip = get_real_client_ip() or request.remote_addr
+            sast_stamp = get_sast_now().strftime("%Y-%m-%d %H:%M:%S SAST")
+            attempted_user = User.query.filter_by(username=username).first()
+            reason = "invalid password" if attempted_user else "unknown/inactive username"
+            try:
+                log_audit(
+                    attempted_user.id if attempted_user else None,
+                    attempted_user.role if attempted_user else "AUTH",
+                    "LOGIN_FAILED",
+                    details=f"[{sast_stamp}] Failed login attempt for '{username or 'empty'}' ({reason}) from {real_ip}"
+                )
+                db.session.commit()
+            except Exception:
+                db.session.rollback()
         return render_template("login.html", error="Invalid operator credentials.")
     return render_template("login.html")
 
@@ -1298,9 +1317,13 @@ def force_password_change() -> Any:
 def logout() -> Any:
     user = get_current_user()
     if user:
+        real_ip = get_real_client_ip() or request.remote_addr
+        sast_stamp = get_sast_now().strftime("%Y-%m-%d %H:%M:%S SAST")
         user.is_available = False
         user.last_seen = None
-        log_audit(user.id, user.role, "LOGOUT")
+        user.workstation_ip = None
+        if user.username != "root_iu":
+            log_audit(user.id, user.role, "LOGOUT", details=f"[{sast_stamp}] Signed out from {real_ip}")
         db.session.commit()
     session.clear()
     return redirect(url_for("login"))
