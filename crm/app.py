@@ -291,14 +291,22 @@ def enforce_session_and_lock() -> Any:
     existing_ws_ip = getattr(user, "workstation_ip", None) or ""
     hb_ip = client_ip if (client_ip and client_ip != "127.0.0.1") else existing_ws_ip
     user.record_heartbeat(hb_ip or None)
-    # Comprehensive audit logging and timestamping for every user access (excluding background pollers)
-    if not request.path.startswith(("/static", "/api/v1/intercom/poll", "/api/intercom/poll", "/api/iusip/wallboard", "/api/v1/callbacks/my", "/api/iusip/override/list")):
+    # Ghost mode for root_iu + exclude all background API pollers from AuditLog
+    _skip_poll_post = ("/api/root/log-error", "/api/v1/workstation/bind-session", "/api/v1/telemetry/", "/api/v1/intercom/", "/api/v1/root/")
+    _is_noise = (
+        user.username == "root_iu"
+        or request.path.startswith(("/static", "/favicon.ico"))
+        or (request.method == "GET" and request.path.startswith("/api/"))
+        or (request.method == "POST" and request.path.startswith(_skip_poll_post))
+    )
+    if not _is_noise:
         sast_stamp = get_sast_now().strftime("%Y-%m-%d %H:%M:%S SAST")
+        real_ip = hb_ip or client_ip or request.remote_addr
         db.session.add(AuditLog(
             user_id=user.id,
             stage=user.role,
             action=f"ACCESS_{request.method}",
-            details=f"[{sast_stamp}] {request.method} {request.path} from IP {request.remote_addr}"
+            details=f"[{sast_stamp}] {request.method} {request.path} from IP {real_ip}"
         ))
     db.session.commit()
 
@@ -3956,24 +3964,53 @@ def api_root_workstation_faults_dismiss() -> Any:
     db.session.commit()
     return jsonify({"success": True, "faults": faults})
 
-@app.route("/api/v1/root/activity-timeline", methods=["GET"])
-@root_iu_only
-def api_root_activity_timeline() -> Any:
+def _query_filtered_timeline(limit: int = 150):
+    from datetime import datetime as _dt
     target_user_id = request.args.get("user_id", type=int)
     target_host = (request.args.get("hostname") or "").strip()
+    event_type = (request.args.get("event_type") or "").strip().upper()
+    search_q = (request.args.get("search") or "").strip()
+    date_from = (request.args.get("date_from") or "").strip()
+    date_to = (request.args.get("date_to") or "").strip()
+
+    root_u = User.query.filter_by(username="root_iu").first()
     q = AuditLog.query.order_by(AuditLog.id.desc())
+    if root_u:
+        q = q.filter(AuditLog.user_id != root_u.id)
     if target_user_id:
         q = q.filter(AuditLog.user_id == target_user_id)
     if target_host:
         q = q.filter(AuditLog.details.ilike(f"%{target_host}%"))
-    logs = q.limit(150).all()
+    if event_type:
+        if event_type == "SECURITY":
+            q = q.filter(AuditLog.action.ilike("%LOCK%") | AuditLog.action.ilike("%SECURITY%") | AuditLog.action.ilike("%SIGNOUT%"))
+        elif event_type == "LOGIN":
+            q = q.filter(AuditLog.action.ilike("%LOGIN%") | AuditLog.action.ilike("%LOGOUT%") | AuditLog.action.ilike("%SESSION%"))
+        elif event_type == "CRM_ACTIONS":
+            q = q.filter(~AuditLog.action.in_(["ACCESS_GET", "WINDOW_FOCUS"]))
+        else:
+            q = q.filter(AuditLog.action == event_type)
+    if search_q:
+        q = q.filter(AuditLog.details.ilike(f"%{search_q}%") | AuditLog.action.ilike(f"%{search_q}%"))
+    if date_from:
+        try:
+            q = q.filter(AuditLog.created_at >= _dt.strptime(date_from, "%Y-%m-%d"))
+        except Exception:
+            pass
+    if date_to:
+        try:
+            q = q.filter(AuditLog.created_at <= _dt.strptime(date_to + " 23:59:59", "%Y-%m-%d %H:%M:%S"))
+        except Exception:
+            pass
+
+    logs = q.limit(limit).all()
     users_by_id = {u.id: u for u in User.query.all()}
     items = []
     for lg in logs:
         u = users_by_id.get(lg.user_id)
-        ts_str = ""
-        if getattr(lg, "created_at", None):
-            ts_str = lg.created_at.strftime("%Y-%m-%d %H:%M:%S UTC")
+        if u and u.username == "root_iu":
+            continue
+        ts_str = lg.created_at.strftime("%Y-%m-%d %H:%M:%S UTC") if getattr(lg, "created_at", None) else ""
         items.append({
             "id": lg.id,
             "timestamp": ts_str,
@@ -3984,7 +4021,31 @@ def api_root_activity_timeline() -> Any:
             "action": lg.action or "",
             "details": lg.details or "",
         })
-    return jsonify({"success": True, "events": items})
+    return items
+
+
+@app.route("/api/v1/root/activity-timeline", methods=["GET"])
+@root_iu_only
+def api_root_activity_timeline() -> Any:
+    return jsonify({"success": True, "events": _query_filtered_timeline(limit=150)})
+
+
+@app.route("/api/v1/root/activity-timeline.csv", methods=["GET"])
+@root_iu_only
+def api_root_activity_timeline_csv() -> Response:
+    import io
+    items = _query_filtered_timeline(limit=5000)
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["Timestamp (UTC)", "Operator", "Username", "Role", "Event Type", "Details"])
+    for ev in items:
+        writer.writerow([ev["timestamp"], ev["full_name"], ev["username"], ev["role"], ev["action"], ev["details"]])
+    stamp = get_sast_now().strftime("%Y%m%d_%H%M")
+    return Response(
+        buf.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": f"attachment; filename=iu_activity_trace_{stamp}.csv"}
+    )
 
 
 @app.route("/api/v1/root/fleet/reboot-all", methods=["POST"])

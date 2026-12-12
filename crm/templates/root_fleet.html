@@ -181,20 +181,33 @@
 <div class="iu-root-card" style="border-color:#38bdf8; background:linear-gradient(180deg, rgba(4,18,36,0.88) 0%, rgba(2,6,16,0.96) 100%);">
   <div class="iu-root-card-title" style="color:#38bdf8;">
     <span>🕒 Chronological User &amp; Workstation Activity Trace (Live Operator &amp; Window History)</span>
-    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-      <select id="timelineHostFilter" onchange="refreshChronologicalTimeline()" style="background:#010206; color:#fff; border:1px solid #38bdf8; border-radius:6px; padding:5px 10px; font-size:11.5px;">
+    <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+      <select id="timelineHostFilter" onchange="refreshChronologicalTimeline()" style="background:#010206; color:#fff; border:1px solid #38bdf8; border-radius:6px; padding:5px 8px; font-size:11px;">
         <option value="">All Workstations</option>
         {% for wb in workstation_bindings %}
           <option value="{{ wb.hostname }}">{{ wb.hostname }} ({{ wb.serial }})</option>
         {% endfor %}
       </select>
-      <select id="timelineUserFilter" onchange="refreshChronologicalTimeline()" style="background:#010206; color:#fff; border:1px solid var(--iu-bronze); border-radius:6px; padding:5px 10px; font-size:11.5px;">
+      <select id="timelineUserFilter" onchange="refreshChronologicalTimeline()" style="background:#010206; color:#fff; border:1px solid var(--iu-bronze); border-radius:6px; padding:5px 8px; font-size:11px;">
         <option value="">All Operators</option>
-        {% for u in all_users %}
+        {% for u in all_users if u.username != 'root_iu' %}
           <option value="{{ u.id }}">{{ u.full_name }} (@{{ u.username }} &middot; {{ u.role }})</option>
         {% endfor %}
       </select>
-      <button type="button" onclick="refreshChronologicalTimeline()" class="btn btn-sm" style="background:#38bdf8; color:#000; font-weight:900; border:none; padding:5px 12px; cursor:pointer;">↻ REFRESH</button>
+      <select id="timelineEventFilter" onchange="refreshChronologicalTimeline()" style="background:#010206; color:#fff; border:1px solid #10b981; border-radius:6px; padding:5px 8px; font-size:11px;">
+        <option value="">All Events</option>
+        <option value="WINDOW_FOCUS">Window Focus</option>
+        <option value="CRM_ACTIONS">CRM Actions Only</option>
+        <option value="ACCESS_POST">Form Submits (POST)</option>
+        <option value="ACCESS_GET">Page Visits (GET)</option>
+        <option value="LOGIN">Logins &amp; Sessions</option>
+        <option value="SECURITY">Security &amp; Force-Out</option>
+      </select>
+      <input type="date" id="timelineDateFrom" onchange="refreshChronologicalTimeline()" title="From Date" style="background:#010206; color:#fff; border:1px solid #334155; border-radius:6px; padding:4px 7px; font-size:11px;" />
+      <input type="date" id="timelineDateTo" onchange="refreshChronologicalTimeline()" title="To Date" style="background:#010206; color:#fff; border:1px solid #334155; border-radius:6px; padding:4px 7px; font-size:11px;" />
+      <input type="text" id="timelineSearchInput" oninput="refreshChronologicalTimeline()" placeholder="Search keyword / URL / window..." style="background:#010206; color:#fff; border:1px solid #334155; border-radius:6px; padding:5px 9px; font-size:11px; width:190px;" />
+      <button type="button" onclick="refreshChronologicalTimeline()" class="btn btn-sm" style="background:#38bdf8; color:#000; font-weight:900; border:none; padding:5px 10px; cursor:pointer;">↻ REFRESH</button>
+      <button type="button" onclick="exportChronologicalCsv()" class="btn btn-sm" style="background:#10b981; color:#000; font-weight:900; border:none; padding:5px 10px; cursor:pointer;">⬇ EXPORT CSV</button>
     </div>
   </div>
   <div style="max-height:280px; overflow-y:auto; border:1px solid rgba(56,189,248,0.28); border-radius:8px; background:#02040a;">
@@ -1153,24 +1166,42 @@
   setInterval(refreshWsFaults, 5000);
 
 
+  function buildTimelineQueryString() {
+    const qs = new URLSearchParams();
+    const uid = document.getElementById("timelineUserFilter")?.value || "";
+    const host = document.getElementById("timelineHostFilter")?.value || "";
+    const evType = document.getElementById("timelineEventFilter")?.value || "";
+    const dFrom = document.getElementById("timelineDateFrom")?.value || "";
+    const dTo = document.getElementById("timelineDateTo")?.value || "";
+    const search = (document.getElementById("timelineSearchInput")?.value || "").trim();
+    if (uid) qs.set("user_id", uid);
+    if (host) qs.set("hostname", host);
+    if (evType) qs.set("event_type", evType);
+    if (dFrom) qs.set("date_from", dFrom);
+    if (dTo) qs.set("date_to", dTo);
+    if (search) qs.set("search", search);
+    return qs.toString();
+  }
+
+  function exportChronologicalCsv() {
+    const q = buildTimelineQueryString();
+    window.location.href = "/api/v1/root/activity-timeline.csv" + (q ? "?" + q : "");
+  }
+
   async function refreshChronologicalTimeline() {
     const body = document.getElementById("chronTimelineBody");
     if (!body) return;
-    const uid = document.getElementById("timelineUserFilter")?.value || "";
-    const host = document.getElementById("timelineHostFilter")?.value || "";
-    const qs = new URLSearchParams();
-    if (uid) qs.set("user_id", uid);
-    if (host) qs.set("hostname", host);
+    const q = buildTimelineQueryString();
     try {
-      const res = await fetch("/api/v1/root/activity-timeline" + (qs.toString() ? "?" + qs.toString() : ""), { credentials: "same-origin" });
+      const res = await fetch("/api/v1/root/activity-timeline" + (q ? "?" + q : ""), { credentials: "same-origin" });
       if (!res.ok) return;
       const d = await res.json();
       if (!d.events || !d.events.length) {
-        body.innerHTML = '<tr><td colspan="4" style="color:#64748b; text-align:center; padding:14px;">No operator activity recorded yet for this filter.</td></tr>';
+        body.innerHTML = '<tr><td colspan="4" style="color:#64748b; text-align:center; padding:14px;">No operator activity matches the selected filters.</td></tr>';
         return;
       }
       body.innerHTML = d.events.map(ev => {
-        const badgeColor = ev.action === "WINDOW_FOCUS" ? "#38bdf8" : (ev.action.includes("LOCK") || ev.action.includes("SECURITY") ? "#ff1a4a" : "#10b981");
+        const badgeColor = ev.action === "WINDOW_FOCUS" ? "#38bdf8" : (ev.action.includes("LOCK") || ev.action.includes("SECURITY") || ev.action.includes("SIGNOUT") ? "#ff1a4a" : "#10b981");
         return `
           <tr>
             <td><strong style="color:#fff;">${ev.full_name}</strong> <span style="color:#94a3b8; font-size:10.5px;">${ev.username}</span></td>
