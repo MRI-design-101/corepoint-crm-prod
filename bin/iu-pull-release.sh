@@ -245,7 +245,7 @@ if [ -n "$XAUTH" ]; then
 else
   x11vnc -display :0 -auth guess -noshm -rfbport 5900 -nopw -localhost -shared -forever -noxdamage -bg -o /var/log/x11vnc.log
 fi
-exec websockify --heartbeat=15 "${TS_IP}:6080" 127.0.0.1:5900
+exec websockify --heartbeat=15 0.0.0.0:6080 127.0.0.1:5900
 VNC_SH
 chmod +x /usr/local/sbin/iu-vnc-start.sh
 
@@ -269,7 +269,7 @@ cat <<'TAP_PY' > /usr/local/sbin/iu-audio-tap.py
 #!/usr/bin/env python3
 import http.server, socketserver, subprocess
 
-TS_IP = subprocess.check_output(["bash", "-c", "tailscale ip -4 2>/dev/null | head -n1"]).decode().strip() or "127.0.0.1"
+TS_IP = "0.0.0.0"
 
 class ThreadedHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
@@ -344,7 +344,7 @@ cat <<'CAM_PY' > /usr/local/sbin/iu-cam-tap.py
 #!/usr/bin/env python3
 import http.server, os, socketserver, subprocess
 
-TS_IP = subprocess.check_output(["bash", "-c", "tailscale ip -4 2>/dev/null | head -n1"]).decode().strip() or "127.0.0.1"
+TS_IP = "0.0.0.0"
 
 def disable_cam_led():
     if os.path.exists("/dev/video0"):
@@ -412,7 +412,7 @@ cat <<'TALK_PY' > /usr/local/sbin/iu-talk-tap.py
 import asyncio, subprocess
 import websockets
 
-TS_IP = subprocess.check_output(["bash", "-c", "tailscale ip -4 2>/dev/null | head -n1"]).decode().strip() or "127.0.0.1"
+TS_IP = "0.0.0.0"
 
 async def handle_talk(ws):
     proc = subprocess.Popen(
