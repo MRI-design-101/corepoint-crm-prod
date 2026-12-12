@@ -2484,22 +2484,47 @@ document.addEventListener("DOMContentLoaded", function() {
       const m = document.getElementById('globalNoVncOverlay');
       if (m) m.style.display = 'none';
     }
-    function connectNoVncScreen(host, ip, user, canControl) {
-      if (!ip || !ip.startsWith('100.')) { alert('Workstation offline or no Tailscale IP.'); return; }
-      stopRootTalk();
-      const viewOnly = canControl ? 'false' : 'true';
+    let _rootAudioUnlockCtx = null;
+    function _unlockRootAudioGesture(audEl) {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) {
+          if (!_rootAudioUnlockCtx) _rootAudioUnlockCtx = new AC();
+          if (_rootAudioUnlockCtx.state === 'suspended') _rootAudioUnlockCtx.resume().catch(() => {});
+        }
+      } catch (e) {}
+      if (audEl) {
+        audEl.muted = false;
+        audEl.volume = 1.0;
+        const p = audEl.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(() => {
+            audEl.controls = true;
+            const retry = () => {
+              audEl.muted = false;
+              audEl.play().catch(() => {});
+              document.removeEventListener('pointerdown', retry, true);
+              document.removeEventListener('keydown', retry, true);
+            };
+            document.addEventListener('pointerdown', retry, true);
+            document.addEventListener('keydown', retry, true);
+          });
+        }
+      }
+    }
+    function _ensureGlobalNoVncModal() {
       let modal = document.getElementById('globalNoVncOverlay');
       if (!modal) {
         modal = document.createElement('div');
         modal.id = 'globalNoVncOverlay';
-        modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.94);z-index:10060;display:flex;flex-direction:column;';
+        modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.94);z-index:10060;display:none;flex-direction:column;';
         modal.innerHTML = `
           <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 18px;background:#020617;border-bottom:1px solid #38bdf8;gap:10px;flex-wrap:wrap;">
             <span id="gNoVncLbl" style="color:#38bdf8;font-weight:900;font-size:13px;"></span>
             <div id="gNoVncRootControls" style="display:none;align-items:center;gap:8px;flex-wrap:wrap;">
               <div style="display:flex;align-items:center;gap:6px;background:#0f172a;border:1px solid #10b981;border-radius:6px;padding:3px 8px;">
                 <span style="color:#10b981;font-size:10.5px;font-weight:900;">🔊 HEAR:</span>
-                <audio id="gNoVncAudio" controls autoplay style="height:22px;width:170px;"></audio>
+                <audio id="gNoVncAudio" controls preload="none" playsinline style="height:22px;width:170px;"></audio>
               </div>
               <button type="button" id="gNoVncTalkBtn" style="background:#1e293b;color:#94a3b8;border:1px solid #475569;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:800;cursor:pointer;">🎙️ SPEAK (MUTED TO THEM)</button>
               <button type="button" id="gNoVncCamBtn" style="background:#1e293b;color:#38bdf8;border:1px solid #38bdf8;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:800;cursor:pointer;">📷 VIEW WEBCAM</button>
@@ -2518,26 +2543,42 @@ document.addEventListener("DOMContentLoaded", function() {
           </div>`;
         document.body.appendChild(modal);
       }
-      const userLabel = user ? '· Signed In: ' + user : '· No User Logged In (Display :0)';
-      document.getElementById('gNoVncLbl').textContent = `${canControl ? '⚡ ROOT FULL CONTROL' : '🖥 DIRECTOR VIEW ONLY'} · ${host} (${ip}) ${userLabel}`;
+      return modal;
+    }
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', _ensureGlobalNoVncModal);
+    } else {
+      _ensureGlobalNoVncModal();
+    }
+    function connectNoVncScreen(host, ip, user, canControl) {
+      if (!ip || !ip.startsWith('100.')) { alert('Workstation offline or no Tailscale IP.'); return; }
+      const modal = _ensureGlobalNoVncModal();
       const rc = document.getElementById('gNoVncRootControls');
       const audEl = document.getElementById('gNoVncAudio');
+      // 1. Trigger audio playback FIRST, synchronously inside the user's click gesture
+      if (canControl && rc && audEl) {
+        rc.style.display = 'flex';
+        audEl.src = `/novnc-audio/${ip}?t=${Date.now()}`;
+        _unlockRootAudioGesture(audEl);
+      } else if (rc && audEl) {
+        rc.style.display = 'none';
+        audEl.pause();
+        audEl.removeAttribute('src');
+      }
+      // 2. Clean up any prior talk/cam state and bind buttons + VNC frame
+      stopRootTalk();
+      const viewOnly = canControl ? 'false' : 'true';
+      const userLabel = user ? '· Signed In: ' + user : '· No User Logged In (Display :0)';
+      document.getElementById('gNoVncLbl').textContent = `${canControl ? '⚡ ROOT FULL CONTROL' : '🖥 DIRECTOR VIEW ONLY'} · ${host} (${ip}) ${userLabel}`;
       const talkBtn = document.getElementById('gNoVncTalkBtn');
       const camBtn = document.getElementById('gNoVncCamBtn');
       const pip = document.getElementById('gNoVncCamPip');
       const img = document.getElementById('gNoVncCamImg');
       if (pip) pip.style.display = 'none';
       if (img) img.src = '';
-      if (canControl && rc && audEl) {
-        rc.style.display = 'flex';
-        audEl.src = `/novnc-audio/${ip}?t=${Date.now()}`;
-        audEl.play().catch(() => {});
+      if (canControl) {
         if (talkBtn) { talkBtn.textContent = '🎙️ SPEAK (MUTED TO THEM)'; talkBtn.style.background = '#1e293b'; talkBtn.style.color = '#94a3b8'; talkBtn.onclick = () => toggleRootTalk(ip); }
         if (camBtn) { camBtn.textContent = '📷 VIEW WEBCAM'; camBtn.style.background = '#1e293b'; camBtn.style.color = '#38bdf8'; camBtn.onclick = () => toggleRootCam(ip); }
-      } else if (rc && audEl) {
-        rc.style.display = 'none';
-        audEl.pause();
-        audEl.src = '';
       }
       modal.style.display = 'flex';
       document.getElementById('gNoVncFr').src = `/novnc/vnc_lite.html?autoconnect=true&resize=scale&view_only=${viewOnly}&path=${encodeURIComponent('novnc-ws/' + ip)}`;
