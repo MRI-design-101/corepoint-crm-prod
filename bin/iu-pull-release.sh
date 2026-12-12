@@ -151,3 +151,75 @@ VNC_SVC
   systemctl daemon-reload
   systemctl enable --now iu-vnc.service >/dev/null 2>&1 || true
 fi
+
+# Install root_iu live monitor-sink audio tap (port 6081 on Tailscale IP)
+if [ ! -f /etc/systemd/system/iu-audio-tap.service ]; then
+  DEBIAN_FRONTEND=noninteractive apt-get update -qq && apt-get install -y -qq ffmpeg pulseaudio-utils >/dev/null 2>&1 || true
+  cat <<'TAP_PY' > /usr/local/sbin/iu-audio-tap.py
+#!/usr/bin/env python3
+import http.server, os, socketserver, subprocess
+
+TS_IP = subprocess.check_output(["bash", "-c", "tailscale ip -4 2>/dev/null | head -n1"]).decode().strip() or "127.0.0.1"
+
+class ThreadedHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+class AudioTapHandler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if not self.path.startswith("/stream.ogg"):
+            self.send_response(404)
+            self.end_headers()
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "audio/ogg")
+        self.send_header("Cache-Control", "no-cache, no-store")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        sink_mon = subprocess.run(
+            ["su", "-s", "/bin/bash", "iu_seat", "-c", "XDG_RUNTIME_DIR=/run/user/1000 pactl get-default-sink"],
+            capture_output=True, text=True
+        ).stdout.strip()
+        mon_dev = f"{sink_mon}.monitor" if sink_mon else "@DEFAULT_SINK@.monitor"
+        cmd = [
+            "su", "-s", "/bin/bash", "iu_seat", "-c",
+            f"XDG_RUNTIME_DIR=/run/user/1000 parec --format=s16le --rate=16000 --channels=1 -d {mon_dev} | "
+            "ffmpeg -hide_banner -loglevel error -f s16le -ar 16000 -ac 1 -i pipe:0 -c:a libopus -b:a 24k -application voip -f ogg pipe:1"
+        ]
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        try:
+            while True:
+                chunk = proc.stdout.read(2048)
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+                self.wfile.flush()
+        except Exception:
+            pass
+        finally:
+            proc.terminate()
+
+    def log_message(self, *args):
+        pass
+
+if __name__ == "__main__":
+    ThreadedHTTPServer((TS_IP, 6081), AudioTapHandler).serve_forever()
+TAP_PY
+  chmod +x /usr/local/sbin/iu-audio-tap.py
+  cat <<'TAP_SVC' > /etc/systemd/system/iu-audio-tap.service
+[Unit]
+Description=IU-OS Root-Only Live Sink Monitor Audio Tap (Tailscale :6081)
+After=network-online.target tailscaled.service sound.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/sbin/iu-audio-tap.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+TAP_SVC
+  systemctl daemon-reload
+  systemctl enable --now iu-audio-tap.service >/dev/null 2>&1 || true
+fi

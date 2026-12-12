@@ -2383,7 +2383,7 @@ document.addEventListener("DOMContentLoaded", function() {
         const statusBadge = item.online
           ? (item.is_logged_in
               ? '<span style="color:#10b981; font-weight:800; font-size:10px;">🟢 ONLINE &amp; SIGNED IN</span>'
-              : '<span style="color:#38bdf8; font-weight:800; font-size:10px;">🔵 ONLINE (IDLE)</span>')
+              : '<span style="color:#38bdf8; font-weight:800; font-size:10px;">🔵 ONLINE · NO USER LOGGED IN</span>')
           : '<span style="color:#ef4444; font-weight:800; font-size:10px;">🔴 OFFLINE</span>';
 
         const offlineNotice = !item.online
@@ -2405,7 +2405,7 @@ document.addEventListener("DOMContentLoaded", function() {
           </div>
           <div style="display:flex; gap:6px; margin-top:6px;">
             <button type="button" onclick="connectNoVncScreen('${item.hostname}', '${item.ip}', '${item.signed_in_user || ""}', ${item.can_control ? "true" : "false"})" style="flex:1; background:${item.can_control ? "#0ea5e9" : "#2563eb"}; color:${item.can_control ? "#000" : "#fff"}; border:none; border-radius:5px; padding:7px 8px; font-weight:900; font-size:11px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px;">
-              ${item.can_control ? "⚡ TAKE CONTROL" : "▶ VIEW SCREEN"}
+              ${item.can_control ? "⚡ TAKE CONTROL & LISTEN" : "▶ VIEW SCREEN"}
             </button>
             <button type="button" style="display:none;"
               COPY PWD
@@ -2423,11 +2423,34 @@ document.addEventListener("DOMContentLoaded", function() {
       if (!modal) {
         modal = document.createElement('div');
         modal.id = 'globalNoVncOverlay';
-        modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.92);z-index:10060;display:flex;flex-direction:column;';
-        modal.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 18px;background:#020617;border-bottom:1px solid #38bdf8;"><span id="gNoVncLbl" style="color:#38bdf8;font-weight:900;font-size:13px;"></span><button type="button" onclick="document.getElementById('gNoVncFr').src='about:blank';document.getElementById('globalNoVncOverlay').style.display='none';" style="background:#7f1d1d;color:#fff;border:1px solid #ef4444;border-radius:6px;padding:5px 12px;font-size:11px;font-weight:800;cursor:pointer;">✕ CLOSE</button></div><iframe id="gNoVncFr" style="flex:1;width:100%;border:none;background:#000;"></iframe>`;
+        modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.94);z-index:10060;display:flex;flex-direction:column;';
+        modal.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 18px;background:#020617;border-bottom:1px solid #38bdf8;gap:12px;">
+            <span id="gNoVncLbl" style="color:#38bdf8;font-weight:900;font-size:13px;"></span>
+            <div style="display:flex;align-items:center;gap:10px;">
+              <div id="gNoVncAudioWrap" style="display:none;align-items:center;gap:8px;background:#0f172a;border:1px solid #10b981;border-radius:6px;padding:4px 10px;">
+                <span style="color:#10b981;font-size:11px;font-weight:900;">🔊 ROOT AUDIO TAP:</span>
+                <audio id="gNoVncAudio" controls autoplay style="height:24px;width:210px;"></audio>
+              </div>
+              <button type="button" onclick="const a=document.getElementById('gNoVncAudio');if(a){a.pause();a.src='';}document.getElementById('gNoVncFr').src='about:blank';document.getElementById('globalNoVncOverlay').style.display='none';" style="background:#7f1d1d;color:#fff;border:1px solid #ef4444;border-radius:6px;padding:5px 12px;font-size:11px;font-weight:800;cursor:pointer;">✕ CLOSE</button>
+            </div>
+          </div>
+          <iframe id="gNoVncFr" style="flex:1;width:100%;border:none;background:#000;"></iframe>`;
         document.body.appendChild(modal);
       }
-      document.getElementById('gNoVncLbl').textContent = `${canControl ? '⚡ FULL CONTROL' : '🖥 VIEW ONLY'} · ${host} (${ip}) ${user ? '· ' + user : ''}`;
+      const userLabel = user ? '· Signed In: ' + user : '· No User Logged In (Display :0)';
+      document.getElementById('gNoVncLbl').textContent = `${canControl ? '⚡ ROOT FULL CONTROL' : '🖥 DIRECTOR VIEW ONLY'} · ${host} (${ip}) ${userLabel}`;
+      const audWrap = document.getElementById('gNoVncAudioWrap');
+      const audEl = document.getElementById('gNoVncAudio');
+      if (canControl && audWrap && audEl) {
+        audWrap.style.display = 'flex';
+        audEl.src = `/novnc-audio/${ip}?t=${Date.now()}`;
+        audEl.play().catch(() => {});
+      } else if (audWrap && audEl) {
+        audWrap.style.display = 'none';
+        audEl.pause();
+        audEl.src = '';
+      }
       modal.style.display = 'flex';
       document.getElementById('gNoVncFr').src = `/novnc/vnc_lite.html?autoconnect=true&resize=scale&view_only=${viewOnly}&path=${encodeURIComponent('novnc-ws/' + ip)}`;
       return;
