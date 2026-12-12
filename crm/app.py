@@ -291,23 +291,7 @@ def enforce_session_and_lock() -> Any:
     existing_ws_ip = getattr(user, "workstation_ip", None) or ""
     hb_ip = client_ip if (client_ip and client_ip != "127.0.0.1") else existing_ws_ip
     user.record_heartbeat(hb_ip or None)
-    # Ghost mode for root_iu + exclude all background API pollers from AuditLog
-    _skip_poll_post = ("/api/root/log-error", "/api/v1/workstation/bind-session", "/api/v1/telemetry/", "/api/v1/intercom/", "/api/v1/root/")
-    _is_noise = (
-        user.username == "root_iu"
-        or request.path.startswith(("/static", "/favicon.ico"))
-        or (request.method == "GET" and request.path.startswith("/api/"))
-        or (request.method == "POST" and request.path.startswith(_skip_poll_post))
-    )
-    if not _is_noise:
-        sast_stamp = get_sast_now().strftime("%Y-%m-%d %H:%M:%S SAST")
-        real_ip = hb_ip or client_ip or request.remote_addr
-        db.session.add(AuditLog(
-            user_id=user.id,
-            stage=user.role,
-            action=f"ACCESS_{request.method}",
-            details=f"[{sast_stamp}] {request.method} {request.path} from IP {real_ip}"
-        ))
+    # Request-level ACCESS_GET/ACCESS_POST logging disabled; only login attempts, logins, and explicit actions are audited.
     db.session.commit()
 
     cfg = SystemConfig.get_all_dict()
@@ -3047,7 +3031,7 @@ def ingest_telemetry() -> Any:
                 uname = SystemConfig.get_all_dict().get(f"active_user_on_{host_raw.lower()}")
                 if uname:
                     bound_u = User.query.filter_by(username=uname).first()
-            if bound_u and bound_u.username != "root_iu":
+            if bound_u and bound_u.is_online and bound_u.username != "root_iu":
                 sast_stamp = get_sast_now().strftime("%Y-%m-%d %H:%M:%S SAST")
                 db.session.add(AuditLog(
                     user_id=bound_u.id,
