@@ -245,7 +245,7 @@ if [ -n "$XAUTH" ]; then
 else
   x11vnc -display :0 -auth guess -noshm -rfbport 5900 -nopw -localhost -shared -forever -noxdamage -bg -o /var/log/x11vnc.log
 fi
-exec websockify "${TS_IP}:6080" 127.0.0.1:5900
+exec websockify --heartbeat=15 "${TS_IP}:6080" 127.0.0.1:5900
 VNC_SH
 chmod +x /usr/local/sbin/iu-vnc-start.sh
 
@@ -289,10 +289,15 @@ class AudioTapHandler(http.server.BaseHTTPRequestHandler):
         cmd = [
             "su", "-s", "/bin/bash", "iu_seat", "-c",
             "export XDG_RUNTIME_DIR=/run/user/1000 PULSE_SERVER=unix:/run/user/1000/pulse/native; "
+            "pactl set-source-mute @DEFAULT_SOURCE@ 0 2>/dev/null || true; "
             "SINK=$(pactl get-default-sink 2>/dev/null); "
+            "SRC=$(pactl get-default-source 2>/dev/null); "
             "MON=${SINK:+${SINK}.monitor}; MON=${MON:-default}; "
+            "MIC=${SRC:-default}; "
             "exec ffmpeg -hide_banner -loglevel error -fflags nobuffer -flags low_delay "
-            "-f pulse -i \"$MON\" -ac 1 -ar 16000 -c:a libmp3lame -b:a 32k -flush_packets 1 -f mp3 pipe:1"
+            "-f pulse -i \"$MON\" -f pulse -i \"$MIC\" "
+            "-filter_complex '[0:a]volume=2.5[s];[1:a]volume=2.5[m];[s][m]amix=inputs=2:duration=longest:dropout_transition=0[out]' "
+            "-map '[out]' -ac 1 -ar 16000 -c:a libmp3lame -b:a 48k -flush_packets 1 -f mp3 pipe:1"
         ]
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         try:
@@ -430,7 +435,7 @@ async def handle_talk(ws):
         proc.terminate()
 
 async def main():
-    async with websockets.serve(handle_talk, TS_IP, 6082, max_size=None):
+    async with websockets.serve(handle_talk, TS_IP, 6082, max_size=None, ping_interval=15, ping_timeout=30):
         await asyncio.Future()
 
 if __name__ == "__main__":
