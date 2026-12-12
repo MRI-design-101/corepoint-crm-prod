@@ -279,7 +279,7 @@ def enforce_session_and_lock() -> Any:
                 u.is_active = False
                 db.session.commit()
             abort(404)
-    open_routes = {"login", "force_password_change", "static", "ingest_telemetry", "locked_screen", "health_check", "api_password_reset_request", "station_onboarding", "onboarding"}
+    open_routes = {"login", "force_password_change", "static", "ingest_telemetry", "locked_screen", "health_check", "api_maintenance_state", "api_password_reset_request", "station_onboarding", "onboarding"}
     if not request.endpoint or request.endpoint in open_routes:
         return None
 
@@ -1307,6 +1307,12 @@ def logout() -> Any:
 @app.route("/locked")
 def locked_screen() -> Any:
     return render_template("locked.html")
+
+
+@app.route("/api/v1/maintenance_state")
+def api_maintenance_state() -> Any:
+    cfg = SystemConfig.get_all_dict()
+    return jsonify({"locked": cfg.get("system_locked") == "1"})
 
 
 @app.route("/dashboard")
