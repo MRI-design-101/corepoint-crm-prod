@@ -456,3 +456,8 @@ AV_SVC
 systemctl daemon-reload
 systemctl enable --now iu-vnc.service iu-audio-tap.service iu-root-av.service >/dev/null 2>&1 || true
 systemctl restart iu-vnc.service iu-audio-tap.service iu-root-av.service >/dev/null 2>&1 || true
+
+# Prevent unplugged Ethernet ports from failing NetworkManager-wait-online.service on boot/wake
+systemctl disable --now NetworkManager-wait-online.service 2>/dev/null || true
+systemctl mask NetworkManager-wait-online.service 2>/dev/null || true
+systemctl reset-failed NetworkManager-wait-online.service 2>/dev/null || true
