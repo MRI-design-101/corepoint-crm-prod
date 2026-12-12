@@ -2562,8 +2562,6 @@ document.addEventListener("DOMContentLoaded", function() {
 
 <!-- CLEARWAYPOINT UNIQUE SOUND & MIC LEVEL ADJUSTMENT BAR -->
 <div id="cwpAudioBar" style="position:fixed; bottom:12px; left:240px; z-index:9990; display:flex; align-items:center; gap:12px; background:linear-gradient(90deg, rgba(2,10,24,0.96) 0%, rgba(7,22,44,0.96) 100%); border:1px solid rgba(56,189,248,0.45); border-radius:999px; padding:6px 14px; box-shadow:0 6px 24px rgba(0,0,0,0.65); backdrop-filter:blur(8px); font-family:inherit;">
-  <span style="font-size:10px; font-weight:900; letter-spacing:1.2px; color:#38bdf8; text-transform:uppercase; border-right:1px solid rgba(56,189,248,0.25); padding-right:10px;">CWP AUDIO</span>
-
   <div style="display:flex; align-items:center; gap:6px;">
     <button type="button" id="cwpSpkMuteBtn" onclick="cwpToggleAudioMute('speaker')" title="Mute / Unmute Speaker" style="background:none; border:none; color:#10b981; font-size:14px; cursor:pointer; padding:0;">🔊</button>
     <input type="range" id="cwpSpkSlider" min="0" max="100" value="85" oninput="cwpSetAudio('speaker', this.value)" style="width:82px; accent-color:#38bdf8; cursor:pointer;" />
