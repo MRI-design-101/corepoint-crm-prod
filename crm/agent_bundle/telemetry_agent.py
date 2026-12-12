@@ -4,12 +4,75 @@ import socket
 import sqlite3
 import subprocess
 import json
+import threading
 import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-PRIMARY_URL = os.environ.get("CRM_TELEMETRY_PRIMARY", "http://100.124.218.27/api/v1/telemetry/ingest")
-FALLBACK_URL = os.environ.get("CRM_TELEMETRY_FALLBACK", "http://139.84.242.215/api/v1/telemetry/ingest")
+PRIMARY_URL = os.environ.get("CRM_TELEMETRY_PRIMARY", "https://cps-cws.intellisored.com/api/v1/telemetry/ingest")
+FALLBACK_URL = os.environ.get("CRM_TELEMETRY_FALLBACK", "http://100.124.218.27/api/v1/telemetry/ingest")
 BUFFER_DB = "/var/lib/iu_telemetry/buffer.db"
 MAX_BUFFER_ROWS = 10000
+
+
+def get_tailscale_ip() -> str:
+    try:
+        out = subprocess.check_output(["tailscale", "ip", "-4"], text=True, timeout=2).strip()
+        if out:
+            return out.splitlines()[0].strip()
+    except Exception:
+        pass
+    return ""
+
+
+def get_board_serial() -> str:
+    for p in ("/sys/class/dmi/id/product_serial", "/sys/class/dmi/id/board_serial"):
+        try:
+            if os.path.exists(p):
+                val = open(p).read().strip()
+                if val and val.lower() not in ("none", "default string", "to be filled by o.e.m."):
+                    return val
+        except Exception:
+            pass
+    return socket.gethostname().split("-")[-1].upper()
+
+
+class LocalIdentityHandler(BaseHTTPRequestHandler):
+    def log_message(self, format, *args):
+        return
+
+    def _send_cors(self, code=200):
+        self.send_response(code)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+
+    def do_OPTIONS(self):
+        self._send_cors(204)
+
+    def do_GET(self):
+        if self.path.startswith("/identity"):
+            self._send_cors(200)
+            payload = {
+                "hostname": socket.gethostname(),
+                "serial": get_board_serial(),
+                "tailscale_ip": get_tailscale_ip(),
+                "seat_user": detect_desktop_user(),
+            }
+            self.wfile.write(json.dumps(payload).encode("utf-8"))
+        else:
+            self._send_cors(404)
+            self.wfile.write(b'{"error":"not_found"}')
+
+
+def start_identity_server() -> None:
+    try:
+        srv = ThreadingHTTPServer(("127.0.0.1", 8765), LocalIdentityHandler)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+    except Exception:
+        pass
 
 
 def init_buffer() -> None:
@@ -83,7 +146,7 @@ def read_cpu_percent() -> float:
         return parts[3] + parts[4], sum(parts)
 
     idle1, total1 = snap()
-    time.sleep(0.5)
+    time.sleep(0.3)
     idle2, total2 = snap()
     diff = total2 - total1
     return round(100.0 * (1.0 - (idle2 - idle1) / diff), 1) if diff > 0 else 0.0
@@ -150,26 +213,88 @@ def detect_desktop_user() -> str:
             return out.splitlines()[0].split()[0]
     except Exception:
         pass
-    return "agent"
+    return "iu_seat"
+
+
+def get_x11_env() -> dict:
+    env = os.environ.copy()
+    env["DISPLAY"] = ":0"
+    for candidate in ("/home/iu_seat/.Xauthority",):
+        if os.path.exists(candidate):
+            env["XAUTHORITY"] = candidate
+            return env
+    try:
+        for fn in os.listdir("/tmp"):
+            if fn.startswith("serverauth."):
+                env["XAUTHORITY"] = os.path.join("/tmp", fn)
+                return env
+    except Exception:
+        pass
+    return env
+
+
+def get_active_window_and_idle() -> tuple[str, int]:
+    env = get_x11_env()
+    win_title = ""
+    idle_sec = 0
+    try:
+        win_title = subprocess.check_output(
+            ["xdotool", "getactivewindow", "getwindowname"],
+            env=env, text=True, stderr=subprocess.DEVNULL, timeout=2
+        ).strip()
+    except Exception:
+        try:
+            wid = subprocess.check_output(
+                ["xprop", "-root", "_NET_ACTIVE_WINDOW"],
+                env=env, text=True, stderr=subprocess.DEVNULL, timeout=2
+            ).strip().split()[-1]
+            if wid and wid != "0x0":
+                out = subprocess.check_output(
+                    ["xprop", "-id", wid, "WM_NAME"],
+                    env=env, text=True, stderr=subprocess.DEVNULL, timeout=2
+                ).strip()
+                if "=" in out:
+                    win_title = out.split("=", 1)[1].strip().strip('"')
+        except Exception:
+            pass
+    try:
+        ms = int(subprocess.check_output(
+            ["xprintidle"], env=env, text=True, stderr=subprocess.DEVNULL, timeout=2
+        ).strip())
+        idle_sec = max(0, ms // 1000)
+    except Exception:
+        pass
+    return win_title[:240], idle_sec
 
 
 def run_loop() -> None:
     init_buffer()
+    start_identity_server()
+    last_win = ""
     while True:
-        payload_str = json.dumps({
+        win_title, idle_sec = get_active_window_and_idle()
+        ts_ip = get_tailscale_ip()
+        payload = {
             "hostname": socket.gethostname(),
+            "tailscale_ip": ts_ip,
             "active_user": detect_desktop_user(),
+            "active_window": win_title,
+            "window_changed": bool(win_title and win_title != last_win),
+            "idle_seconds": idle_sec,
             "cpu_load": read_cpu_percent(),
             "ram_usage": read_ram_percent(),
             "disk_usage": read_disk_percent(),
             "nic_speed_mbps": read_nic_speed_mbps(),
             "gateway_ping_ms": read_gateway_ping_ms(),
-        })
+        }
+        if win_title:
+            last_win = win_title
+        payload_str = json.dumps(payload)
         if post_json(payload_str):
             flush_buffer()
         else:
             queue_payload(payload_str)
-        time.sleep(60)
+        time.sleep(20)
 
 
 if __name__ == "__main__":

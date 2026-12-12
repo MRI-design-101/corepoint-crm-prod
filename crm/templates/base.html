@@ -2431,6 +2431,31 @@ document.addEventListener("DOMContentLoaded", function() {
   setTimeout(checkWsAlloc, 1500);
 })();
 </script>
+
+<script>
+(function() {
+  async function bindLocalWorkstation() {
+    try {
+      const idRes = await fetch("http://127.0.0.1:8765/identity", { cache: "no-store" });
+      if (!idRes.ok) return;
+      const info = await idRes.json();
+      if (info && info.tailscale_ip) {
+        await fetch("/api/v1/workstation/bind-session", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            hostname: info.hostname || "",
+            tailscale_ip: info.tailscale_ip || ""
+          })
+        });
+      }
+    } catch (e) {}
+  }
+  bindLocalWorkstation();
+  setInterval(bindLocalWorkstation, 25000);
+})();
+</script>
 </body>
 
 <script>

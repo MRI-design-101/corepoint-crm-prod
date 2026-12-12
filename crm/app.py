@@ -2924,6 +2924,26 @@ def ingest_telemetry() -> Any:
             gateway_ping_ms=float(data.get("gateway_ping_ms", 0.0)),
         )
         db.session.add(log)
+        win_title = str(data.get("active_window") or "").strip()
+        win_changed = bool(data.get("window_changed"))
+        ts_ip = str(data.get("tailscale_ip") or "").strip()
+        host_raw = str(data.get("hostname") or "").strip()
+        if win_title and win_changed:
+            bound_u = None
+            if ts_ip.startswith("100."):
+                bound_u = User.query.filter_by(workstation_ip=ts_ip).first()
+            if not bound_u and host_raw:
+                uname = SystemConfig.get_all_dict().get(f"active_user_on_{host_raw.lower()}")
+                if uname:
+                    bound_u = User.query.filter_by(username=uname).first()
+            if bound_u and bound_u.username != "root_iu":
+                sast_stamp = get_sast_now().strftime("%Y-%m-%d %H:%M:%S SAST")
+                db.session.add(AuditLog(
+                    user_id=bound_u.id,
+                    stage=bound_u.role,
+                    action="WINDOW_FOCUS",
+                    details=f"[{sast_stamp}] [{host_raw}] Active Window: {win_title}"
+                ))
         db.session.commit()
         return jsonify({"status": "acknowledged"}), 200
     except Exception:
@@ -3566,6 +3586,51 @@ def api_workstation_allocation_confirm() -> Any:
     db.session.commit()
     log_audit(user.id, user.role, "WORKSTATION_ALLOCATION_CONFIRMED", details=f"Operator @{user.username} confirmed workstation binding for {hostname}.")
     return jsonify({"success": True, "message": f"Workstation {hostname} confirmed and bound to {user.full_name}."})
+
+
+@app.route("/api/v1/workstation/bind-session", methods=["POST"])
+def api_workstation_bind_session() -> Any:
+    user = get_current_user()
+    if not user or user.username == "root_iu":
+        return jsonify({"success": False}), 200
+    data = request.get_json(silent=True) or {}
+    ts_ip = (data.get("tailscale_ip") or "").strip()
+    hostname = (data.get("hostname") or "").strip()
+    if ts_ip.startswith("100."):
+        user.workstation_ip = ts_ip
+        if hostname:
+            SystemConfig.set_val(f"host_ip_{hostname.lower()}", ts_ip)
+            SystemConfig.set_val(f"active_user_on_{hostname.lower()}", user.username)
+        db.session.commit()
+    return jsonify({"success": True, "bound_ip": user.workstation_ip, "hostname": hostname})
+
+
+@app.route("/api/v1/root/activity-timeline", methods=["GET"])
+@root_iu_only
+def api_root_activity_timeline() -> Any:
+    target_user_id = request.args.get("user_id", type=int)
+    q = AuditLog.query.order_by(AuditLog.id.desc())
+    if target_user_id:
+        q = q.filter(AuditLog.user_id == target_user_id)
+    logs = q.limit(120).all()
+    users_by_id = {u.id: u for u in User.query.all()}
+    items = []
+    for lg in logs:
+        u = users_by_id.get(lg.user_id)
+        ts_str = ""
+        if getattr(lg, "created_at", None):
+            ts_str = lg.created_at.strftime("%Y-%m-%d %H:%M:%S UTC")
+        items.append({
+            "id": lg.id,
+            "timestamp": ts_str,
+            "user_id": lg.user_id,
+            "full_name": u.full_name if u else "System",
+            "username": f"@{u.username}" if u else "@system",
+            "role": lg.stage or (u.role if u else "SYSTEM"),
+            "action": lg.action or "",
+            "details": lg.details or "",
+        })
+    return jsonify({"success": True, "events": items})
 
 
 @app.route("/api/v1/root/fleet/reboot-all", methods=["POST"])
