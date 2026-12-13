@@ -299,6 +299,48 @@
       stroke: #0088ff !important;
     }
   </style>
+
+<style id="iu-tri-footer-css">
+@keyframes iuNeonRedFlash {
+  0%, 100% {
+    opacity: 1;
+    text-shadow: 0 0 8px #ff1a4a, 0 0 18px #ff0033, 0 0 32px #ff0033;
+    filter: drop-shadow(0 0 10px #ff1a4a) drop-shadow(0 0 22px #ff0033);
+  }
+  50% {
+    opacity: 0.35;
+    text-shadow: 0 0 3px #ff1a4a;
+    filter: drop-shadow(0 0 4px #ff1a4a);
+  }
+}
+.iu-tri-footer {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 32px;
+  pointer-events: none;
+  z-index: 999;
+}
+.iu-tri-word {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: #ff1a4a;
+  animation: iuNeonRedFlash 1.4s ease-in-out infinite;
+}
+.iu-tri-emblem {
+  height: 54px;
+  width: auto;
+  animation: iuNeonRedFlash 1.4s ease-in-out infinite;
+}
+</style>
+
 </head>
 <body>
   {% include 'partials/cps_loader.html' %}
@@ -413,10 +455,7 @@
   </div>
 
   <!-- Bottom Centre Breathing Bright Neon Red IU Branding -->
-  <div class="landing-iu-bottom">
-    <img src="/static/img/iu_legendary_emblem.png" alt="Intelligence Uncensored" class="landing-iu-red-logo" onerror="this.onerror=null; this.src='/static/img/intelligence_uncensored_logo.png';" />
-    <span class="landing-iu-red-text">INTELLIGENCE UNCENSORED</span>
-  </div>
+  
 
   <!-- FORGOT PASSKEY MODAL -->
   <div id="forgotPwdModal" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); background:#000000; border:2px solid #0088ff; border-radius:12px; padding:22px; width:400px; max-width:90vw; box-shadow:0 0 35px rgba(0,136,255,0.4); z-index:10000;">
@@ -513,5 +552,12 @@
       }
     }
   </script>
+
+<div class="iu-tri-footer">
+  <div class="iu-tri-word">Intelligence</div>
+  <img class="iu-tri-emblem" src="/static/img/iu_legendary_emblem.png" alt="IU Emblem" />
+  <div class="iu-tri-word">Uncensored</div>
+</div>
+
 </body>
 </html>
