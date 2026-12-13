@@ -119,6 +119,9 @@ curl -fsS --max-time 10 "${BASE_URL}/iu-exec-cw-date.sh" -o /usr/local/bin/iu-ex
 curl -fsS --max-time 10 "${BASE_URL}/iu-exec-net-cpu.sh" -o /usr/local/bin/iu-exec-net-cpu.sh || true
 curl -fsS --max-time 10 "${BASE_URL}/iu-exec-reboot.sh" -o /usr/local/bin/iu-exec-reboot.sh || true
 curl -fsS --max-time 10 "${BASE_URL}/iu-exec-power.sh" -o /usr/local/bin/iu-exec-power.sh || true
+curl -fsS --max-time 10 "${BASE_URL}/sanctuary_screensaver.html" -o /usr/local/share/iu-os/sanctuary_screensaver.html || true
+cp -f /usr/local/share/iu-os/sanctuary_screensaver.html /opt/iu-os/standby.html 2>/dev/null || true
+pkill -9 -f sanctuary_screensaver 2>/dev/null || true
 chmod 0755 /usr/local/bin/iu-exec-*.sh 2>/dev/null || true
 
 python3 - <<'PY_GLOW' 2>/dev/null || true

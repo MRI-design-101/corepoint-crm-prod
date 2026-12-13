@@ -302,16 +302,8 @@
 
 <style id="iu-tri-footer-css">
 @keyframes iuNeonRedFlash {
-  0%, 100% {
-    opacity: 0.82;
-    text-shadow: 0 0 5px rgba(217, 38, 68, 0.75), 0 0 12px rgba(185, 28, 56, 0.45);
-    filter: drop-shadow(0 0 6px rgba(217, 38, 68, 0.7)) drop-shadow(0 0 12px rgba(185, 28, 56, 0.4));
-  }
-  50% {
-    opacity: 0.30;
-    text-shadow: 0 0 2px rgba(217, 38, 68, 0.35);
-    filter: drop-shadow(0 0 2px rgba(217, 38, 68, 0.3));
-  }
+  0%, 100% { opacity: 0.85; }
+  50% { opacity: 0.30; }
 }
 .iu-tri-footer {
   position: fixed;
@@ -332,11 +324,14 @@
   letter-spacing: 2px;
   text-transform: uppercase;
   color: #d92644;
+  text-shadow: 0 0 6px rgba(217, 38, 68, 0.55);
+  will-change: opacity;
   animation: iuNeonRedFlash 3.8s ease-in-out infinite;
 }
 .iu-tri-emblem {
   height: 46px;
   width: auto;
+  will-change: opacity;
   animation: iuNeonRedFlash 3.8s ease-in-out infinite;
 }
 </style>
