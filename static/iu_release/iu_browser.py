@@ -185,8 +185,21 @@ class SovereignBrowser(QMainWindow):
 
     def _sync_chrome_visibility(self):
         if self.on_login_page or not self.current_role:
-            self.tabs.tabBar().hide()
+            self.tabs.setCornerWidget(None, Qt.TopRightCorner)
             self.btn_new_search.hide()
+            self.tabs.tabBar().hide()
+            return
+        if self.current_role in SEARCH_ALLOWED_ROLES:
+            self.tabs.setCornerWidget(self.btn_new_search, Qt.TopRightCorner)
+            self.btn_new_search.show()
+            self.tabs.tabBar().show()
+        else:
+            self.tabs.setCornerWidget(None, Qt.TopRightCorner)
+            self.btn_new_search.hide()
+            if self.tabs.count() > 1:
+                self.tabs.tabBar().show()
+            else:
+                self.tabs.tabBar().hide()
             return
         # Show tab bar when logged in if multiple tabs exist OR user has search permission
         if self.tabs.count() > 1 or self.current_role in SEARCH_ALLOWED_ROLES:
@@ -202,7 +215,9 @@ class SovereignBrowser(QMainWindow):
         js = (
             "(function(){"
             "if (window.location.pathname.toLowerCase().indexOf('/login') !== -1) return '__LOGIN__';"
+            "if (document.querySelector('input[type=password], input[name=password], input[name=passkey]')) return '__LOGIN__';"
             "var txt = (document.body ? document.body.innerText : '').toUpperCase();"
+            "if (txt.indexOf('INITIALIZE EXECUTIVE SESSION') !== -1 || txt.indexOf('OPERATOR USERNAME') !== -1) return '__LOGIN__';"
             "var roles = ['ROOT','DIRECTORS','FLOOR_MANAGER','CRM_FINAL','CRM3','CRM2','CRM1'];"
             "for (var i=0; i<roles.length; i++){ if (txt.indexOf(roles[i]) !== -1) return roles[i]; }"
             "var b = document.querySelector('.badge, [data-user-role]');"

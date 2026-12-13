@@ -116,6 +116,42 @@ mkdir -p /etc/xdg/tint2 /usr/local/bin /usr/local/share/iu-os /opt/iu-os
 curl -fsS --max-time 10 "${BASE_URL}/tint2rc" -o /etc/xdg/tint2/tint2rc || true
 curl -fsS --max-time 10 "${BASE_URL}/iu-exec-center.sh" -o /usr/local/bin/iu-exec-center.sh || true
 curl -fsS --max-time 10 "${BASE_URL}/iu-exec-cw-date.sh" -o /usr/local/bin/iu-exec-cw-date.sh || true
+curl -fsS --max-time 10 "${BASE_URL}/iu-exec-power.sh" -o /usr/local/bin/iu-exec-power.sh || true
+chmod 0755 /usr/local/bin/iu-exec-power.sh 2>/dev/null || true
+python3 - <<'PY_GLOW' 2>/dev/null || true
+import os
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+from PyQt5.QtGui import QGuiApplication, QImage, QPainter, QRadialGradient, QColor
+from PyQt5.QtCore import Qt, QRectF
+app = QGuiApplication([])
+src_path = "/opt/iu-os/assets/iu_legendary_emblem.png"
+if not os.path.exists(src_path):
+    src_path = "/usr/local/share/iu-os/iu_legendary_emblem.png"
+orig = QImage(src_path)
+if not orig.isNull():
+    for out_path, alpha_center, alpha_mid in [
+        ("/opt/iu-os/assets/iu_power_bright.png", 235, 130),
+        ("/opt/iu-os/assets/iu_power_dim.png", 70, 20),
+    ]:
+        canvas = QImage(64, 64, QImage.Format_ARGB32_Premultiplied)
+        canvas.fill(Qt.transparent)
+        p = QPainter(canvas)
+        p.setRenderHint(QPainter.Antialiasing, True)
+        p.setRenderHint(QPainter.SmoothPixmapTransform, True)
+        grad = QRadialGradient(32, 32, 31)
+        grad.setColorAt(0.0, QColor(255, 20, 60, alpha_center))
+        grad.setColorAt(0.6, QColor(255, 0, 40, alpha_mid))
+        grad.setColorAt(1.0, QColor(255, 0, 40, 0))
+        p.setBrush(grad)
+        p.setPen(Qt.NoPen)
+        p.drawEllipse(1, 1, 62, 62)
+        scaled = orig.scaled(46, 46, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        p.drawImage(int((64 - scaled.width()) / 2), int((64 - scaled.height()) / 2), scaled)
+        p.end()
+        os.makedirs(os.path.dirname(out_path), exist_ok=True)
+        canvas.save(out_path, "PNG")
+PY_GLOW
+
 chmod 0755 /usr/local/bin/iu-exec-center.sh /usr/local/bin/iu-exec-cw-date.sh 2>/dev/null || true
 
 # Apply bottom-center emblem CSS to local sanctuary_screensaver.html & standby.html
