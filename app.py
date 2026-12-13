@@ -3621,7 +3621,6 @@ def api_root_toggle() -> Any:
 
 
 @app.route("/api/v1/root/role_user_style", methods=["GET"])
-@login_required
 def get_role_user_style() -> Any:
     if not get_current_user() or get_current_user().username != "root_iu":
         return jsonify({"success": False, "error": "Unauthorized"}), 403
