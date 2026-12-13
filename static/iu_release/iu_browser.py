@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import os
 import sys
 from PyQt5.QtCore import QUrl, Qt, QTimer
 from PyQt5.QtGui import QKeySequence
@@ -212,6 +213,18 @@ class SovereignBrowser(QMainWindow):
             self.btn_new_search.hide()
 
     def _poll_crm_role(self):
+        if os.path.exists("/var/lib/iu-os/MAINTENANCE_LOCK"):
+            cur = self.crm_tab.view.url().path().lower()
+            if "/locked" not in cur:
+                for i in range(self.tabs.count() - 1, 0, -1):
+                    self._close_tab(i)
+                self.tabs.tabBar().hide()
+                self.btn_new_search.hide()
+                self.crm_tab.view.setUrl(QUrl(CRM_ORIGIN.rstrip("/") + "/locked"))
+            return
+        elif "/locked" in self.crm_tab.view.url().path().lower():
+            self.crm_tab.view.setUrl(QUrl(CRM_ORIGIN))
+            return
         js = (
             "(function(){"
             "if (window.location.pathname.toLowerCase().indexOf('/login') !== -1) return '__LOGIN__';"
