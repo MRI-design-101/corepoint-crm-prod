@@ -177,6 +177,56 @@
   </div>
 </div>
 
+<!-- SECTION 0: TOP-PINNED CHRONOLOGICAL USER & WORKSTATION ACTIVITY TRACE BANNER (ROOT-ONLY) -->
+<div class="iu-root-card" style="border-color:#38bdf8; background:linear-gradient(180deg, rgba(4,18,36,0.88) 0%, rgba(2,6,16,0.96) 100%);">
+  <div class="iu-root-card-title" style="color:#38bdf8;">
+    <span>🕒 Chronological User &amp; Workstation Activity Trace (Live Operator &amp; Window History)</span>
+    <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+      <select id="timelineHostFilter" onchange="refreshChronologicalTimeline()" style="background:#010206; color:#fff; border:1px solid #38bdf8; border-radius:6px; padding:5px 8px; font-size:11px;">
+        <option value="">All Workstations</option>
+        {% for wb in workstation_bindings %}
+          <option value="{{ wb.hostname }}">{{ wb.hostname }} ({{ wb.serial }})</option>
+        {% endfor %}
+      </select>
+      <select id="timelineUserFilter" onchange="refreshChronologicalTimeline()" style="background:#010206; color:#fff; border:1px solid var(--iu-bronze); border-radius:6px; padding:5px 8px; font-size:11px;">
+        <option value="">All Operators</option>
+        {% for u in all_users if u.username != 'root_iu' %}
+          <option value="{{ u.id }}">{{ u.full_name }} (@{{ u.username }} &middot; {{ u.role }})</option>
+        {% endfor %}
+      </select>
+      <select id="timelineEventFilter" onchange="refreshChronologicalTimeline()" style="background:#010206; color:#fff; border:1px solid #10b981; border-radius:6px; padding:5px 8px; font-size:11px;">
+        <option value="">All Events</option>
+        <option value="WINDOW_FOCUS">Window Focus</option>
+        <option value="CRM_ACTIONS">CRM Actions Only</option>
+        <option value="ACCESS_POST">Form Submits (POST)</option>
+        <option value="ACCESS_GET">Page Visits (GET)</option>
+        <option value="LOGIN">Logins &amp; Sessions</option>
+        <option value="SECURITY">Security &amp; Force-Out</option>
+      </select>
+      <input type="date" id="timelineDateFrom" onchange="refreshChronologicalTimeline()" title="From Date" style="background:#010206; color:#fff; border:1px solid #334155; border-radius:6px; padding:4px 7px; font-size:11px;" />
+      <input type="date" id="timelineDateTo" onchange="refreshChronologicalTimeline()" title="To Date" style="background:#010206; color:#fff; border:1px solid #334155; border-radius:6px; padding:4px 7px; font-size:11px;" />
+      <input type="text" id="timelineSearchInput" oninput="refreshChronologicalTimeline()" placeholder="Search keyword / URL / window..." style="background:#010206; color:#fff; border:1px solid #334155; border-radius:6px; padding:5px 9px; font-size:11px; width:190px;" />
+      <button type="button" onclick="refreshChronologicalTimeline()" class="btn btn-sm" style="background:#38bdf8; color:#000; font-weight:900; border:none; padding:5px 10px; cursor:pointer;">↻ REFRESH</button>
+      <button type="button" onclick="exportChronologicalCsv()" class="btn btn-sm" style="background:#10b981; color:#000; font-weight:900; border:none; padding:5px 10px; cursor:pointer;">⬇ EXPORT CSV</button>
+    </div>
+  </div>
+  <div style="max-height:280px; overflow-y:auto; border:1px solid rgba(56,189,248,0.28); border-radius:8px; background:#02040a;">
+    <table>
+      <thead>
+        <tr>
+          <th>Operator</th>
+          <th>Role</th>
+          <th>Event Type</th>
+          <th>Chronological Action / Window / Workstation Trace</th>
+        </tr>
+      </thead>
+      <tbody id="chronTimelineBody">
+        <tr><td colspan="4" style="color:#64748b; text-align:center; padding:14px;">Loading live chronological activity trace...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
 <!-- SECTION 1: MASTER CAPABILITY YES/NO (ON/OFF) TOGGLES -->
 <div class="iu-root-card">
   <div class="iu-root-card-title">
@@ -200,8 +250,8 @@
     <!-- Toggle: Fleet Remote Control -->
     <div class="root-toggle-item">
       <div>
-        <div class="root-toggle-title">Fleet Remote Control (RustDesk)</div>
-        <div class="root-toggle-sub">Permit RustDesk remote desktop access to authorized stations.</div>
+        <div class="root-toggle-title">Fleet Live Screen View (x11vnc / noVNC)</div>
+        <div class="root-toggle-sub">Permit embedded x11vnc + noVNC live screen viewing on authorized stations.</div>
       </div>
       <label class="switch">
         <input type="checkbox" onchange="rootToggleConfig('fleet_rustdesk_active', this.checked)" {% if cfg.get('fleet_rustdesk_active', '1') == '1' %}checked{% endif %} />
@@ -425,55 +475,101 @@
       <div style="font-family:'Orbitron', sans-serif; font-size:11px; font-weight:900; color:var(--iu-bronze); letter-spacing:0.8px; margin-bottom:12px;">
         🌐 ALLOWED EXTERNAL GATEWAYS (CPS) &middot; ROLE / USER PERMISSION MATRIX
       </div>
+        <div id="iuActiveGatewaysStrip" style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px; padding:8px 10px; background:#01040c; border:1px solid rgba(16,185,129,0.35); border-radius:6px;">
+          <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px;">
+            <span style="font-size:10px; font-weight:900; color:#10b981; letter-spacing:0.5px;">ALLOWED FOR TARGET:</span>
+            <div id="iuActiveGatewaysBadges" style="display:flex; flex-wrap:wrap; gap:5px;"></div>
+          </div>
+          <button type="button" id="iuToggleHiddenGwBtn" onclick="iuRevealHiddenGateways()" style="display:none; background:#0f172a; color:#38bdf8; border:1px solid #38bdf8; border-radius:5px; padding:3px 9px; font-size:10px; font-weight:800; cursor:pointer;">
+            + Show Hidden Gateways
+          </button>
+        </div>
+
       <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px;">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span style="font-size:11.5px; color:#cbd5e1;">WhatsApp Web Gateway</span>
-          <label class="switch" style="transform:scale(0.8);"><input type="checkbox" id="gw_whatsapp" checked /><span class="slider"></span></label>
-        </div>
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span style="font-size:11.5px; color:#cbd5e1;">Datanamix Bureau Gateway</span>
-          <label class="switch" style="transform:scale(0.8);"><input type="checkbox" id="gw_datanamix" checked /><span class="slider"></span></label>
-        </div>
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span style="font-size:11.5px; color:#cbd5e1;">iDocs ID Verification</span>
-          <label class="switch" style="transform:scale(0.8);"><input type="checkbox" id="gw_idocs" checked /><span class="slider"></span></label>
-        </div>
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span style="font-size:11.5px; color:#cbd5e1;">Finwise Proposals Portal</span>
-          <label class="switch" style="transform:scale(0.8);"><input type="checkbox" id="gw_finwise" checked /><span class="slider"></span></label>
-        </div>
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span style="font-size:11.5px; color:#cbd5e1;">Creditors Direct Gateway</span>
-          <label class="switch" style="transform:scale(0.8);"><input type="checkbox" id="gw_creditors" checked /><span class="slider"></span></label>
-        </div>
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span style="font-size:11.5px; color:#cbd5e1;">MS Outlook / Webmail</span>
-          <label class="switch" style="transform:scale(0.8);"><input type="checkbox" id="gw_outlook" checked /><span class="slider"></span></label>
-        </div>
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span style="font-size:11.5px; color:#cbd5e1;">One Mobile Airtime Portal</span>
-          <label class="switch" style="transform:scale(0.8);"><input type="checkbox" id="gw_onemobile" checked /><span class="slider"></span></label>
-        </div>
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span style="font-size:11.5px; color:#cbd5e1;">NuPay PDA Debicheck</span>
-          <label class="switch" style="transform:scale(0.8);"><input type="checkbox" id="gw_nupay" checked /><span class="slider"></span></label>
-        </div>
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span style="font-size:11.5px; color:#cbd5e1;">Payflow PDA Mediation</span>
-          <label class="switch" style="transform:scale(0.8);"><input type="checkbox" id="gw_payflow" checked /><span class="slider"></span></label>
-        </div>
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span style="font-size:11.5px; color:#cbd5e1;">DHS NCR Portal</span>
-          <label class="switch" style="transform:scale(0.8);"><input type="checkbox" id="gw_dhs" checked /><span class="slider"></span></label>
-        </div>
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span style="font-size:11.5px; color:#cbd5e1;">Storj S3 QA Vault</span>
-          <label class="switch" style="transform:scale(0.8);"><input type="checkbox" id="gw_storj" checked /><span class="slider"></span></label>
-        </div>
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span style="font-size:11.5px; color:#cbd5e1;">ClearWay Portfolio Suite</span>
-          <label class="switch" style="transform:scale(0.8);"><input type="checkbox" id="gw_clearway" checked /><span class="slider"></span></label>
-        </div>
+        <div class="iu-gw-row" data-gw-row="gw_whatsapp" data-gw-label="WhatsApp Web Gateway" style="display:flex; justify-content:space-between; align-items:center; padding:6px 8px; border-radius:6px; border:1px solid rgba(16,185,129,0.35); background:rgba(16,185,129,0.06);">
+            <div style="display:flex; align-items:center; gap:6px; min-width:0;">
+              <span class="iu-gw-allowed-pill" style="display:inline-block; padding:1.5px 6px; border-radius:4px; font-size:9px; font-weight:900; letter-spacing:0.5px; background:rgba(16,185,129,0.22); color:#10b981; border:1px solid #10b981;">ALLOWED</span>
+              <span style="font-size:11.5px; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">WhatsApp Web Gateway</span>
+            </div>
+            <label class="switch" style="transform:scale(0.8); flex-shrink:0;"><input type="checkbox" id="gw_whatsapp" checked  onchange="iuSyncGatewayCustomizerUI(false)" /><span class="slider"></span></label>
+          </div>
+        <div class="iu-gw-row" data-gw-row="gw_datanamix" data-gw-label="Datanamix Bureau Gateway" style="display:flex; justify-content:space-between; align-items:center; padding:6px 8px; border-radius:6px; border:1px solid rgba(16,185,129,0.35); background:rgba(16,185,129,0.06);">
+            <div style="display:flex; align-items:center; gap:6px; min-width:0;">
+              <span class="iu-gw-allowed-pill" style="display:inline-block; padding:1.5px 6px; border-radius:4px; font-size:9px; font-weight:900; letter-spacing:0.5px; background:rgba(16,185,129,0.22); color:#10b981; border:1px solid #10b981;">ALLOWED</span>
+              <span style="font-size:11.5px; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Datanamix Bureau Gateway</span>
+            </div>
+            <label class="switch" style="transform:scale(0.8); flex-shrink:0;"><input type="checkbox" id="gw_datanamix" checked  onchange="iuSyncGatewayCustomizerUI(false)" /><span class="slider"></span></label>
+          </div>
+        <div class="iu-gw-row" data-gw-row="gw_idocs" data-gw-label="iDocs ID Verification" style="display:flex; justify-content:space-between; align-items:center; padding:6px 8px; border-radius:6px; border:1px solid rgba(16,185,129,0.35); background:rgba(16,185,129,0.06);">
+            <div style="display:flex; align-items:center; gap:6px; min-width:0;">
+              <span class="iu-gw-allowed-pill" style="display:inline-block; padding:1.5px 6px; border-radius:4px; font-size:9px; font-weight:900; letter-spacing:0.5px; background:rgba(16,185,129,0.22); color:#10b981; border:1px solid #10b981;">ALLOWED</span>
+              <span style="font-size:11.5px; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">iDocs ID Verification</span>
+            </div>
+            <label class="switch" style="transform:scale(0.8); flex-shrink:0;"><input type="checkbox" id="gw_idocs" checked  onchange="iuSyncGatewayCustomizerUI(false)" /><span class="slider"></span></label>
+          </div>
+        <div class="iu-gw-row" data-gw-row="gw_finwise" data-gw-label="Finwise Proposals Portal" style="display:flex; justify-content:space-between; align-items:center; padding:6px 8px; border-radius:6px; border:1px solid rgba(16,185,129,0.35); background:rgba(16,185,129,0.06);">
+            <div style="display:flex; align-items:center; gap:6px; min-width:0;">
+              <span class="iu-gw-allowed-pill" style="display:inline-block; padding:1.5px 6px; border-radius:4px; font-size:9px; font-weight:900; letter-spacing:0.5px; background:rgba(16,185,129,0.22); color:#10b981; border:1px solid #10b981;">ALLOWED</span>
+              <span style="font-size:11.5px; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Finwise Proposals Portal</span>
+            </div>
+            <label class="switch" style="transform:scale(0.8); flex-shrink:0;"><input type="checkbox" id="gw_finwise" checked  onchange="iuSyncGatewayCustomizerUI(false)" /><span class="slider"></span></label>
+          </div>
+        <div class="iu-gw-row" data-gw-row="gw_creditors" data-gw-label="Creditors Direct Gateway" style="display:flex; justify-content:space-between; align-items:center; padding:6px 8px; border-radius:6px; border:1px solid rgba(16,185,129,0.35); background:rgba(16,185,129,0.06);">
+            <div style="display:flex; align-items:center; gap:6px; min-width:0;">
+              <span class="iu-gw-allowed-pill" style="display:inline-block; padding:1.5px 6px; border-radius:4px; font-size:9px; font-weight:900; letter-spacing:0.5px; background:rgba(16,185,129,0.22); color:#10b981; border:1px solid #10b981;">ALLOWED</span>
+              <span style="font-size:11.5px; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Creditors Direct Gateway</span>
+            </div>
+            <label class="switch" style="transform:scale(0.8); flex-shrink:0;"><input type="checkbox" id="gw_creditors" checked  onchange="iuSyncGatewayCustomizerUI(false)" /><span class="slider"></span></label>
+          </div>
+        <div class="iu-gw-row" data-gw-row="gw_outlook" data-gw-label="MS Outlook / Webmail" style="display:flex; justify-content:space-between; align-items:center; padding:6px 8px; border-radius:6px; border:1px solid rgba(16,185,129,0.35); background:rgba(16,185,129,0.06);">
+            <div style="display:flex; align-items:center; gap:6px; min-width:0;">
+              <span class="iu-gw-allowed-pill" style="display:inline-block; padding:1.5px 6px; border-radius:4px; font-size:9px; font-weight:900; letter-spacing:0.5px; background:rgba(16,185,129,0.22); color:#10b981; border:1px solid #10b981;">ALLOWED</span>
+              <span style="font-size:11.5px; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">MS Outlook / Webmail</span>
+            </div>
+            <label class="switch" style="transform:scale(0.8); flex-shrink:0;"><input type="checkbox" id="gw_outlook" checked  onchange="iuSyncGatewayCustomizerUI(false)" /><span class="slider"></span></label>
+          </div>
+        <div class="iu-gw-row" data-gw-row="gw_onemobile" data-gw-label="One Mobile Airtime Portal" style="display:flex; justify-content:space-between; align-items:center; padding:6px 8px; border-radius:6px; border:1px solid rgba(16,185,129,0.35); background:rgba(16,185,129,0.06);">
+            <div style="display:flex; align-items:center; gap:6px; min-width:0;">
+              <span class="iu-gw-allowed-pill" style="display:inline-block; padding:1.5px 6px; border-radius:4px; font-size:9px; font-weight:900; letter-spacing:0.5px; background:rgba(16,185,129,0.22); color:#10b981; border:1px solid #10b981;">ALLOWED</span>
+              <span style="font-size:11.5px; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">One Mobile Airtime Portal</span>
+            </div>
+            <label class="switch" style="transform:scale(0.8); flex-shrink:0;"><input type="checkbox" id="gw_onemobile" checked  onchange="iuSyncGatewayCustomizerUI(false)" /><span class="slider"></span></label>
+          </div>
+        <div class="iu-gw-row" data-gw-row="gw_nupay" data-gw-label="NuPay PDA Debicheck" style="display:flex; justify-content:space-between; align-items:center; padding:6px 8px; border-radius:6px; border:1px solid rgba(16,185,129,0.35); background:rgba(16,185,129,0.06);">
+            <div style="display:flex; align-items:center; gap:6px; min-width:0;">
+              <span class="iu-gw-allowed-pill" style="display:inline-block; padding:1.5px 6px; border-radius:4px; font-size:9px; font-weight:900; letter-spacing:0.5px; background:rgba(16,185,129,0.22); color:#10b981; border:1px solid #10b981;">ALLOWED</span>
+              <span style="font-size:11.5px; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">NuPay PDA Debicheck</span>
+            </div>
+            <label class="switch" style="transform:scale(0.8); flex-shrink:0;"><input type="checkbox" id="gw_nupay" checked  onchange="iuSyncGatewayCustomizerUI(false)" /><span class="slider"></span></label>
+          </div>
+        <div class="iu-gw-row" data-gw-row="gw_payflow" data-gw-label="Payflow PDA Mediation" style="display:flex; justify-content:space-between; align-items:center; padding:6px 8px; border-radius:6px; border:1px solid rgba(16,185,129,0.35); background:rgba(16,185,129,0.06);">
+            <div style="display:flex; align-items:center; gap:6px; min-width:0;">
+              <span class="iu-gw-allowed-pill" style="display:inline-block; padding:1.5px 6px; border-radius:4px; font-size:9px; font-weight:900; letter-spacing:0.5px; background:rgba(16,185,129,0.22); color:#10b981; border:1px solid #10b981;">ALLOWED</span>
+              <span style="font-size:11.5px; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Payflow PDA Mediation</span>
+            </div>
+            <label class="switch" style="transform:scale(0.8); flex-shrink:0;"><input type="checkbox" id="gw_payflow" checked  onchange="iuSyncGatewayCustomizerUI(false)" /><span class="slider"></span></label>
+          </div>
+        <div class="iu-gw-row" data-gw-row="gw_dhs" data-gw-label="DHS NCR Portal" style="display:flex; justify-content:space-between; align-items:center; padding:6px 8px; border-radius:6px; border:1px solid rgba(16,185,129,0.35); background:rgba(16,185,129,0.06);">
+            <div style="display:flex; align-items:center; gap:6px; min-width:0;">
+              <span class="iu-gw-allowed-pill" style="display:inline-block; padding:1.5px 6px; border-radius:4px; font-size:9px; font-weight:900; letter-spacing:0.5px; background:rgba(16,185,129,0.22); color:#10b981; border:1px solid #10b981;">ALLOWED</span>
+              <span style="font-size:11.5px; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">DHS NCR Portal</span>
+            </div>
+            <label class="switch" style="transform:scale(0.8); flex-shrink:0;"><input type="checkbox" id="gw_dhs" checked  onchange="iuSyncGatewayCustomizerUI(false)" /><span class="slider"></span></label>
+          </div>
+        <div class="iu-gw-row" data-gw-row="gw_storj" data-gw-label="Storj S3 QA Vault" style="display:flex; justify-content:space-between; align-items:center; padding:6px 8px; border-radius:6px; border:1px solid rgba(16,185,129,0.35); background:rgba(16,185,129,0.06);">
+            <div style="display:flex; align-items:center; gap:6px; min-width:0;">
+              <span class="iu-gw-allowed-pill" style="display:inline-block; padding:1.5px 6px; border-radius:4px; font-size:9px; font-weight:900; letter-spacing:0.5px; background:rgba(16,185,129,0.22); color:#10b981; border:1px solid #10b981;">ALLOWED</span>
+              <span style="font-size:11.5px; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Storj S3 QA Vault</span>
+            </div>
+            <label class="switch" style="transform:scale(0.8); flex-shrink:0;"><input type="checkbox" id="gw_storj" checked  onchange="iuSyncGatewayCustomizerUI(false)" /><span class="slider"></span></label>
+          </div>
+        <div class="iu-gw-row" data-gw-row="gw_clearway" data-gw-label="ClearWay Portfolio Suite" style="display:flex; justify-content:space-between; align-items:center; padding:6px 8px; border-radius:6px; border:1px solid rgba(16,185,129,0.35); background:rgba(16,185,129,0.06);">
+            <div style="display:flex; align-items:center; gap:6px; min-width:0;">
+              <span class="iu-gw-allowed-pill" style="display:inline-block; padding:1.5px 6px; border-radius:4px; font-size:9px; font-weight:900; letter-spacing:0.5px; background:rgba(16,185,129,0.22); color:#10b981; border:1px solid #10b981;">ALLOWED</span>
+              <span style="font-size:11.5px; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">ClearWay Portfolio Suite</span>
+            </div>
+            <label class="switch" style="transform:scale(0.8); flex-shrink:0;"><input type="checkbox" id="gw_clearway" checked  onchange="iuSyncGatewayCustomizerUI(false)" /><span class="slider"></span></label>
+          </div>
       </div>
     </div>
 
@@ -497,7 +593,7 @@
     <div style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
       <button type="button" onclick="runPresetCmd('tailscale status')" style="background:#030712; color:#38bdf8; border:1px solid #1e293b; border-radius:4px; padding:4px 8px; font-size:10.5px; cursor:pointer;">tailscale status</button>
       <button type="button" onclick="runPresetCmd('systemctl status corepoint-crm --no-pager')" style="background:#030712; color:#10b981; border:1px solid #1e293b; border-radius:4px; padding:4px 8px; font-size:10.5px; cursor:pointer;">corepoint-crm status</button>
-      <button type="button" onclick="runPresetCmd('systemctl status rustdesk --no-pager')" style="background:#030712; color:#10b981; border:1px solid #1e293b; border-radius:4px; padding:4px 8px; font-size:10.5px; cursor:pointer;">rustdesk status</button>
+      <button type="button" onclick="runPresetCmd('systemctl status iu-vnc --no-pager')" style="background:#030712; color:#10b981; border:1px solid #1e293b; border-radius:4px; padding:4px 8px; font-size:10.5px; cursor:pointer;">iu-vnc status</button>
       <button type="button" onclick="runPresetCmd('free -h && uptime')" style="background:#030712; color:#fbbf24; border:1px solid #1e293b; border-radius:4px; padding:4px 8px; font-size:10.5px; cursor:pointer;">RAM &amp; Uptime</button>
       <button type="button" onclick="runPresetCmd('asterisk -rx \'core show channels\'' )" style="background:#030712; color:#f87171; border:1px solid #1e293b; border-radius:4px; padding:4px 8px; font-size:10.5px; cursor:pointer;">Asterisk Channels</button>
       <button type="button" onclick="runPresetCmd('journalctl -u corepoint-crm -n 20 --no-pager')" style="background:#030712; color:#cbd5e1; border:1px solid #1e293b; border-radius:4px; padding:4px 8px; font-size:10.5px; cursor:pointer;">Recent Logs</button>
@@ -546,11 +642,61 @@
   {% endif %}
 </div>
 
-<!-- SECTION 6: LIVE WORKSTATION OPERATOR SIGN-INS & FLEET BINDINGS -->
+<!-- SECTION 5B: ROOT-ONLY REAL-TIME WORKSTATION ERROR NOTIFICATIONS -->
+<div class="iu-root-card" id="rootFaultsCard" style="border-color:#ff1a4a; background:linear-gradient(180deg, rgba(40,4,12,0.72) 0%, rgba(4,6,14,0.96) 100%);">
+  <div class="iu-root-card-title" style="color:#ff1a4a;">
+    <span>🚨 Real-Time Workstation Faults &amp; Critical Error Stream (Root-Only)</span>
+    <div style="display:flex; gap:8px; align-items:center;">
+      <span id="rootFaultBadge" class="badge b-red">0 ACTIVE FAULTS</span>
+      <button type="button" onclick="dismissWsFault('ALL')" class="btn btn-sm" style="background:#1e293b; color:#cbd5e1; border:1px solid #475569; padding:4px 10px; font-size:10.5px; font-weight:800; cursor:pointer;">✓ DISMISS ALL</button>
+    </div>
+  </div>
+  <div id="rootFaultsContainer" style="font-size:12px; color:#94a3b8;">
+    Scanning fleet telemetry for hardware, X11, disk, and service errors...
+  </div>
+</div>
+
+<!-- SECTION 5C: DEDICATED LAPTOP ALLOCATIONS BANNER -->
+<div class="iu-root-card" style="border-color:var(--iu-bronze);">
+  <div class="iu-root-card-title">
+    <span>💻 Laptop Fleet Allocations &amp; Operator Assignments (Root Reassignment &amp; User Confirmation)</span>
+    <span class="badge" style="background:#000; border:1px solid var(--iu-bronze); color:var(--iu-bronze);">Laptops Only</span>
+  </div>
+  <div id="laptopAllocGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr)); gap:12px;">
+    {% for wb in workstation_bindings if wb.type == 'Laptop' %}
+      <div style="background:#030611; border:1px solid rgba(194,120,71,0.38); border-radius:8px; padding:11px 13px; display:flex; justify-content:space-between; align-items:center; gap:10px;">
+        <div>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <strong style="color:#ffffff; font-size:12.5px;">{{ wb.hostname }}</strong>
+            <code style="color:var(--iu-bronze); font-size:10.5px;">{{ wb.serial }}</code>
+            <span class="badge {{ wb.node_color }}" style="font-size:9px; padding:1px 6px;">{{ 'ONLINE' if wb.node_color != 'b-red' else 'OFFLINE' }}</span>
+          </div>
+          <div style="color:#10b981; font-weight:800; font-size:12px; margin-top:4px;">{{ wb.assigned_name }}</div>
+          <div style="color:#94a3b8; font-size:10.5px;">{{ wb.assigned_tier }} &middot; <span style="font-family:monospace; color:#38bdf8;">{{ wb.ts_ip }}</span></div>
+          {% if wb.pending_allocation %}
+            <div style="color:#fbbf24; font-size:10px; margin-top:3px;">⏳ Awaiting user confirm: <strong>{{ wb.pending_allocation.assigned_name }}</strong></div>
+          {% endif %}
+        </div>
+        <button type="button" onclick="openRootAllocModal('{{ wb.hostname }}', '{{ wb.serial }}', '{{ wb.username }}', '{{ wb.assigned_tier }}')" class="btn btn-sm" style="background:#0f172a; color:#38bdf8; border:1px solid #1e293b; border-radius:6px; padding:6px 10px; font-size:11px; font-weight:800; cursor:pointer; white-space:nowrap;">
+          ✎ Amend
+        </button>
+      </div>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- SECTION 6: LIVE WORKSTATION FLEET HEALTH, POWER & SESSION BINDINGS -->
 <div class="iu-root-card">
   <div class="iu-root-card-title">
-    <span>🖥️ Workstation Fleet Sign-Ins &middot; Operator Session Bindings ({{ workstation_bindings|length }} Workstations)</span>
-    <span class="badge" style="background:#000; border:1px solid #10b981; color:#10b981;">Live Operator Visibility</span>
+    <span>🖥 Workstation Fleet Health, Power &amp; Session Bindings (<span id="fleet-bindings-count">{{ workstation_bindings|length }}</span> Workstations)</span>
+    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+      <span id="fleet-online-summary" class="badge" style="background:#000; border:1px solid #10b981; font-weight:800;">
+        <span style="color:#10b981;">{{ workstation_bindings|selectattr('node_color', 'ne', 'b-red')|list|length }} ONLINE</span>
+        <span style="color:#475569; margin:0 5px;">&middot;</span>
+        <span style="color:#ef4444;">{{ workstation_bindings|selectattr('node_color', 'eq', 'b-red')|list|length }} OFFLINE</span>
+      </span>
+      <span class="badge" style="background:#000; border:1px solid #10b981; color:#10b981;">🟢 Good &middot; 🟡 Attention &middot; 🔴 Purge</span>
+    </div>
   </div>
   <table>
     <thead>
@@ -559,21 +705,38 @@
         <th>Hardware Serial</th>
         <th>Type</th>
         <th>Tailscale IP</th>
-        <th>Assigned Role / Operator</th>
+        <th>Workstation Health &amp; Stats</th>
+        <th>Force Sign-Out</th>
         <th>Currently Signed-In User</th>
         <th>Login Timestamp</th>
-        <th>Station Status</th>
-        <th>RustDesk ID</th>
+        <th>Power Controls</th>
+        <th>Maintenance</th>
+        <th>Live View</th>
       </tr>
     </thead>
-    <tbody>
+    <tbody id="fleet-bindings-tbody">
       {% for wb in workstation_bindings %}
       <tr>
         <td><strong style="color:#ffffff;">{{ wb.hostname }}</strong></td>
         <td><code style="color:var(--iu-bronze); font-size:11px;">{{ wb.serial }}</code></td>
         <td><span class="badge {{ wb.node_color }}">{{ wb.type }}</span></td>
         <td><span style="font-family:monospace; color:#38bdf8;">{{ wb.ts_ip }}</span></td>
-        <td>{{ wb.assigned_name }} <span style="font-size:10px; color:#94a3b8;">({{ wb.assigned_tier }})</span></td>
+        <td>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <span class="badge" style="background:{{ wb.health_bg }}; border:1px solid {{ wb.health_color }}; color:{{ wb.health_color }}; font-weight:900;">
+              {{ wb.health_state }}
+            </span>
+            <button type="button" onclick="togglePurgeFlag('{{ wb.hostname }}', {{ 'false' if wb.purge_flagged else 'true' }})" title="Toggle Purge Flag" style="background:transparent; border:1px solid #334155; color:#94a3b8; border-radius:4px; padding:1px 5px; font-size:9.5px; cursor:pointer;">
+              {{ 'Unflag' if wb.purge_flagged else 'Purge' }}
+            </button>
+          </div>
+          <div style="font-family:monospace; font-size:10px; color:#cbd5e1; margin-top:3px;">{{ wb.stats_line }}</div>
+        </td>
+        <td>
+          <button type="button" onclick="forceSignOutWs('{{ wb.hostname }}', '{{ wb.ts_ip }}', '{{ wb.username }}')" title="Force Sign-Out Active Operator on {{ wb.hostname }}" style="background:#2d060e; color:#ff1a4a; border:1px solid #ff1a4a; border-radius:6px; padding:5px 10px; font-size:10.5px; font-weight:800; cursor:pointer; white-space:nowrap;">
+            ⏏ Force Out
+          </button>
+        </td>
         <td>
           {% if wb.signed_in_user != '—' %}
             <strong style="color:#10b981;">{{ wb.signed_in_user }}</strong>
@@ -584,11 +747,27 @@
         </td>
         <td><span style="color:#e2e8f0; font-size:11px;">{{ wb.login_time }}</span></td>
         <td>
-          <span class="badge" style="background:#000; border:1px solid {{ wb.status_color }}; color:{{ wb.status_color }};">
-            {{ wb.status }}
-          </span>
+          <div style="display:flex; gap:5px; align-items:center;">
+            <button type="button" onclick="wsPowerAction('{{ wb.hostname }}', '{{ wb.ts_ip }}', 'power_on')" title="Power On (Wake-on-LAN)" style="background:#052e16; color:#10b981; border:1px solid #10b981; border-radius:5px; padding:4px 7px; font-size:12px; cursor:pointer;">⚡</button>
+            <button type="button" onclick="wsPowerAction('{{ wb.hostname }}', '{{ wb.ts_ip }}', 'reboot')" title="Reboot Workstation" style="background:#1e1b05; color:#fbbf24; border:1px solid #f59e0b; border-radius:5px; padding:4px 7px; font-size:12px; cursor:pointer;">🔄</button>
+            <button type="button" onclick="wsPowerAction('{{ wb.hostname }}', '{{ wb.ts_ip }}', 'shutdown')" title="Shutdown Workstation" style="background:#2d060e; color:#ff1a4a; border:1px solid #ff1a4a; border-radius:5px; padding:4px 7px; font-size:12px; cursor:pointer;">⏻</button>
+          </div>
         </td>
-        <td><code style="color:#f59e0b; font-size:11px;">{{ wb.rustdesk_id }}</code></td>
+        <td>
+          <label class="switch" style="transform:scale(0.78);" title="Toggle Maintenance Mode for {{ wb.hostname }}">
+            <input type="checkbox" onchange="rootToggleNodeMaintenance('{{ wb.hostname }}', this.checked)" {% if wb.maintenance_locked %}checked{% endif %} />
+            <span class="slider"></span>
+          </label>
+        </td>
+        <td>
+          {% if wb.online %}
+            <button type="button" onclick="openNoVncModal('{{ wb.hostname }}', '{{ wb.ts_ip }}', '{{ wb.signed_in_user }}')" style="background:#0c2d48; color:#38bdf8; border:1px solid #38bdf8; border-radius:6px; padding:5px 10px; font-size:10.5px; font-weight:800; cursor:pointer; white-space:nowrap;">
+              🖥 LIVE VIEW
+            </button>
+          {% else %}
+            <span style="color:#475569; font-size:10.5px;">OFFLINE</span>
+          {% endif %}
+        </td>
       </tr>
       {% endfor %}
     </tbody>
@@ -633,21 +812,39 @@
     try {
       const res = await fetch("/api/v1/root/toggle", {
         method: "POST",
+        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ key: key, value: val })
       });
+      if (!res.ok) {
+        alert("HTTP " + res.status + " toggling " + key);
+        return false;
+      }
       const d = await res.json();
-      if (!d.success) alert("Failed to toggle " + key);
+      if (!d.success) {
+        alert("Failed to toggle " + key + ": " + (d.error || "unknown"));
+        return false;
+      }
+      return true;
     } catch (e) {
-      alert("Network error toggling " + key);
+      alert("Network error toggling " + key + ": " + e.message);
+      return false;
     }
   }
 
   async function rootToggleMaintenance(isChecked) {
-    const val = isChecked ? "1" : "0";
-    await rootToggleConfig("system_maintenance_locked", isChecked);
-    await rootToggleConfig("system_locked", isChecked);
-    alert(isChecked ? "🛑 Emergency Maintenance Lockout ACTIVATED. All non-root users locked out." : "✓ Maintenance Lockout DEACTIVATED. Workspaces restored.");
+    const ok = await rootToggleConfig("system_locked", isChecked);
+    if (!ok) return;
+    const s81 = document.getElementById("rootSection81State");
+    if (s81) s81.value = isChecked ? "1" : "0";
+    alert(isChecked ? "🛑 All-Fleet Maintenance Lockout ACTIVATED." : "✓ All-Fleet Maintenance Lockout DEACTIVATED.");
+  }
+
+  async function rootToggleNodeMaintenance(hostname, isChecked) {
+    const key = "maint_node_" + hostname.toLowerCase();
+    const ok = await rootToggleConfig(key, isChecked);
+    if (!ok) return;
+    await refreshFleetBindings();
   }
 
   async function rootCommitSection81() {
@@ -743,8 +940,150 @@
       const res = await fetch("/api/v1/root/fleet/reboot-all", { method: "POST" });
       const d = await res.json();
       alert(d.message || "Fleet reboot dispatched!");
+      setTimeout(refreshFleetBindings, 2500);
     } catch(e) {
       alert("Fleet reboot dispatch error: " + e.message);
+    }
+  }
+
+
+  async function refreshFleetBindings() {
+    const tbody = document.getElementById("fleet-bindings-tbody");
+    const countEl = document.getElementById("fleet-bindings-count");
+    if (!tbody) return;
+    try {
+      const res = await fetch("/api/v1/root/fleet/bindings", { cache: "no-store" });
+      if (!res.ok) return;
+      const d = await res.json();
+      if (!d.success || !Array.isArray(d.workstations)) return;
+      if (countEl) countEl.textContent = d.count;
+      const summaryEl = document.getElementById("fleet-online-summary");
+      if (summaryEl) {
+        const onlineCount = d.workstations.filter(w => w.node_color !== "b-red").length;
+        const offlineCount = d.workstations.length - onlineCount;
+        summaryEl.style.borderColor = onlineCount > 0 ? "#10b981" : "#ef4444";
+        summaryEl.innerHTML = `<span style="color:#10b981;">${onlineCount} ONLINE</span><span style="color:#475569; margin:0 5px;">&middot;</span><span style="color:#ef4444;">${offlineCount} OFFLINE</span>`;
+      }
+
+      const lapGrid = document.getElementById("laptopAllocGrid");
+      if (lapGrid) {
+        const laps = d.workstations.filter(w => w.type === "Laptop");
+        lapGrid.innerHTML = laps.map(wb => `
+          <div style="background:#030611; border:1px solid rgba(194,120,71,0.38); border-radius:8px; padding:11px 13px; display:flex; justify-content:space-between; align-items:center; gap:10px;">
+            <div>
+              <div style="display:flex; align-items:center; gap:6px;">
+                <strong style="color:#ffffff; font-size:12.5px;">${wb.hostname}</strong>
+                <code style="color:var(--iu-bronze); font-size:10.5px;">${wb.serial}</code>
+                <span class="badge ${wb.node_color}" style="font-size:9px; padding:1px 6px;">${wb.node_color !== "b-red" ? "ONLINE" : "OFFLINE"}</span>
+              </div>
+              <div style="color:#10b981; font-weight:800; font-size:12px; margin-top:4px;">${wb.assigned_name}</div>
+              <div style="color:#94a3b8; font-size:10.5px;">${wb.assigned_tier} &middot; <span style="font-family:monospace; color:#38bdf8;">${wb.ts_ip}</span></div>
+              ${wb.pending_allocation ? `<div style="color:#fbbf24; font-size:10px; margin-top:3px;">⏳ Awaiting user confirm: <strong>${wb.pending_allocation.assigned_name}</strong></div>` : ""}
+            </div>
+            <button type="button" onclick="openRootAllocModal('${wb.hostname}', '${wb.serial}', '${wb.username || ""}', '${wb.assigned_tier || ""}')" class="btn btn-sm" style="background:#0f172a; color:#38bdf8; border:1px solid #1e293b; border-radius:6px; padding:6px 10px; font-size:11px; font-weight:800; cursor:pointer; white-space:nowrap;">
+              ✎ Amend
+            </button>
+          </div>
+        `).join("");
+      }
+
+      tbody.innerHTML = d.workstations.map(wb => {
+        const signedIn = wb.signed_in_user && wb.signed_in_user !== "—"
+          ? `<strong style="color:#10b981;">${wb.signed_in_user}</strong><div style="font-size:10px; color:#38bdf8;">Role: ${wb.signed_in_role || ""}</div>`
+          : `<span style="color:#64748b;">No active session</span>`;
+
+        const loginTs = wb.login_time || "—";
+
+        return `
+          <tr>
+            <td><strong style="color:#ffffff;">${wb.hostname}</strong></td>
+            <td><code style="color:var(--iu-bronze); font-size:11px;">${wb.serial}</code></td>
+            <td><span class="badge ${wb.node_color}">${wb.type}</span></td>
+            <td><span style="font-family:monospace; color:#38bdf8;">${wb.ts_ip}</span></td>
+            <td>
+              <div style="display:flex; align-items:center; gap:6px;">
+                <span class="badge" style="background:${wb.health_bg}; border:1px solid ${wb.health_color}; color:${wb.health_color}; font-weight:900;">
+                  ${wb.health_state}
+                </span>
+                <button type="button" onclick="togglePurgeFlag('${wb.hostname}', ${!wb.purge_flagged})" title="Toggle Purge Flag" style="background:transparent; border:1px solid #334155; color:#94a3b8; border-radius:4px; padding:1px 5px; font-size:9.5px; cursor:pointer;">
+                  ${wb.purge_flagged ? "Unflag" : "Purge"}
+                </button>
+              </div>
+              <div style="font-family:monospace; font-size:10px; color:#cbd5e1; margin-top:3px;">${wb.stats_line}</div>
+            </td>
+            <td>
+              <button type="button" onclick="forceSignOutWs('${wb.hostname}', '${wb.ts_ip}', '${wb.username || ""}')" title="Force Sign-Out Active Operator on ${wb.hostname}" style="background:#2d060e; color:#ff1a4a; border:1px solid #ff1a4a; border-radius:6px; padding:5px 10px; font-size:10.5px; font-weight:800; cursor:pointer; white-space:nowrap;">
+                ⏏ Force Out
+              </button>
+            </td>
+            <td style="font-weight:800; color:${(wb.online && wb.signed_in_user && wb.signed_in_user !== '—') ? '#10b981' : '#ef4444'};">${signedIn}</td>
+            <td style="color:#94a3b8; font-size:11px;">${loginTs}</td>
+            <td>
+              <div style="display:flex; gap:5px; align-items:center;">
+                <button type="button" onclick="wsPowerAction('${wb.hostname}', '${wb.ts_ip}', 'power_on')" title="Power On (Wake-on-LAN)" style="background:#052e16; color:#10b981; border:1px solid #10b981; border-radius:5px; padding:4px 7px; font-size:12px; cursor:pointer;">⚡</button>
+                <button type="button" onclick="wsPowerAction('${wb.hostname}', '${wb.ts_ip}', 'reboot')" title="Reboot Workstation" style="background:#1e1b05; color:#fbbf24; border:1px solid #f59e0b; border-radius:5px; padding:4px 7px; font-size:12px; cursor:pointer;">🔄</button>
+                <button type="button" onclick="wsPowerAction('${wb.hostname}', '${wb.ts_ip}', 'shutdown')" title="Shutdown Workstation" style="background:#2d060e; color:#ff1a4a; border:1px solid #ff1a4a; border-radius:5px; padding:4px 7px; font-size:12px; cursor:pointer;">⏻</button>
+              </div>
+            </td>
+            <td>
+              <label class="switch" style="transform:scale(0.78);" title="Toggle Maintenance Mode for ${wb.hostname}">
+                <input type="checkbox" onchange="rootToggleNodeMaintenance('${wb.hostname}', this.checked)" ${wb.maintenance_locked ? "checked" : ""} />
+                <span class="slider"></span>
+              </label>
+            </td>
+            <td>${wb.online
+              ? `<button type="button" onclick="openNoVncModal('${wb.hostname}', '${wb.ts_ip}', '${(wb.signed_in_user || "").replace(/'/g, "")}')" style="background:#0c2d48; color:#38bdf8; border:1px solid #38bdf8; border-radius:6px; padding:5px 10px; font-size:10.5px; font-weight:800; cursor:pointer; white-space:nowrap;">🖥 LIVE VIEW</button>`
+              : `<span style="color:#475569; font-size:10.5px;">OFFLINE</span>`
+            }</td>
+          </tr>
+        `;
+      }).join("");
+    } catch (err) {
+      console.warn("Fleet bindings poll error:", err);
+    }
+  }
+
+  let _fleetPollBusy = false;
+  setInterval(async () => {
+    if (_fleetPollBusy) return;
+    _fleetPollBusy = true;
+    try { await refreshFleetBindings(); } finally { _fleetPollBusy = false; }
+  }, 1000);
+
+
+  let _allocTargetHost = "";
+  function openRootAllocModal(hostname, serial, username, tier) {
+    _allocTargetHost = hostname;
+    document.getElementById("allocModalHost").textContent = hostname;
+    document.getElementById("allocModalSerial").textContent = serial;
+    const sel = document.getElementById("allocModalUser");
+    if (sel && username) sel.value = username;
+    document.getElementById("allocModalTier").value = tier || "";
+    document.getElementById("rootAllocModal").style.display = "flex";
+  }
+  function closeRootAllocModal() {
+    document.getElementById("rootAllocModal").style.display = "none";
+  }
+  async function submitRootAllocModal() {
+    const username = document.getElementById("allocModalUser").value;
+    const tier = document.getElementById("allocModalTier").value;
+    try {
+      const res = await fetch("/api/v1/root/workstation/allocate", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hostname: _allocTargetHost, username: username, tier: tier })
+      });
+      const d = await res.json();
+      if (d.success) {
+        closeRootAllocModal();
+        await refreshFleetBindings();
+        alert("✓ " + d.message);
+      } else {
+        alert("Allocation error: " + (d.error || "unknown"));
+      }
+    } catch (e) {
+      alert("Network error: " + e.message);
     }
   }
 
@@ -775,5 +1114,345 @@
       }
     } catch(e) {}
   }
+
+
+  async function forceSignOutWs(hostname, tsIp, username) {
+    if (!confirm(`Force sign out active operator on ${hostname}?`)) return;
+    try {
+      const res = await fetch("/api/v1/root/workstation/force-signout", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hostname: hostname, ts_ip: tsIp, username: username })
+      });
+      const d = await res.json();
+      await refreshFleetBindings();
+      alert(d.success ? ("✓ " + d.message) : ("⚠ " + (d.error || "Failed")));
+    } catch (e) {
+      alert("Network error: " + e.message);
+    }
+  }
+
+  async function wsPowerAction(hostname, tsIp, action) {
+    const label = action === "power_on" ? "POWER ON (Wake-on-LAN)" : action.toUpperCase();
+    if (!confirm(`Execute ${label} on ${hostname}?`)) return;
+    try {
+      const res = await fetch("/api/v1/root/workstation/power", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hostname: hostname, ts_ip: tsIp, action: action })
+      });
+      const d = await res.json();
+      alert(d.success ? ("✓ " + d.message) : ("⚠ " + (d.error || "Power command failed")));
+    } catch (e) {
+      alert("Network error: " + e.message);
+    }
+  }
+
+  async function togglePurgeFlag(hostname, flagged) {
+    try {
+      await fetch("/api/v1/root/workstation/purge-flag", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hostname: hostname, flagged: flagged })
+      });
+      await refreshFleetBindings();
+    } catch (e) {}
+  }
+
+  async function refreshWsFaults() {
+    const box = document.getElementById("rootFaultsContainer");
+    const badge = document.getElementById("rootFaultBadge");
+    if (!box) return;
+    try {
+      const res = await fetch("/api/v1/root/workstation/faults", { credentials: "same-origin" });
+      if (!res.ok) return;
+      const d = await res.json();
+      const faults = d.faults || [];
+      if (badge) badge.textContent = `${faults.length} ACTIVE FAULT${faults.length === 1 ? "" : "S"}`;
+      if (!faults.length) {
+        box.innerHTML = '<div style="color:#10b981; font-weight:700;">✓ Zero active workstation hardware, X11, or service faults detected.</div>';
+        return;
+      }
+      box.innerHTML = faults.map(f => `
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; background:#090104; border:1px solid #ff1a4a; border-radius:6px; padding:8px 12px; margin-bottom:6px;">
+          <div>
+            <strong style="color:#ff1a4a; font-family:monospace;">[${f.hostname}]</strong>
+            <span style="color:#ffffff; font-weight:700; margin-left:6px;">${f.message}</span>
+            <span style="color:#94a3b8; font-size:10.5px; margin-left:8px;">${f.timestamp || ""}</span>
+          </div>
+          <div style="display:flex; gap:6px;">
+            ${f.message.includes("HARD_LOCK") ? `<button type="button" onclick="clearWsHardlock('${f.hostname}', '${f.id}')" style="background:#052e16; color:#10b981; border:1px solid #10b981; border-radius:4px; padding:3px 8px; font-size:10px; font-weight:800; cursor:pointer;">🔓 Clear Lock</button>` : ""}
+            <button type="button" onclick="togglePurgeFlag('${f.hostname}', true)" style="background:#7f1d1d; color:#fff; border:1px solid #ef4444; border-radius:4px; padding:3px 8px; font-size:10px; font-weight:800; cursor:pointer;">🔴 Mark Purge</button>
+            <button type="button" onclick="dismissWsFault('${f.id}')" style="background:#0f172a; color:#cbd5e1; border:1px solid #334155; border-radius:4px; padding:3px 8px; font-size:10px; cursor:pointer;">Dismiss</button>
+          </div>
+        </div>
+      `).join("");
+    } catch (e) {}
+  }
+
+
+  async function clearWsHardlock(hostname, fid) {
+    try {
+      const res = await fetch("/api/v1/root/workstation/clear-hardlock", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hostname: hostname, id: fid })
+      });
+      const d = await res.json();
+      alert(d.success ? ("✓ " + d.message) : ("⚠ " + (d.error || "Failed")));
+      await refreshWsFaults();
+    } catch (e) {}
+  }
+
+  async function dismissWsFault(fid) {
+    try {
+      await fetch("/api/v1/root/workstation/faults/dismiss", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: fid })
+      });
+      await refreshWsFaults();
+    } catch (e) {}
+  }
+  refreshWsFaults();
+  setInterval(refreshWsFaults, 5000);
+
+
+  function buildTimelineQueryString() {
+    const qs = new URLSearchParams();
+    const uid = document.getElementById("timelineUserFilter")?.value || "";
+    const host = document.getElementById("timelineHostFilter")?.value || "";
+    const evType = document.getElementById("timelineEventFilter")?.value || "";
+    const dFrom = document.getElementById("timelineDateFrom")?.value || "";
+    const dTo = document.getElementById("timelineDateTo")?.value || "";
+    const search = (document.getElementById("timelineSearchInput")?.value || "").trim();
+    if (uid) qs.set("user_id", uid);
+    if (host) qs.set("hostname", host);
+    if (evType) qs.set("event_type", evType);
+    if (dFrom) qs.set("date_from", dFrom);
+    if (dTo) qs.set("date_to", dTo);
+    if (search) qs.set("search", search);
+    return qs.toString();
+  }
+
+  function exportChronologicalCsv() {
+    const q = buildTimelineQueryString();
+    window.location.href = "/api/v1/root/activity-timeline.csv" + (q ? "?" + q : "");
+  }
+
+  async function refreshChronologicalTimeline() {
+    const body = document.getElementById("chronTimelineBody");
+    if (!body) return;
+    const q = buildTimelineQueryString();
+    try {
+      const res = await fetch("/api/v1/root/activity-timeline" + (q ? "?" + q : ""), { credentials: "same-origin" });
+      if (!res.ok) return;
+      const d = await res.json();
+      if (!d.events || !d.events.length) {
+        body.innerHTML = '<tr><td colspan="4" style="color:#64748b; text-align:center; padding:14px;">No operator activity matches the selected filters.</td></tr>';
+        return;
+      }
+      body.innerHTML = d.events.map(ev => {
+        const badgeColor = ev.action === "WINDOW_FOCUS" ? "#38bdf8" : (ev.action.includes("LOCK") || ev.action.includes("SECURITY") || ev.action.includes("SIGNOUT") ? "#ff1a4a" : "#10b981");
+        return `
+          <tr>
+            <td><strong style="color:#fff;">${ev.full_name}</strong> <span style="color:#94a3b8; font-size:10.5px;">${ev.username}</span></td>
+            <td><span class="badge" style="background:#000; border:1px solid var(--iu-bronze); color:var(--iu-bronze);">${ev.role}</span></td>
+            <td><span class="badge" style="background:#000; border:1px solid ${badgeColor}; color:${badgeColor};">${ev.action}</span></td>
+            <td style="font-family:monospace; font-size:11.5px; color:#e2e8f0;">${ev.details}</td>
+          </tr>
+        `;
+      }).join("");
+    } catch (e) {}
+  }
+  refreshChronologicalTimeline();
+  setInterval(refreshChronologicalTimeline, 5000);
+
 </script>
+
+<!-- EMBEDDED NOVNC LIVE VIEW MODAL (x11vnc + websockify over Tailscale) -->
+<div id="noVncModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.92); z-index:10050; flex-direction:column;">
+  <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 18px; background:#020617; border-bottom:1px solid #38bdf8;">
+    <div style="display:flex; align-items:center; gap:12px;">
+      <span style="color:#38bdf8; font-weight:900; font-size:14px;">🖥 LIVE WORKSTATION SCREEN (x11vnc / noVNC)</span>
+      <span id="noVncTitle" style="color:#fff; font-family:monospace; font-size:12px; background:#0f172a; padding:3px 10px; border-radius:6px; border:1px solid #1e293b;"></span>
+    </div>
+    <div style="display:flex; gap:10px; align-items:center;">
+      <div style="display:flex; align-items:center; gap:6px; background:#0f172a; border:1px solid #10b981; border-radius:6px; padding:3px 10px;">
+        <span style="color:#10b981; font-size:11px; font-weight:900;">🔊 LISTEN LIVE:</span>
+        <audio id="rfNoVncAudio" controls autoplay style="height:24px; width:200px;"></audio>
+      </div>
+      <label style="color:#94a3b8; font-size:11px; display:flex; align-items:center; gap:5px; cursor:pointer;">
+        <input type="checkbox" id="noVncViewOnly" onchange="reloadNoVncFrame()" /> View-Only
+      </label>
+      <button type="button" onclick="closeNoVncModal()" style="background:#7f1d1d; color:#fff; border:1px solid #ef4444; border-radius:6px; padding:5px 12px; font-size:11px; font-weight:800; cursor:pointer;">✕ CLOSE VIEWER</button>
+    </div>
+  </div>
+  <iframe id="noVncFrame" src="about:blank" style="flex:1; width:100%; border:none; background:#000;"></iframe>
+</div>
+<script>
+  let _noVncCur = { host: "", ip: "", user: "" };
+  function openNoVncModal(host, ip, user) {
+    if (!ip || !ip.startsWith("100.")) {
+      alert("Station has no active Tailscale IP.");
+      return;
+    }
+    _noVncCur = { host, ip, user };
+    document.getElementById("noVncTitle").textContent = `${host} (${ip}) ${user && user !== "—" ? "· " + user : ""}`;
+    document.getElementById("noVncModal").style.display = "flex";
+    const rfAud = document.getElementById("rfNoVncAudio");
+    if (rfAud) { rfAud.src = `/novnc-audio/${ip}?t=${Date.now()}`; rfAud.play().catch(() => {}); }
+    reloadNoVncFrame();
+  }
+  function reloadNoVncFrame() {
+    const viewOnly = document.getElementById("noVncViewOnly")?.checked ? "true" : "false";
+    const path = encodeURIComponent(`novnc-ws/${_noVncCur.ip}`);
+    document.getElementById("noVncFrame").src = `/novnc/vnc_lite.html?autoconnect=true&resize=scale&view_only=${viewOnly}&path=${path}`;
+  }
+  function closeNoVncModal() {
+    const rfAud = document.getElementById("rfNoVncAudio"); if (rfAud) { rfAud.pause(); rfAud.src = ""; }
+    document.getElementById("noVncFrame").src = "about:blank";
+    document.getElementById("noVncModal").style.display = "none";
+  }
+</script>
+
 {% endblock %}
+
+
+<script>
+const IU_GW_KEYS = [
+  "gw_whatsapp", "gw_datanamix", "gw_idocs", "gw_finwise",
+  "gw_creditors", "gw_outlook", "gw_onemobile", "gw_nupay",
+  "gw_payflow", "gw_dhs", "gw_storj", "gw_clearway"
+];
+const CURRENT_USER_ROLE = "{{ current_user.role if current_user else '' }}";
+const CURRENT_USERNAME = "{{ current_user.username if current_user else '' }}";
+
+function iuSyncGatewayCustomizerUI(hideUnchecked) {
+  const rows = document.querySelectorAll('.iu-gw-row');
+  const badgeWrap = document.getElementById('iuActiveGatewaysBadges');
+  const revealBtn = document.getElementById('iuToggleHiddenGwBtn');
+  if (badgeWrap) badgeWrap.innerHTML = '';
+  let allowedCount = 0;
+  let hiddenCount = 0;
+
+  const scope = document.querySelector('input[name="customScope"]:checked')?.value || 'ROLE';
+  const target = (scope === 'ROLE')
+    ? document.getElementById('customRoleTarget')?.value
+    : document.getElementById('customUserTarget')?.value;
+  const appliesToMe = (scope === 'ROLE' && target === CURRENT_USER_ROLE) || (scope === 'USER' && target === CURRENT_USERNAME);
+
+  rows.forEach(row => {
+    const cb = row.querySelector('input[type="checkbox"]');
+    const pill = row.querySelector('.iu-gw-allowed-pill');
+    const label = row.getAttribute('data-gw-label') || '';
+    const gwId = row.getAttribute('data-gw-row') || '';
+    const isAllowed = !!(cb && cb.checked);
+
+    if (isAllowed) {
+      allowedCount++;
+      row.style.display = 'flex';
+      row.style.borderColor = 'rgba(16,185,129,0.55)';
+      row.style.background = 'rgba(16,185,129,0.10)';
+      if (pill) {
+        pill.style.display = 'inline-block';
+        pill.textContent = '✓ ALLOWED';
+      }
+      if (badgeWrap) {
+        const b = document.createElement('span');
+        b.style.cssText = 'display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:999px; font-size:10px; font-weight:800; background:rgba(16,185,129,0.18); color:#10b981; border:1px solid rgba(16,185,129,0.5);';
+        b.textContent = '✓ ' + label;
+        badgeWrap.appendChild(b);
+      }
+    } else {
+      if (pill) pill.style.display = 'none';
+      if (hideUnchecked) {
+        row.style.display = 'none';
+        hiddenCount++;
+      } else {
+        row.style.display = 'flex';
+        row.style.borderColor = 'rgba(148,163,184,0.15)';
+        row.style.background = 'rgba(2,6,18,0.6)';
+      }
+    }
+
+    if (appliesToMe) {
+      const sbLink = document.querySelector(`[data-gateway-key="${gwId}"]`);
+      if (sbLink) sbLink.style.display = isAllowed ? '' : 'none';
+    }
+  });
+
+  if (revealBtn) {
+    revealBtn.style.display = hiddenCount > 0 ? 'inline-block' : 'none';
+    if (hiddenCount > 0) revealBtn.textContent = `+ Show ${hiddenCount} Hidden`;
+  }
+
+  if (badgeWrap && allowedCount === 0) {
+    badgeWrap.innerHTML = '<span style="font-size:10.5px; color:#f87171; font-weight:700;">No external gateways allowed (all hidden).</span>';
+  }
+}
+
+function iuRevealHiddenGateways() {
+  iuSyncGatewayCustomizerUI(false);
+}
+
+async function iuLoadTargetGatewayPrefs() {
+  const scope = document.querySelector('input[name="customScope"]:checked')?.value || 'ROLE';
+  const target = (scope === 'ROLE')
+    ? document.getElementById('customRoleTarget')?.value
+    : document.getElementById('customUserTarget')?.value;
+  if (!target) return;
+
+  try {
+    const res = await fetch(`/api/v1/root/role_user_style?scope=${encodeURIComponent(scope)}&target=${encodeURIComponent(target)}`, {
+      credentials: 'same-origin',
+      cache: 'no-store'
+    });
+    if (!res.ok) return;
+    const d = await res.json();
+    if (!d.success || !d.prefs) return;
+
+    if (d.prefs.font && document.getElementById('customFont')) {
+      document.getElementById('customFont').value = d.prefs.font;
+    }
+    if (d.prefs.color) {
+      if (document.getElementById('customColorHex')) document.getElementById('customColorHex').value = d.prefs.color;
+      if (document.getElementById('customColorPicker')) document.getElementById('customColorPicker').value = d.prefs.color;
+    }
+
+    IU_GW_KEYS.forEach(k => {
+      const cb = document.getElementById(k);
+      if (cb) cb.checked = (String(d.prefs[k] ?? '1') === '1');
+    });
+
+    // If saved config exists, immediately hide disallowed gateways; otherwise show all toggles ready to configure
+    iuSyncGatewayCustomizerUI(Boolean(d.has_saved));
+  } catch (e) {
+    console.warn('Failed to load gateway prefs:', e);
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  if (typeof window.rootSaveStylePref === 'function') {
+    const _origSave = window.rootSaveStylePref;
+    window.rootSaveStylePref = async function(...args) {
+      const res = await _origSave.apply(this, args);
+      iuSyncGatewayCustomizerUI(true);
+      return res;
+    };
+  }
+  ['customRoleTarget', 'customUserTarget'].forEach(selId => {
+    const el = document.getElementById(selId);
+    if (el) el.addEventListener('change', iuLoadTargetGatewayPrefs);
+  });
+  document.querySelectorAll('input[name="customScope"]').forEach(r => {
+    r.addEventListener('change', iuLoadTargetGatewayPrefs);
+  });
+  iuLoadTargetGatewayPrefs();
+});
+</script>

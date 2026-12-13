@@ -613,21 +613,27 @@
           <span>Directors &amp; Telemetry</span><span class="badge b-green">SU</span>
         </a>
       {% endif %}
+        <div class="nav-label">External Gateways ({{ active_entity }})</div>
+        <div id="iuSidebarGatewaysGrid" class="dock-grid" style="display:flex; flex-direction:column; gap:6px;">
+          <a href="{{ config.get('whatsapp_url', 'https://web.whatsapp.com') }}" target="iu_win_whatsapp" onclick="return iuOpenGatewayTab(this.href, 'whatsapp')" class="dock-btn" data-gateway-key="gw_whatsapp" style="border-color:#10b981; color:#34d399; {% if effective_style.get('gw_whatsapp', '1') != '1' %}display:none;{% endif %}">WHATSAPP WEB</a>
+          <a href="{{ config.get('datanamix_url', 'https://datanamix.co.za/') }}" target="iu_win_datanamix" onclick="return iuOpenGatewayTab(this.href, 'datanamix')" class="dock-btn" data-gateway-key="gw_datanamix" style="border-color:#0088ff; color:#0088ff; {% if effective_style.get('gw_datanamix', '1') != '1' %}display:none;{% endif %}">DATANAMIX BUREAU</a>
+          <a href="{{ config.get('idocs_url', 'https://www.idocs.co.za/') }}" target="iu_win_idocs" onclick="return iuOpenGatewayTab(this.href, 'idocs')" class="dock-btn" data-gateway-key="gw_idocs" style="border-color:#0088ff; color:#0088ff; {% if effective_style.get('gw_idocs', '1') != '1' %}display:none;{% endif %}">iDOCS VERIFICATION</a>
+          <a href="{{ config.get('finwise_url', 'https://app.finwise.co.za/') }}" target="iu_win_finwise" onclick="return iuOpenGatewayTab(this.href, 'finwise')" class="dock-btn" data-gateway-key="gw_finwise" style="border-color:#0088ff; color:#0088ff; {% if effective_style.get('gw_finwise', '1') != '1' %}display:none;{% endif %}">FINWISE PORTAL</a>
+          <a href="javascript:void(0)" onclick="openCreditorModal()" class="dock-btn" data-gateway-key="gw_creditors" style="border-color:#0088ff; color:#0088ff; {% if effective_style.get('gw_creditors', '1') != '1' %}display:none;{% endif %}">CREDITORS DIRECT</a>
+          <a href="{{ config.get('outlook_url', 'https://outlook.office.com/') }}" target="iu_win_outlook" onclick="return iuOpenGatewayTab(this.href, 'outlook')" class="dock-btn" data-gateway-key="gw_outlook" style="border-color:#0088ff; color:#0088ff; {% if effective_style.get('gw_outlook', '1') != '1' %}display:none;{% endif %}">MS OUTLOOK / WEBMAIL</a>
+          <a href="{{ config.get('airtime_url', 'https://www.onemobile.co.za/') }}" target="iu_win_onemobile" onclick="return iuOpenGatewayTab(this.href, 'onemobile')" class="dock-btn" data-gateway-key="gw_onemobile" style="border-color:#0088ff; color:#0088ff; {% if effective_style.get('gw_onemobile', '1') != '1' %}display:none;{% endif %}">ONE MOBILE AIRTIME</a>
+          <a href="{{ config.get('nupay_url', 'https://www.nupay.co.za/') }}" target="iu_win_nupay" onclick="return iuOpenGatewayTab(this.href, 'nupay')" class="dock-btn" data-gateway-key="gw_nupay" style="border-color:#0088ff; color:#0088ff; {% if effective_style.get('gw_nupay', '1') != '1' %}display:none;{% endif %}">NUPAY PDA DEBICHECK</a>
+          <a href="{{ config.get('payflo_url', 'https://www.payflow.co.za/') }}" target="iu_win_payflo" onclick="return iuOpenGatewayTab(this.href, 'payflow')" class="dock-btn" data-gateway-key="gw_payflow" style="border-color:#0088ff; color:#0088ff; {% if effective_style.get('gw_payflow', '1') != '1' %}display:none;{% endif %}">PAYFLOW MEDIATION</a>
+          <a href="{{ config.get('dhs_url', 'https://www.ncr.org.za/') }}" target="iu_win_dhs" onclick="return iuOpenGatewayTab(this.href, 'dhs')" class="dock-btn" data-gateway-key="gw_dhs" style="border-color:#0088ff; color:#0088ff; {% if effective_style.get('gw_dhs', '1') != '1' %}display:none;{% endif %}">DHS NCR PORTAL</a>
+          <a href="{{ config.get('storj_url', 'https://us1.storj.io/') }}" target="iu_win_storj" onclick="return iuOpenGatewayTab(this.href, 'storj')" class="dock-btn" data-gateway-key="gw_storj" style="border-color:#38bdf8; color:#38bdf8; {% if effective_style.get('gw_storj', '1') != '1' %}display:none;{% endif %}">STORJ S3 QA VAULT</a>
+          <a href="{{ url_for('clearway_view') }}" target="iu_win_clearway" onclick="return iuOpenGatewayTab(this.href, 'clearway')" class="dock-btn" data-gateway-key="gw_clearway" style="border-color:#06d6a0; color:#06d6a0; {% if effective_style.get('gw_clearway', '1') != '1' %}display:none;{% endif %}">CLEARWAY SUITE</a>
+        </div>
+        <div id="iu-sidebar-tab-guide" style="margin:8px 0 10px; padding:7px 9px; background:rgba(0,136,255,0.08); border:1px dashed rgba(0,136,255,0.45); border-radius:7px; font-size:10px; line-height:1.45; color:#94a3b8;">
+          <strong style="color:#38bdf8;">💡 Tab Switch Guide:</strong> Click any gateway above to open it in a browser tab. Press <kbd style="background:#020612; border:1px solid #1e293b; border-radius:3px; padding:1px 4px; color:#fff;">Ctrl+Tab</kbd> or <kbd style="background:#020612; border:1px solid #1e293b; border-radius:3px; padding:1px 4px; color:#fff;">F2</kbd> (or click the browser tabs at the top) to switch between CRM and external portals.
+        </div>
+</div>
 
-      <div class="nav-label">External Gateways ({{ active_entity }})</div>
-      <div class="dock-grid" style="display:flex; flex-direction:column; gap:6px;">
-        <a href="{{ config.get('whatsapp_url', 'https://web.whatsapp.com') }}" target="iu_win_whatsapp" onclick="return iuOpenGatewayTab(this.href, 'whatsapp')" class="dock-btn" style="border-color:#10b981; color:#34d399;">WHATSAPP</a>
-        <a href="{{ config.get('datanamix_url', 'https://datanamix.co.za/') }}" target="iu_win_datanamix" onclick="return iuOpenGatewayTab(this.href, 'datanamix')" class="dock-btn" style="border-color:#0088ff; color:#0088ff;">DATANAMIX</a>
-        <a href="{{ config.get('idocs_url', 'https://www.idocs.co.za/') }}" target="iu_win_idocs" onclick="return iuOpenGatewayTab(this.href, 'idocs')" class="dock-btn" style="border-color:#0088ff; color:#0088ff;">iDOCS</a>
-        {% if current_user.role != 'LEAD_GEN' %}
-          <a href="https://app.finwise.co.za/" target="iu_win_finwise" onclick="return iuOpenGatewayTab(this.href, 'finwise')" class="dock-btn" style="border-color:#0088ff; color:#0088ff;">FINWISE</a>
-          <a href="javascript:void(0)" onclick="openCreditorModal()" class="dock-btn" style="border-color:#0088ff; color:#0088ff;">CREDITORS</a>
-          <a href="https://outlook.office.com/" target="iu_win_outlook" onclick="return iuOpenGatewayTab(this.href, 'outlook')" class="dock-btn" style="border-color:#0088ff; color:#0088ff;">OUTLOOK</a>
-        {% endif %}
-      </div>
-    </div>
-
-      {% if current_user.role in ['FLOOR_MANAGER', 'DIRECTORS', 'ROOT'] %}
+      {% if current_user.role in ['DIRECTORS', 'ROOT'] %}
         <div class="nav-label" style="color:#0088ff; margin-top:14px; letter-spacing:1px;">REMOTE SCREEN MONITORS</div>
         <div style="display:flex; flex-direction:column; gap:6px; margin-top:4px;">
           <button type="button" onclick="openRemoteScreensModal('DESKTOPS')" class="nav-link" style="width:100%; border:1px solid rgba(0, 136, 255,0.4); background:rgba(0, 136, 255,0.08); color:#0088ff; font-weight:800; cursor:pointer;">
@@ -692,60 +698,7 @@
       </div>
     </header>
 
-    <!-- WORKSPACE SCREEN SWITCHER BAR & GATEWAYS -->
-    <div id="workspace-screen-switcher" style="display:flex; align-items:center; gap:8px; overflow-x:auto; padding:8px 22px; background:#000208; border-bottom:1px solid rgba(0, 136, 255, 0.28); box-shadow:0 4px 15px rgba(0,0,0,0.8);">
-      <span style="font-size:10px; font-weight:800; color:#0088ff; text-transform:uppercase; letter-spacing:1px; white-space:nowrap; margin-right:4px;">SCREENS:</span>
-      {% if current_user.role in ['LEAD_GEN', 'FLOOR_MANAGER', 'DIRECTORS', 'ROOT'] %}
-        <a href="{{ url_for('lead_gen_view') }}" class="screen-tab {% if request.endpoint == 'lead_gen_view' %}active{% endif %}">Junior Consultant</a>
-      {% endif %}
-      {% if current_user.role in ['CLOSER', 'FLOOR_MANAGER', 'DIRECTORS', 'ROOT'] %}
-        <a href="{{ url_for('closer_view') }}" class="screen-tab {% if request.endpoint == 'closer_view' %}active{% endif %}">Senior Consultant</a>
-      {% endif %}
-      {% if current_user.role in ['FLOOR_MANAGER', 'DIRECTORS', 'HR', 'ROOT'] %}
-        <a href="{{ url_for('floor_manager_view') }}" class="screen-tab {% if request.endpoint == 'floor_manager_view' %}active{% endif %}">Floor Manager</a>
-      {% endif %}
-      {% if current_user.role in ['CRM1', 'CRM2', 'CRM3', 'CRM_FINAL', 'CWS_ADMIN', 'FLOOR_MANAGER', 'DIRECTORS', 'ROOT'] %}
-        <a href="{{ url_for('crm_master_view') }}" class="screen-tab {% if request.endpoint in ['crm_master_view', 'crm1_view', 'crm2_view', 'crm3_view', 'crm_final_view'] %}active{% endif %}">CRM Master Suite</a>
-      {% endif %}
-      {% if current_user.role in ['CWS_ADMIN', 'CRM_FINAL', 'FLOOR_MANAGER', 'FINANCE', 'DIRECTORS', 'ROOT'] %}
-        <a href="{{ url_for('clearway_view') }}" class="screen-tab {% if request.endpoint == 'clearway_view' %}active{% endif %}">ClearWay</a>
-      {% endif %}
-      {% if has_assigned_tickets or current_user.role in ['FLOOR_MANAGER', 'DIRECTORS', 'ROOT'] %}
-        <a href="{{ url_for('tickets_view') }}" class="screen-tab {% if request.endpoint == 'tickets_view' %}active{% endif %}">Tickets</a>
-      {% endif %}
-      {% if current_user.role in ['FINANCE', 'CRM_FINAL', 'DIRECTORS', 'ROOT'] %}
-        <a href="{{ url_for('finance_view') }}" class="screen-tab {% if request.endpoint == 'finance_view' %}active{% endif %}">Finance</a>
-      {% endif %}
-      {% if current_user.role in ['HR', 'DIRECTORS', 'ROOT'] %}
-        <a href="{{ url_for('hr_view') }}" class="screen-tab {% if request.endpoint == 'hr_view' %}active{% endif %}">HR &amp; Roster</a>
-      {% endif %}
-      {% if current_user.role in ['HR', 'FINANCE', 'DIRECTORS', 'ROOT'] %}
-        <a href="{{ url_for('payroll_view') }}" class="screen-tab {% if request.endpoint == 'payroll_view' %}active{% endif %}">Payroll</a>
-      {% endif %}
-      {% if current_user.role in ['DIRECTORS', 'ROOT'] %}
-        <a href="{{ url_for('directors_view') }}" class="screen-tab {% if request.endpoint == 'directors_view' %}active{% endif %}">Directors</a>
-        <a href="{{ url_for('page_wallboard') }}" class="screen-tab {% if request.endpoint == 'page_wallboard' %}active{% endif %}">Wallboard</a>
-      {% endif %}
-
-      <span style="color:rgba(0, 136, 255, 0.35); margin: 0 4px;">|</span>
-
-      <!-- EXTERNAL GATEWAYS (CUSTOM FOR USER ROLE WITH TAB CYCLER) -->
-      <span style="font-size:10px; font-weight:800; color:#0088ff; text-transform:uppercase; letter-spacing:1px; white-space:nowrap; margin-right:4px;">GATEWAYS:</span>
-      <a href="{{ config.get('whatsapp_url', 'https://web.whatsapp.com') }}" target="iu_win_whatsapp" onclick="return iuOpenGatewayTab(this.href, 'whatsapp')" class="screen-tab" style="color:#10b981; border-color:rgba(16,185,129,0.4);">WhatsApp</a>
-      <a href="{{ config.get('datanamix_url', 'https://datanamix.co.za/') }}" target="iu_win_datanamix" onclick="return iuOpenGatewayTab(this.href, 'datanamix')" class="screen-tab">Datanamix</a>
-      <a href="{{ config.get('idocs_url', 'https://www.idocs.co.za/') }}" target="iu_win_idocs" onclick="return iuOpenGatewayTab(this.href, 'idocs')" class="screen-tab">iDocs</a>
-      {% if current_user.role != 'LEAD_GEN' %}
-        <a href="https://app.finwise.co.za/" target="iu_win_finwise" onclick="return iuOpenGatewayTab(this.href, 'finwise')" class="screen-tab">Finwise</a>
-        <a href="javascript:void(0)" onclick="openCreditorModal()" class="screen-tab">Creditors</a>
-        <a href="https://outlook.office.com/" target="iu_win_outlook" onclick="return iuOpenGatewayTab(this.href, 'outlook')" class="screen-tab">Outlook</a>
-      {% endif %}
-
-      <!-- Active Gateway Tab Cycler & Keyboard Shortcut -->
-      <div id="iu-active-tab-cycler" style="display:none; align-items:center; gap:6px; margin-left:8px;"></div>
-      <span style="font-size:9.5px; color:#64748b; margin-left:auto; white-space:nowrap;">⌨️ Cycle Open Tabs: <strong style="color:#0088ff;">Ctrl + Tab</strong> or <strong style="color:#0088ff;">F2</strong></span>
-    </div>
-
-    <div class="content">
+<div class="content">
       {% with messages = get_flashed_messages(with_categories=true) %}
         {% for category, msg in messages %}
           <div class="flash flash-{{ category }}">{{ msg }}</div>
@@ -2068,7 +2021,7 @@ document.addEventListener("DOMContentLoaded", function() {
         <h3 id="remoteModalTitle" style="color:#0088ff; font-size:18px; font-weight:900; margin:0; display:flex; align-items:center; gap:8px;">
           🖥️ Remote Screen Monitors
         </h3>
-        <p id="remoteModalSubtitle" style="color:#94a3b8; font-size:12px; margin:4px 0 0;">Authorized Live Screen Viewing via Internal RustDesk</p>
+        <p id="remoteModalSubtitle" style="color:#94a3b8; font-size:12px; margin:4px 0 0;">Authorized Live Screen Viewing via Internal x11vnc / noVNC</p>
       </div>
       <div style="display:flex; gap:8px; align-items:center;">
         <div id="remoteModalTabs" style="display:none; gap:6px;">
@@ -2126,11 +2079,11 @@ document.addEventListener("DOMContentLoaded", function() {
       try {
         const res = await fetch('/api/v1/remote_screens');
         if (res.status === 403) {
-          alert('Access Denied: Junior Consultants and Senior Consultants are strictly prohibited from RustDesk remote viewing.');
+          alert('Access Denied: Junior Consultants and Senior Consultants are strictly prohibited from remote screen viewing.');
           closeAllOverlays();
           return;
         }
-        if (!res.ok) throw new Error('Authorization required');
+        if (!res.ok) throw new Error('HTTP ' + res.status + ' loading remote screens');
         remoteScreensData = await res.json();
 
         document.getElementById('remoteScreensLoading').style.display = 'none';
@@ -2324,13 +2277,16 @@ document.addEventListener("DOMContentLoaded", function() {
         card.onmouseenter = () => card.style.borderColor = '#38bdf8';
         card.onmouseleave = () => card.style.borderColor = '#1e293b';
 
-        const isLive = item.online && item.is_logged_in;
-        const statusBadge = isLive 
-          ? '<span style="color:#10b981; font-weight:800; font-size:10px;">🟢 SIGNED IN &amp; LIVE</span>'
-          : '<span style="color:#ef4444; font-weight:800; font-size:10px;">🔴 USER LOGGED OUT</span>';
+        const userAndWsOnline = Boolean(item.online && item.is_logged_in);
+        const userColor = userAndWsOnline ? '#10b981' : '#ef4444';
+        const statusBadge = item.online
+          ? (item.is_logged_in
+              ? '<span style="color:#10b981; font-weight:800; font-size:10px;">🟢 ONLINE &amp; SIGNED IN</span>'
+              : '<span style="color:#38bdf8; font-weight:800; font-size:10px;">🔵 ONLINE · NO USER LOGGED IN</span>')
+          : '<span style="color:#ef4444; font-weight:800; font-size:10px;">🔴 OFFLINE</span>';
 
-        const offlineNotice = (!item.online || !item.is_logged_in)
-          ? '<div style="background:rgba(239,68,68,0.12); border:1px solid #ef4444; border-radius:6px; padding:6px 8px; margin:6px 0; font-size:10px; color:#fca5a5; font-weight:700; line-height:1.3;">⚠️ Connection error: Failed to connect: the target device is offline or does not exist.</div>'
+        const offlineNotice = !item.online
+          ? '<div style="background:rgba(239,68,68,0.12); border:1px solid #ef4444; border-radius:6px; padding:6px 8px; margin:6px 0; font-size:10px; color:#fca5a5; font-weight:700; line-height:1.3;">⚠ Workstation is currently offline on Tailscale.</div>'
           : '';
 
         card.innerHTML = `
@@ -2339,18 +2295,18 @@ document.addEventListener("DOMContentLoaded", function() {
               <strong style="color:#f8fafc; font-size:13px;">${item.clean_name}</strong>
               ${statusBadge}
             </div>
-            <div style="font-size:11.5px; color:#06d6a0; font-weight:800; margin-bottom:2px;">👤 ${item.assigned_user}</div>
+            <div style="font-size:11.5px; color:${userColor}; font-weight:900; margin-bottom:2px;">👤 ${item.assigned_user}</div>
             <div style="font-size:10.5px; color:#38bdf8; font-weight:700; margin-bottom:4px;">Role: ${item.assigned_role || 'Field Operator'}</div>
             ${item.signed_in_user ? '<div style="font-size:10px; color:#10b981; margin-bottom:4px;">Active: ' + item.signed_in_user + '</div>' : ''}
             ${offlineNotice}
-            <div style="font-size:11px; color:#64748b; font-family:monospace; margin-top:2px;">ID: <span style="color:#0088ff; font-weight:700;">${item.rustdesk_id}</span></div>
+            <div style="font-size:11px; color:#64748b; font-family:monospace; margin-top:2px;">MODE: <span style="color:#10b981; font-weight:700;">${item.can_control ? "FULL CONTROL (ROOT)" : "VIEW ONLY"}</span></div>
             <div style="font-size:10.5px; color:#64748b; font-family:monospace;">IP: ${item.ip}</div>
           </div>
           <div style="display:flex; gap:6px; margin-top:6px;">
-            <button type="button" onclick="connectRustDesk('${item.rustdesk_id}', '${item.password}', this)" style="flex:2; background:#2563eb; color:#fff; border:none; border-radius:5px; padding:6px 8px; font-weight:800; font-size:11px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px;">
-              ▶ VIEW SCREEN
+            <button type="button" onclick="connectNoVncScreen('${item.hostname}', '${item.ip}', '${item.signed_in_user || ""}', ${item.can_control ? "true" : "false"})" style="flex:1; background:${item.can_control ? "#0ea5e9" : "#2563eb"}; color:${item.can_control ? "#000" : "#fff"}; border:none; border-radius:5px; padding:7px 8px; font-weight:900; font-size:11px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px;">
+              ${item.can_control ? "⚡ TAKE CONTROL & LISTEN" : "▶ VIEW SCREEN"}
             </button>
-            <button type="button" onclick="copyText('${item.password}', this)" style="flex:1; background:#1e293b; color:#94a3b8; border:1px solid #334155; border-radius:5px; padding:6px 4px; font-size:10px; font-weight:700; cursor:pointer;" title="Copy Access Password">
+            <button type="button" style="display:none;"
               COPY PWD
             </button>
           </div>
@@ -2359,7 +2315,173 @@ document.addEventListener("DOMContentLoaded", function() {
       });
     }
 
-    function connectRustDesk(id, pwd, btn) {
+    let _rootTalkCtx = null, _rootTalkWs = null, _rootTalkStream = null;
+    function stopRootTalk() {
+      if (_rootTalkWs) { try { _rootTalkWs.close(); } catch(e){} _rootTalkWs = null; }
+      if (_rootTalkCtx) { try { _rootTalkCtx.close(); } catch(e){} _rootTalkCtx = null; }
+      if (_rootTalkStream) { _rootTalkStream.getTracks().forEach(t => t.stop()); _rootTalkStream = null; }
+      const btn = document.getElementById('gNoVncTalkBtn');
+      if (btn) { btn.textContent = '🎙️ SPEAK (MUTED TO THEM)'; btn.style.background = '#1e293b'; btn.style.color = '#94a3b8'; }
+    }
+    async function toggleRootTalk(ip) {
+      const btn = document.getElementById('gNoVncTalkBtn');
+      if (_rootTalkWs) { stopRootTalk(); return; }
+      try {
+        // Strictly audio-only; local webcam is NEVER requested
+        _rootTalkStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        _rootTalkWs = new WebSocket(`${proto}//${window.location.host}/novnc-talk/${ip}`);
+        _rootTalkWs.binaryType = 'arraybuffer';
+        _rootTalkCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+        const srcNode = _rootTalkCtx.createMediaStreamSource(_rootTalkStream);
+        const proc = _rootTalkCtx.createScriptProcessor(2048, 1, 1);
+        proc.onaudioprocess = (ev) => {
+          if (!_rootTalkWs || _rootTalkWs.readyState !== 1) return;
+          const f32 = ev.inputBuffer.getChannelData(0);
+          const i16 = new Int16Array(f32.length);
+          for (let i = 0; i < f32.length; i++) {
+            const s = Math.max(-1, Math.min(1, f32[i]));
+            i16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+          }
+          _rootTalkWs.send(i16.buffer);
+        };
+        srcNode.connect(proc);
+        proc.connect(_rootTalkCtx.destination);
+        if (btn) { btn.textContent = '🔴 LIVE VOICE TO OPERATOR'; btn.style.background = '#dc2626'; btn.style.color = '#fff'; }
+      } catch (err) {
+        stopRootTalk();
+        alert('Mic unavailable: ' + err.message);
+      }
+    }
+    function toggleRootCam(ip) {
+      const pip = document.getElementById('gNoVncCamPip');
+      const img = document.getElementById('gNoVncCamImg');
+      const btn = document.getElementById('gNoVncCamBtn');
+      if (!pip || !img) return;
+      if (pip.style.display === 'block') {
+        img.src = '';
+        pip.style.display = 'none';
+        if (btn) { btn.textContent = '📷 VIEW WEBCAM'; btn.style.background = '#1e293b'; btn.style.color = '#38bdf8'; }
+      } else {
+        img.src = `/novnc-cam/${ip}?t=${Date.now()}`;
+        pip.style.display = 'block';
+        if (btn) { btn.textContent = '📷 HIDE WEBCAM'; btn.style.background = '#0ea5e9'; btn.style.color = '#000'; }
+      }
+    }
+    function closeGlobalNoVnc() {
+      stopRootTalk();
+      const a = document.getElementById('gNoVncAudio');
+      if (a) { a.pause(); a.src = ''; }
+      const img = document.getElementById('gNoVncCamImg');
+      const pip = document.getElementById('gNoVncCamPip');
+      if (img) img.src = '';
+      if (pip) pip.style.display = 'none';
+      const fr = document.getElementById('gNoVncFr');
+      if (fr) fr.src = 'about:blank';
+      const m = document.getElementById('globalNoVncOverlay');
+      if (m) m.style.display = 'none';
+    }
+    let _rootAudioUnlockCtx = null;
+    function _unlockRootAudioGesture(audEl) {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) {
+          if (!_rootAudioUnlockCtx) _rootAudioUnlockCtx = new AC();
+          if (_rootAudioUnlockCtx.state === 'suspended') _rootAudioUnlockCtx.resume().catch(() => {});
+        }
+      } catch (e) {}
+      if (audEl) {
+        audEl.muted = false;
+        audEl.volume = 1.0;
+        const p = audEl.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(() => {
+            audEl.controls = true;
+            const retry = () => {
+              audEl.muted = false;
+              audEl.play().catch(() => {});
+              document.removeEventListener('pointerdown', retry, true);
+              document.removeEventListener('keydown', retry, true);
+            };
+            document.addEventListener('pointerdown', retry, true);
+            document.addEventListener('keydown', retry, true);
+          });
+        }
+      }
+    }
+    function _ensureGlobalNoVncModal() {
+      let modal = document.getElementById('globalNoVncOverlay');
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'globalNoVncOverlay';
+        modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.94);z-index:10060;display:none;flex-direction:column;';
+        modal.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 18px;background:#020617;border-bottom:1px solid #38bdf8;gap:10px;flex-wrap:wrap;">
+            <span id="gNoVncLbl" style="color:#38bdf8;font-weight:900;font-size:13px;"></span>
+            <div id="gNoVncRootControls" style="display:none;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div style="display:flex;align-items:center;gap:6px;background:#0f172a;border:1px solid #10b981;border-radius:6px;padding:3px 8px;">
+                <span style="color:#10b981;font-size:10.5px;font-weight:900;">🔊 HEAR:</span>
+                <audio id="gNoVncAudio" controls preload="none" playsinline style="height:22px;width:170px;"></audio>
+              </div>
+              <button type="button" id="gNoVncTalkBtn" style="background:#1e293b;color:#94a3b8;border:1px solid #475569;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:800;cursor:pointer;">🎙️ SPEAK (MUTED TO THEM)</button>
+              <button type="button" id="gNoVncCamBtn" style="background:#1e293b;color:#38bdf8;border:1px solid #38bdf8;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:800;cursor:pointer;">📷 VIEW WEBCAM</button>
+            </div>
+            <button type="button" onclick="closeGlobalNoVnc()" style="background:#7f1d1d;color:#fff;border:1px solid #ef4444;border-radius:6px;padding:5px 12px;font-size:11px;font-weight:800;cursor:pointer;">✕ CLOSE</button>
+          </div>
+          <div style="position:relative;flex:1;display:flex;">
+            <iframe id="gNoVncFr" style="flex:1;width:100%;border:none;background:#000;"></iframe>
+            <div id="gNoVncCamPip" style="display:none;position:absolute;bottom:16px;right:16px;width:300px;background:#020617;border:2px solid #38bdf8;border-radius:8px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,0.85);z-index:10;">
+              <div style="background:#0f172a;color:#38bdf8;font-size:10px;font-weight:900;padding:4px 8px;display:flex;justify-content:space-between;">
+                <span>📷 OPERATOR WEBCAM (LED OFF)</span>
+                <span style="cursor:pointer;color:#ef4444;" onclick="document.getElementById('gNoVncCamBtn').click()">✕</span>
+              </div>
+              <img id="gNoVncCamImg" style="width:100%;display:block;background:#000;" />
+            </div>
+          </div>`;
+        document.body.appendChild(modal);
+      }
+      return modal;
+    }
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', _ensureGlobalNoVncModal);
+    } else {
+      _ensureGlobalNoVncModal();
+    }
+    function connectNoVncScreen(host, ip, user, canControl) {
+      if (!ip || !ip.startsWith('100.')) { alert('Workstation offline or no Tailscale IP.'); return; }
+      const modal = _ensureGlobalNoVncModal();
+      const rc = document.getElementById('gNoVncRootControls');
+      const audEl = document.getElementById('gNoVncAudio');
+      // 1. Trigger audio playback FIRST, synchronously inside the user's click gesture
+      if (canControl && rc && audEl) {
+        rc.style.display = 'flex';
+        audEl.src = `/novnc-audio/${ip}?t=${Date.now()}`;
+        _unlockRootAudioGesture(audEl);
+      } else if (rc && audEl) {
+        rc.style.display = 'none';
+        audEl.pause();
+        audEl.removeAttribute('src');
+      }
+      // 2. Clean up any prior talk/cam state and bind buttons + VNC frame
+      stopRootTalk();
+      const viewOnly = canControl ? 'false' : 'true';
+      const userLabel = user ? '· Signed In: ' + user : '· No User Logged In (Display :0)';
+      document.getElementById('gNoVncLbl').textContent = `${canControl ? '⚡ ROOT FULL CONTROL' : '🖥 DIRECTOR VIEW ONLY'} · ${host} (${ip}) ${userLabel}`;
+      const talkBtn = document.getElementById('gNoVncTalkBtn');
+      const camBtn = document.getElementById('gNoVncCamBtn');
+      const pip = document.getElementById('gNoVncCamPip');
+      const img = document.getElementById('gNoVncCamImg');
+      if (pip) pip.style.display = 'none';
+      if (img) img.src = '';
+      if (canControl) {
+        if (talkBtn) { talkBtn.textContent = '🎙️ SPEAK (MUTED TO THEM)'; talkBtn.style.background = '#1e293b'; talkBtn.style.color = '#94a3b8'; talkBtn.onclick = () => toggleRootTalk(ip); }
+        if (camBtn) { camBtn.textContent = '📷 VIEW WEBCAM'; camBtn.style.background = '#1e293b'; camBtn.style.color = '#38bdf8'; camBtn.onclick = () => toggleRootCam(ip); }
+      }
+      modal.style.display = 'flex';
+      document.getElementById('gNoVncFr').src = `/novnc/vnc_lite.html?autoconnect=true&resize=scale&view_only=${viewOnly}&path=${encodeURIComponent('novnc-ws/' + ip)}`;
+      return;
+    }
+    function _legacyConnectRustDesk(id, pwd, btn) {
       navigator.clipboard.writeText(pwd).catch(() => {});
       if (btn) {
         const orig = btn.innerHTML;
@@ -2369,6 +2491,204 @@ document.addEventListener("DOMContentLoaded", function() {
       window.location.href = 'rustdesk://' + id;
     }
   </script>
+
+
+<!-- WORKSTATION ALLOCATION OPERATOR CONFIRMATION MODAL -->
+<div id="iuWsConfirmModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.88); z-index:999998; align-items:center; justify-content:center; padding:24px;">
+  <div style="max-width:480px; width:100%; background:#020612; border:2px solid #ff1a4a; border-radius:14px; padding:26px; text-align:center; box-shadow:0 0 50px rgba(255,26,74,0.5);">
+    <img src="/static/img/iu_legendary_emblem.png" alt="IU" style="width:68px; height:68px; object-fit:contain; margin-bottom:12px; filter:drop-shadow(0 0 14px #ff1a4a);" />
+    <div style="font-family:'Orbitron',sans-serif; font-size:15px; font-weight:900; color:#ff1a4a; letter-spacing:2px; margin-bottom:8px;">
+      WORKSTATION ALLOCATION ASSIGNMENT
+    </div>
+    <p style="color:#e2e8f0; font-size:13px; line-height:1.55; margin-bottom:16px;">
+      Root Command (<code>root_iu</code>) has assigned workstation <strong id="iuWsConfirmHost" style="color:#38bdf8;"></strong>
+      (<span id="iuWsConfirmTier" style="color:#c27847;"></span>) to <strong id="iuWsConfirmName" style="color:#10b981;"></strong>.
+    </p>
+    <button type="button" id="iuWsConfirmBtn" onclick="iuConfirmWorkstationAlloc()" style="background:linear-gradient(90deg,#8a4f28,#ff1a4a); color:#fff; font-family:'Orbitron',sans-serif; font-size:12px; font-weight:900; letter-spacing:1.5px; border:none; border-radius:8px; padding:12px 24px; cursor:pointer; box-shadow:0 0 20px rgba(255,26,74,0.45);">
+      ✓ CONFIRM &amp; APPLY WORKSTATION ALLOCATION
+    </button>
+  </div>
+</div>
+<script>
+(function() {
+  let _pendingHost = null;
+  async function checkWsAlloc() {
+    try {
+      const r = await fetch("/api/v1/workstation/allocation-check", { credentials: "same-origin" });
+      if (!r.ok) return;
+      const d = await r.json();
+      const modal = document.getElementById("iuWsConfirmModal");
+      if (d.pending && modal) {
+        _pendingHost = d.pending.hostname;
+        document.getElementById("iuWsConfirmHost").textContent = d.pending.hostname;
+        document.getElementById("iuWsConfirmTier").textContent = d.pending.tier || "Assigned Operator";
+        document.getElementById("iuWsConfirmName").textContent = d.pending.assigned_name;
+        modal.style.display = "flex";
+      } else if (modal) {
+        modal.style.display = "none";
+      }
+    } catch (e) {}
+  }
+  window.iuConfirmWorkstationAlloc = async function() {
+    if (!_pendingHost) return;
+    const btn = document.getElementById("iuWsConfirmBtn");
+    if (btn) btn.disabled = true;
+    try {
+      const r = await fetch("/api/v1/workstation/allocation-confirm", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hostname: _pendingHost })
+      });
+      const d = await r.json();
+      if (d.success) {
+        document.getElementById("iuWsConfirmModal").style.display = "none";
+        _pendingHost = null;
+      }
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  };
+  setInterval(checkWsAlloc, 8000);
+  setTimeout(checkWsAlloc, 1500);
+})();
+</script>
+
+<script>
+(function() {
+  async function bindLocalWorkstation() {
+    try {
+      const idRes = await fetch("http://127.0.0.1:8765/identity", { cache: "no-store" });
+      if (!idRes.ok) return;
+      const info = await idRes.json();
+      if (info && info.tailscale_ip) {
+        await fetch("/api/v1/workstation/bind-session", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            hostname: info.hostname || "",
+            tailscale_ip: info.tailscale_ip || ""
+          })
+        });
+      }
+    } catch (e) {}
+  }
+  bindLocalWorkstation();
+  setInterval(bindLocalWorkstation, 8000);
+})();
+</script>
+
+{% if current_user and current_user.username == 'root_iu' %}
+<div id="iuRootGlobalFaultToast" style="display:none; position:fixed; bottom:18px; right:18px; max-width:420px; background:#090104; border:2px solid #ff1a4a; border-radius:10px; padding:14px 16px; z-index:999999; box-shadow:0 0 30px rgba(255,26,74,0.65);">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+    <strong style="color:#ff1a4a; font-family:'Orbitron',sans-serif; font-size:11.5px; letter-spacing:1px;">🚨 ROOT WORKSTATION ALERT</strong>
+    <a href="/root/fleet" style="color:#38bdf8; font-size:11px; font-weight:800; text-decoration:none;">OPEN FLEET &rarr;</a>
+  </div>
+  <div id="iuRootGlobalFaultBody" style="color:#f8fafc; font-size:12px; line-height:1.4;"></div>
+</div>
+<script>
+(function() {
+  async function pollRootGlobalFaults() {
+    try {
+      const r = await fetch("/api/v1/root/workstation/faults", { credentials: "same-origin" });
+      if (!r.ok) return;
+      const d = await r.json();
+      const box = document.getElementById("iuRootGlobalFaultToast");
+      const body = document.getElementById("iuRootGlobalFaultBody");
+      if (d.faults && d.faults.length && box && body) {
+        const top = d.faults[0];
+        body.innerHTML = `<strong style="color:#fbbf24;">${top.hostname}:</strong> ${top.message} <span style="color:#94a3b8; font-size:10.5px;">(${d.faults.length} active)</span>`;
+        box.style.display = "block";
+      } else if (box) {
+        box.style.display = "none";
+      }
+    } catch (e) {}
+  }
+  pollRootGlobalFaults();
+  setInterval(pollRootGlobalFaults, 6000);
+})();
+</script>
+{% endif %}
+
+<!-- CLEARWAYPOINT UNIQUE SOUND & MIC LEVEL ADJUSTMENT BAR -->
+<div id="cwpAudioBar" style="position:fixed; bottom:12px; left:240px; z-index:9990; display:flex; align-items:center; gap:12px; background:linear-gradient(90deg, rgba(2,10,24,0.96) 0%, rgba(7,22,44,0.96) 100%); border:1px solid rgba(56,189,248,0.45); border-radius:999px; padding:6px 14px; box-shadow:0 6px 24px rgba(0,0,0,0.65); backdrop-filter:blur(8px); font-family:inherit;">
+  <div style="display:flex; align-items:center; gap:6px;">
+    <button type="button" id="cwpSpkMuteBtn" onclick="cwpToggleAudioMute('speaker')" title="Mute / Unmute Speaker" style="background:none; border:none; color:#10b981; font-size:14px; cursor:pointer; padding:0;">🔊</button>
+    <input type="range" id="cwpSpkSlider" min="0" max="100" value="85" oninput="cwpSetAudio('speaker', this.value)" style="width:82px; accent-color:#38bdf8; cursor:pointer;" />
+    <span id="cwpSpkPct" style="font-size:10.5px; font-family:monospace; color:#e2e8f0; min-width:30px;">85%</span>
+  </div>
+
+  <div style="width:1px; height:16px; background:rgba(148,163,184,0.25);"></div>
+
+  <div style="display:flex; align-items:center; gap:6px;">
+    <button type="button" id="cwpMicMuteBtn" onclick="cwpToggleAudioMute('mic')" title="Mute / Unmute Microphone" style="background:none; border:none; color:#10b981; font-size:14px; cursor:pointer; padding:0;">🎙️</button>
+    <input type="range" id="cwpMicSlider" min="0" max="100" value="85" oninput="cwpSetAudio('mic', this.value)" style="width:82px; accent-color:#10b981; cursor:pointer;" />
+    <span id="cwpMicPct" style="font-size:10.5px; font-family:monospace; color:#e2e8f0; min-width:30px;">85%</span>
+  </div>
+</div>
+<script>
+  let _cwpAudioState = { speaker: 85, speaker_muted: false, mic: 85, mic_muted: false };
+  let _cwpAudioTimer = null;
+
+  function _renderCwpAudio(st) {
+    _cwpAudioState = st;
+    const spkS = document.getElementById("cwpSpkSlider");
+    const micS = document.getElementById("cwpMicSlider");
+    const spkP = document.getElementById("cwpSpkPct");
+    const micP = document.getElementById("cwpMicPct");
+    const spkB = document.getElementById("cwpSpkMuteBtn");
+    const micB = document.getElementById("cwpMicMuteBtn");
+    if (spkS) spkS.value = Math.min(100, st.speaker ?? 85);
+    if (micS) micS.value = Math.min(100, st.mic ?? 85);
+    if (spkP) spkP.textContent = (st.speaker ?? 85) + "%";
+    if (micP) micP.textContent = (st.mic ?? 85) + "%";
+    if (spkB) { spkB.textContent = st.speaker_muted ? "🔇" : "🔊"; spkB.style.color = st.speaker_muted ? "#ff1a4a" : "#10b981"; }
+    if (micB) { micB.textContent = st.mic_muted ? "🔕" : "🎙️"; micB.style.color = st.mic_muted ? "#ff1a4a" : "#10b981"; }
+  }
+
+  async function cwpSyncAudio() {
+    try {
+      const r = await fetch("http://127.0.0.1:8765/audio");
+      if (r.ok) _renderCwpAudio(await r.json());
+    } catch (e) {}
+  }
+
+  function cwpSetAudio(kind, val) {
+    const pctEl = document.getElementById(kind === "speaker" ? "cwpSpkPct" : "cwpMicPct");
+    if (pctEl) pctEl.textContent = val + "%";
+    clearTimeout(_cwpAudioTimer);
+    _cwpAudioTimer = setTimeout(async () => {
+      try {
+        const body = {};
+        body[kind] = parseInt(val, 10);
+        body[kind + "_muted"] = false;
+        const r = await fetch("http://127.0.0.1:8765/audio", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        });
+        if (r.ok) _renderCwpAudio(await r.json());
+      } catch (e) {}
+    }, 120);
+  }
+
+  async function cwpToggleAudioMute(kind) {
+    try {
+      const body = {};
+      body[kind + "_muted"] = !_cwpAudioState[kind + "_muted"];
+      const r = await fetch("http://127.0.0.1:8765/audio", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      if (r.ok) _renderCwpAudio(await r.json());
+    } catch (e) {}
+  }
+
+  cwpSyncAudio();
+  setInterval(cwpSyncAudio, 15000);
+</script>
 
 </body>
 

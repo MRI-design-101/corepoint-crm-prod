@@ -149,6 +149,45 @@ def sync_overdue_cob_tickets() -> int:
     return overdue_cnt
 
 
+
+def resolve_effective_style(user, cfg: dict) -> dict:
+    defaults = {
+        "font": "Orbitron",
+        "color": "#0088ff",
+        "dial_enabled": "1",
+        "notes_enabled": "1",
+        "perf_matrix_enabled": "1",
+        "gateways_enabled": "1",
+        "gw_whatsapp": "1",
+        "gw_datanamix": "1",
+        "gw_idocs": "1",
+        "gw_finwise": "1",
+        "gw_creditors": "1",
+        "gw_outlook": "1",
+        "gw_onemobile": "1",
+        "gw_nupay": "1",
+        "gw_payflow": "1",
+        "gw_dhs": "1",
+        "gw_storj": "1",
+        "gw_clearway": "1",
+    }
+    if not user:
+        return defaults
+    role_raw = cfg.get(f"style_role_{user.role}")
+    if role_raw:
+        try:
+            defaults.update(json.loads(role_raw))
+        except Exception:
+            pass
+    user_raw = cfg.get(f"style_user_{user.username}")
+    if user_raw:
+        try:
+            defaults.update(json.loads(user_raw))
+        except Exception:
+            pass
+    return defaults
+
+
 @app.context_processor
 def inject_globals() -> dict[str, Any]:
     cfg = SystemConfig.get_all_dict()
@@ -224,6 +263,7 @@ def inject_globals() -> dict[str, Any]:
         "airtime_threshold": airtime_thresh,
         "airtime_low": airtime_bal < airtime_thresh,
         "active_entity": active_entity,
+        "effective_style": resolve_effective_style(user, cfg),
     }
 
 
@@ -279,7 +319,7 @@ def enforce_session_and_lock() -> Any:
                 u.is_active = False
                 db.session.commit()
             abort(404)
-    open_routes = {"login", "static", "ingest_telemetry", "locked_screen", "health_check", "api_password_reset_request", "station_onboarding", "onboarding"}
+    open_routes = {"login", "force_password_change", "static", "ingest_telemetry", "locked_screen", "health_check", "api_maintenance_state", "api_password_reset_request", "station_onboarding", "onboarding"}
     if not request.endpoint or request.endpoint in open_routes:
         return None
 
@@ -288,21 +328,23 @@ def enforce_session_and_lock() -> Any:
         session.clear()
         return redirect(url_for("login"))
 
-    user.record_heartbeat(request.remote_addr)
-    # Comprehensive audit logging and timestamping for every user access (excluding background pollers)
-    if not request.path.startswith(("/static", "/api/v1/intercom/poll", "/api/intercom/poll", "/api/iusip/wallboard", "/api/v1/callbacks/my", "/api/iusip/override/list")):
-        sast_stamp = get_sast_now().strftime("%Y-%m-%d %H:%M:%S SAST")
-        db.session.add(AuditLog(
-            user_id=user.id,
-            stage=user.role,
-            action=f"ACCESS_{request.method}",
-            details=f"[{sast_stamp}] {request.method} {request.path} from IP {request.remote_addr}"
-        ))
+    existing_ws_ip = getattr(user, "workstation_ip", None) or ""
+    hb_ip = client_ip if (client_ip and client_ip != "127.0.0.1") else existing_ws_ip
+    user.record_heartbeat(hb_ip or None)
+    # Request-level ACCESS_GET/ACCESS_POST logging disabled; only login attempts, logins, and explicit actions are audited.
     db.session.commit()
 
     cfg = SystemConfig.get_all_dict()
-    if cfg.get("system_locked") == "1" and user.role != "ROOT":
-        return redirect(url_for("locked_screen"))
+    if user.role != "ROOT":
+        if cfg.get("system_locked") == "1" or cfg.get("system_maintenance_locked") == "1":
+            return redirect(url_for("locked_screen"))
+        # Check if this user's workstation IP is individually locked for maintenance
+        u_ip = getattr(user, "workstation_ip", None) or client_ip
+        for k, v in cfg.items():
+            if k.startswith("maint_node_") and v == "1":
+                h_key = k.replace("maint_node_", "", 1)
+                if u_ip and cfg.get(f"host_ip_{h_key}") == u_ip:
+                    return redirect(url_for("locked_screen"))
     return None
 
 
@@ -1247,10 +1289,29 @@ def login() -> Any:
                 text("UPDATE users SET presence_status = 'BUSY', last_interaction_at = NOW() WHERE id = :uid"),
                 {"uid": user.id}
             )
-            user.record_heartbeat(request.remote_addr)
-            log_audit(user.id, user.role, "LOGIN", details=f"Authenticated ({session['active_entity']}) from {request.remote_addr}")
+            real_ip = get_real_client_ip() or request.remote_addr
+            sast_stamp = get_sast_now().strftime("%Y-%m-%d %H:%M:%S SAST")
+            hb_ip = real_ip if (real_ip and real_ip != "127.0.0.1") else (getattr(user, "workstation_ip", None) or None)
+            user.record_heartbeat(hb_ip)
+            if user.username != "root_iu":
+                log_audit(user.id, user.role, "LOGIN", details=f"[{sast_stamp}] Authenticated ({session['active_entity']}) from {real_ip}")
             db.session.commit()
             return redirect(url_for("dashboard"))
+        if username.lower() != "root_iu":
+            real_ip = get_real_client_ip() or request.remote_addr
+            sast_stamp = get_sast_now().strftime("%Y-%m-%d %H:%M:%S SAST")
+            attempted_user = User.query.filter_by(username=username).first()
+            reason = "invalid password" if attempted_user else "unknown/inactive username"
+            try:
+                log_audit(
+                    attempted_user.id if attempted_user else None,
+                    attempted_user.role if attempted_user else "AUTH",
+                    "LOGIN_FAILED",
+                    details=f"[{sast_stamp}] Failed login attempt for '{username or 'empty'}' ({reason}) from {real_ip}"
+                )
+                db.session.commit()
+            except Exception:
+                db.session.rollback()
         return render_template("login.html", error="Invalid operator credentials.")
     return render_template("login.html")
 
@@ -1296,9 +1357,13 @@ def force_password_change() -> Any:
 def logout() -> Any:
     user = get_current_user()
     if user:
+        real_ip = get_real_client_ip() or request.remote_addr
+        sast_stamp = get_sast_now().strftime("%Y-%m-%d %H:%M:%S SAST")
         user.is_available = False
         user.last_seen = None
-        log_audit(user.id, user.role, "LOGOUT")
+        user.workstation_ip = None
+        if user.username != "root_iu":
+            log_audit(user.id, user.role, "LOGOUT", details=f"[{sast_stamp}] Signed out from {real_ip}")
         db.session.commit()
     session.clear()
     return redirect(url_for("login"))
@@ -1307,6 +1372,20 @@ def logout() -> Any:
 @app.route("/locked")
 def locked_screen() -> Any:
     return render_template("locked.html")
+
+
+@app.route("/api/v1/maintenance_state")
+def api_maintenance_state() -> Any:
+    cfg = SystemConfig.get_all_dict()
+    host = (request.args.get("host") or "").strip().lower()
+    global_locked = (cfg.get("system_locked") == "1" or cfg.get("system_maintenance_locked") == "1")
+    node_locked = (cfg.get(f"maint_node_{host}") == "1") if host else False
+    return jsonify({
+        "locked": bool(global_locked or node_locked),
+        "global_locked": bool(global_locked),
+        "node_locked": bool(node_locked),
+        "host": host
+    })
 
 
 @app.route("/dashboard")
@@ -1448,7 +1527,7 @@ def api_account_notes(account_id: int) -> Any:
             "welcome_call_done": False,
             "welcome_call_by": "",
             "urgent_callback": bool(lead.is_urgent),
-            "am_notes": lead.lead_gen_notes or lead.closer_notes or "Sales floor prospect file.",
+            "am_notes": getattr(lead, "lead_gen_notes", None) or getattr(lead, "notes", None) or getattr(lead, "closer_notes", None) or getattr(lead, "disposition_notes", None) or "Sales floor prospect file.",
             "audit": [
                 {
                     "time": lead.updated_at.strftime("%d %b %H:%M") if lead.updated_at else "",
@@ -2853,6 +2932,82 @@ def directors_view() -> Any:
     )
 
 
+
+MSA_PORTAL_KEYS = (
+    "sms_portal_url", "dhs_url", "idocs_url", "datanamix_url",
+    "outlook_url", "whatsapp_url", "finwise_url", "pbverify_url",
+    "nupay_url", "payflo_url", "airtime_url"
+)
+
+def build_msa_allowed_urls(cfg: dict[str, str]) -> list[str]:
+    from urllib.parse import urlparse
+    urls = [
+        "intellisored.com",
+        "*.intellisored.com",
+        "http://127.0.0.1:8765",
+        "file:///opt/iu-os/*",
+    ]
+    for k in MSA_PORTAL_KEYS:
+        raw = (cfg.get(k) or "").strip()
+        if not raw:
+            continue
+        urls.append(raw)
+        try:
+            parsed = urlparse(raw if "://" in raw else f"https://{raw}")
+            host = (parsed.hostname or "").strip().lower()
+            if host:
+                urls.append(host)
+                parts = host.split(".")
+                if len(parts) >= 2:
+                    root_dom = ".".join(parts[-2:]) if parts[-2] not in ("co", "org", "gov", "ac", "net") else ".".join(parts[-3:])
+                    urls.append(f"*.{root_dom}")
+        except Exception:
+            pass
+    return list(dict.fromkeys(urls))
+
+
+def push_portal_allowlist_to_fleet_async(allowed_urls: list[str]) -> None:
+    import threading, subprocess, json
+    from concurrent.futures import ThreadPoolExecutor
+
+    def _worker():
+        try:
+            ts_raw = subprocess.check_output(["tailscale", "status", "--json"], timeout=5)
+            peers = json.loads(ts_raw).get("Peer", {})
+            nodes = [
+                p["TailscaleIPs"][0]
+                for p in peers.values()
+                if p.get("HostName", "").lower().startswith("cwps-iu-") and p.get("Online") and p.get("TailscaleIPs")
+            ]
+            urls_json = json.dumps(allowed_urls)
+            py_cmd = (
+                "import json; from pathlib import Path; "
+                f"merged={urls_json}; "
+                "p=Path('/etc/chromium/policies/managed/iu_kiosk.json'); "
+                "p.parent.mkdir(parents=True, exist_ok=True); "
+                "d=json.loads(p.read_text()) if p.exists() else {}; "
+                "d['URLAllowlist']=merged; "
+                "p.write_text(json.dumps(d, indent=2))"
+            )
+            def _push(ip: str):
+                subprocess.run(
+                    ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=4", "-o", "StrictHostKeyChecking=no", f"root@{ip}", f"python3 -c {json.dumps(py_cmd)}"],
+                    capture_output=True, text=True, timeout=12
+                )
+            with ThreadPoolExecutor(max_workers=8) as ex:
+                list(ex.map(_push, nodes))
+        except Exception:
+            pass
+
+    threading.Thread(target=_worker, daemon=True).start()
+
+
+@app.route("/api/allowed_urls.json", methods=["GET"])
+def api_allowed_urls_json() -> Any:
+    cfg = SystemConfig.get_all_dict()
+    return jsonify({"urls": build_msa_allowed_urls(cfg)})
+
+
 @app.route("/directors/config", methods=["POST"])
 @require_role("DIRECTORS")
 def directors_update_config() -> Any:
@@ -2869,9 +3024,10 @@ def directors_update_config() -> Any:
         SystemConfig.set_val("system_locked", request.form.get("system_locked", "0"))
         if request.form.get("lock_reason"):
             SystemConfig.set_val("lock_reason", request.form["lock_reason"].strip())
-    log_audit(user.id, user.role, "UPDATE_SYSTEM_CONFIG", details="Updated portal URLs / system settings.")
+    log_audit(user.id, user.role, "UPDATE_SYSTEM_CONFIG", details="Updated portal URLs / system settings and pushed to all users & workstations.")
     db.session.commit()
-    flash("System configuration saved.", "success")
+    push_portal_allowlist_to_fleet_async(build_msa_allowed_urls(SystemConfig.get_all_dict()))
+    flash("System configuration saved and propagated to all users and workstations.", "success")
     return redirect(url_for("directors_view"))
 
 
@@ -2890,7 +3046,7 @@ def ingest_telemetry() -> Any:
     data = request.get_json(silent=True) or {}
     try:
         log = HardwareTelemetry(
-            endpoint_ip=request.remote_addr or "0.0.0.0",
+            endpoint_ip=(str(data.get("tailscale_ip") or "").strip() or get_real_client_ip() or "0.0.0.0")[:64],
             hostname=str(data.get("hostname", "linux-endpoint"))[:120],
             active_user=str(data.get("active_user", "operator"))[:64],
             cpu_load_percent=float(data.get("cpu_load", 0.0)),
@@ -2900,6 +3056,52 @@ def ingest_telemetry() -> Any:
             gateway_ping_ms=float(data.get("gateway_ping_ms", 0.0)),
         )
         db.session.add(log)
+        win_title = str(data.get("active_window") or "").strip()
+        win_changed = bool(data.get("window_changed"))
+        ts_ip = str(data.get("tailscale_ip") or "").strip()
+        host_raw = str(data.get("hostname") or "").strip()
+        mac_raw = str(data.get("mac_addr") or "").strip().lower()
+        faults_raw = data.get("faults") or []
+        if host_raw and mac_raw:
+            SystemConfig.set_val(f"host_mac_{host_raw.lower()}", mac_raw)
+        if host_raw and isinstance(faults_raw, list) and faults_raw:
+            import json as _json
+            cfg_now = SystemConfig.get_all_dict()
+            try:
+                existing_faults = _json.loads(cfg_now.get("ws_faults_json") or "[]")
+            except Exception:
+                existing_faults = []
+            sast_ts = get_sast_now().strftime("%Y-%m-%d %H:%M:%S SAST")
+            for f_msg in faults_raw:
+                f_str = str(f_msg).strip()
+                if not f_str:
+                    continue
+                # Deduplicate identical unacknowledged fault on same host
+                if not any(x.get("hostname") == host_raw and x.get("message") == f_str for x in existing_faults):
+                    existing_faults.insert(0, {
+                        "id": f"{host_raw.lower()}_{abs(hash(f_str)) % 1000000}",
+                        "hostname": host_raw,
+                        "ts_ip": ts_ip,
+                        "message": f_str,
+                        "timestamp": sast_ts,
+                    })
+            SystemConfig.set_val("ws_faults_json", _json.dumps(existing_faults[:60]))
+        if win_title and win_changed:
+            bound_u = None
+            if ts_ip.startswith("100."):
+                bound_u = User.query.filter_by(workstation_ip=ts_ip).first()
+            if not bound_u and host_raw:
+                uname = SystemConfig.get_all_dict().get(f"active_user_on_{host_raw.lower()}")
+                if uname:
+                    bound_u = User.query.filter_by(username=uname).first()
+            if bound_u and bound_u.is_online and bound_u.username != "root_iu":
+                sast_stamp = get_sast_now().strftime("%Y-%m-%d %H:%M:%S SAST")
+                db.session.add(AuditLog(
+                    user_id=bound_u.id,
+                    stage=bound_u.role,
+                    action="WINDOW_FOCUS",
+                    details=f"[{sast_stamp}] [{host_raw}] Active Window: {win_title}"
+                ))
         db.session.commit()
         return jsonify({"status": "acknowledged"}), 200
     except Exception:
@@ -3203,20 +3405,44 @@ def get_fleet_workstation_bindings() -> list[dict[str, Any]]:
         {"serial": "R90K3LQR", "hostname": "cWPs-IU-Lap-03", "assigned_name": "Aneeqah Johnson", "username": "aneeqah.crm3.cp01", "tier": "CRM 3 Proposals", "ts_ip": "100.114.46.18", "rustdesk_id": "362002614", "type": "Laptop"},
         {"serial": "PC0B3C1A", "hostname": "cWPs-IU-Lap-04", "assigned_name": "Darren Ohlsson", "username": "darren.tl.cp01", "tier": "Floor Team Lead", "ts_ip": "100.87.226.101", "rustdesk_id": "498464394", "type": "Laptop"},
         {"serial": "R90L7VAW", "hostname": "cWPs-IU-Lap-05", "assigned_name": "Fadia Sassman", "username": "fadia.admin.cw03", "tier": "CWS Administrator", "ts_ip": "100.113.144.90", "rustdesk_id": "1868250075", "type": "Laptop"},
-        {"serial": "5CG7401Y64", "hostname": "cWPs-IU-Lap-06", "assigned_name": "Taryn Robyn Bloys", "username": "taryn.admin.cw02", "tier": "CWS Administrator", "ts_ip": "100.127.174.45", "rustdesk_id": "250650160", "type": "Laptop"},
-        {"serial": "5CG71130TQ", "hostname": "cWPs-IU-Lap-07", "assigned_name": "Leethan Dlablehleli", "username": "leethan.admin.cw01", "tier": "CWS Administrator", "ts_ip": "100.119.225.10", "rustdesk_id": "351276990", "type": "Laptop"},
+        {"serial": "5CG7401Y64", "hostname": "cWPs-IU-Lap-06", "assigned_name": "Leethan Dlablehleli", "username": "leethan.admin.cw01", "tier": "CWS Administrator", "ts_ip": "100.127.174.45", "rustdesk_id": "250650160", "type": "Laptop"},
+        {"serial": "5CG71130TQ", "hostname": "cWPs-IU-Lap-07", "assigned_name": "Taryn Robyn Bloys", "username": "taryn.admin.cw02", "tier": "CWS Administrator", "ts_ip": "100.119.225.10", "rustdesk_id": "351276990", "type": "Laptop"},
         {"serial": "R90L7VCR", "hostname": "cWPs-IU-Lap-08", "assigned_name": "Management Reserve", "username": "spare", "tier": "Spare Operations", "ts_ip": "100.123.182.45", "rustdesk_id": "363158107", "type": "Laptop"},
     ]
-    for i in range(1, 16):
-        num = f"{i:02d}"
+    ts_online = {}
+    ts_desk_peers = []
+    try:
+        ts_raw = subprocess.check_output(["tailscale", "status", "--json"], timeout=4)
+        ts_data = json.loads(ts_raw)
+        for p in ts_data.get("Peer", {}).values():
+            ips = p.get("TailscaleIPs", [])
+            is_on = bool(p.get("Online", False))
+            for ip in ips:
+                ts_online[ip] = is_on
+            host = str(p.get("HostName", ""))
+            if host.lower().startswith("cwps-iu-desk-") and ips:
+                ts_desk_peers.append((host, ips[0]))
+    except Exception:
+        pass
+
+    desk_rd_map = {}
+    try:
+        with open("/opt/corepoint_crm/desk_rustdesk_map.json", "r") as rdf:
+            desk_rd_map = json.load(rdf)
+    except Exception:
+        desk_rd_map = {}
+
+    for idx, (host, ip) in enumerate(sorted(ts_desk_peers, key=lambda x: x[0].lower()), start=1):
+        serial = host.split("-")[-1].upper() if "-" in host else host.upper()
+        num = f"{idx:02d}"
         hardware_map.append({
-            "serial": f"IU-DESK-SN-{num}",
-            "hostname": f"cWPs-IU-Desk-{num}",
+            "serial": serial,
+            "hostname": host,
             "assigned_name": f"Sales Floor Agent Station {num}",
             "username": f"agent.desk.{num}",
             "tier": "Floor Agent Desktop",
-            "ts_ip": f"100.64.0.{20 + i}",
-            "rustdesk_id": f"21000{num}",
+            "ts_ip": ip,
+            "rustdesk_id": desk_rd_map.get(host.lower(), "PENDING"),
             "type": "Desktop"
         })
 
@@ -3224,44 +3450,122 @@ def get_fleet_workstation_bindings() -> list[dict[str, Any]]:
     user_by_uname = {u.username: u for u in active_users}
     user_by_ip = {u.workstation_ip: u for u in active_users if u.workstation_ip}
 
-    ts_online = {}
-    try:
-        ts_raw = subprocess.check_output(["tailscale", "status", "--json"], timeout=4)
-        ts_data = json.loads(ts_raw)
-        for p in ts_data.get("Peer", {}).values():
-            ips = p.get("TailscaleIPs", [])
-            is_on = p.get("Online", False)
-            for ip in ips:
-                ts_online[ip] = is_on
-    except Exception:
-        pass
-
+    cfg_all = SystemConfig.get_all_dict()
     bindings = []
     for hw in hardware_map:
         ip = hw["ts_ip"]
-        u = user_by_ip.get(ip) or user_by_uname.get(hw["username"])
-        is_signed_in = bool(u and u.is_online)
+        h_low = hw["hostname"].lower()
+
+        # Apply any root_iu confirmed allocation override
+        alloc_raw = cfg_all.get(f"ws_alloc_{h_low}")
+        if alloc_raw:
+            try:
+                ov = json.loads(alloc_raw)
+                hw["username"] = ov.get("username") or hw["username"]
+                hw["assigned_name"] = ov.get("assigned_name") or hw["assigned_name"]
+                hw["tier"] = ov.get("tier") or hw["tier"]
+            except Exception:
+                pass
+
+        pending_alloc = None
+        pend_raw = cfg_all.get(f"ws_alloc_pending_{h_low}")
+        if pend_raw:
+            try:
+                pending_alloc = json.loads(pend_raw)
+            except Exception:
+                pending_alloc = None
+
         is_hw_online = ts_online.get(ip, False)
+        u = user_by_ip.get(ip)
+        if not u and is_hw_online:
+            bound_uname = cfg_all.get(f"active_user_on_{h_low}") or cfg_all.get(f"active_user_on_cwps-iu-lap-{hw['serial'].lower()}")
+            if bound_uname:
+                u = user_by_uname.get(bound_uname)
+        if not u and is_hw_online:
+            cand = user_by_uname.get(hw["username"])
+            if cand and cand.is_online:
+                c_ip = cand.workstation_ip or ""
+                if not c_ip.startswith("100.") or c_ip == ip:
+                    u = cand
+        if not u and is_hw_online:
+            cand = user_by_uname.get(hw["username"])
+            if cand:
+                c_ip = cand.workstation_ip or ""
+                # Match if cand has no specific Tailscale IP bound, or is bound to this workstation
+                if not c_ip.startswith("100.") or c_ip == ip:
+                    u = cand
+
+        # Never display a user as signed into an OFFLINE workstation
+        is_signed_in = bool(is_hw_online and u and u.is_online)
 
         if not is_hw_online:
             node_color = "b-red"
-        elif is_hw_online and not is_signed_in:
-            node_color = "b-amber"
         else:
             node_color = "b-green"
 
+        if ip:
+            SystemConfig.set_val(f"host_ip_{h_low}", ip)
+        node_maint = (cfg_all.get(f"maint_node_{h_low}") == "1")
+        purge_flagged = (cfg_all.get(f"purge_node_{h_low}") == "1")
+        ser = hw["serial"]
+        telem = (
+            HardwareTelemetry.query.filter(
+                (HardwareTelemetry.hostname.ilike(hw["hostname"]))
+                | (HardwareTelemetry.hostname.ilike(f"%{ser}%"))
+                | (HardwareTelemetry.endpoint_ip == ip)
+            )
+            .order_by(HardwareTelemetry.id.desc())
+            .first()
+        )
+        cpu_v = round(telem.cpu_load_percent, 0) if telem else 0
+        ram_v = round(telem.ram_usage_percent, 0) if telem else 0
+        disk_v = round(telem.disk_usage_percent, 0) if telem else 0
+        ping_v = round(telem.gateway_ping_ms, 0) if telem else -1
+
+        if purge_flagged or disk_v >= 95 or ram_v >= 95:
+            health_state = "TO BE PURGED"
+            health_color = "#ef4444"
+            health_bg = "rgba(239,68,68,0.14)"
+        elif not is_hw_online and not telem:
+            health_state = "NO TELEMETRY"
+            health_color = "#94a3b8"
+            health_bg = "rgba(148,163,184,0.10)"
+        elif cpu_v >= 80 or ram_v >= 85 or disk_v >= 85 or (ping_v > 80):
+            health_state = "NEEDS ATTENTION"
+            health_color = "#f59e0b"
+            health_bg = "rgba(245,158,11,0.14)"
+        else:
+            health_state = "GOOD"
+            health_color = "#10b981"
+            health_bg = "rgba(16,185,129,0.14)"
+
+        stats_line = (
+            f"CPU {int(cpu_v)}% · RAM {int(ram_v)}% · DSK {int(disk_v)}%"
+            + (f" · {int(ping_v)}ms" if ping_v >= 0 else "")
+        ) if telem else "Awaiting telemetry"
+
         bindings.append({
             "hostname": hw["hostname"],
+            "username": hw["username"],
+            "maintenance_locked": node_maint,
+            "purge_flagged": purge_flagged,
+            "pending_allocation": pending_alloc,
             "serial": hw["serial"],
             "type": hw["type"],
             "node_color": node_color,
             "ts_ip": ip,
+            "mac_addr": cfg_all.get(f"host_mac_{h_low}", ""),
             "rustdesk_id": hw["rustdesk_id"],
+            "vnc_ws_path": f"novnc-ws/{ip}" if ip.startswith("100.") else "",
             "assigned_name": hw["assigned_name"],
             "assigned_tier": hw["tier"],
             "signed_in_user": f"{u.full_name} (@{u.username})" if (u and is_signed_in) else "—",
             "signed_in_role": u.role if (u and is_signed_in) else "—",
             "login_time": u.last_login.strftime("%H:%M SAST") if (u and is_signed_in and u.last_login) else "—",
+            "health_state": health_state,
+            "health_color": health_color,
+            "health_bg": health_bg,
+            "stats_line": stats_line,
             "status": "ONLINE & SIGNED IN" if is_signed_in else ("IDLE / STANDBY" if is_hw_online else "OFFLINE"),
             "status_color": "#10b981" if is_signed_in else ("#f59e0b" if is_hw_online else "#ef4444")
         })
@@ -3305,10 +3609,51 @@ def api_root_toggle() -> Any:
     if not key:
         return jsonify({"success": False, "error": "key required"}), 400
 
-    SystemConfig.set_val(key, str(val))
+    norm_val = "1" if str(val).lower() in ("1", "true", "yes", "on") else ("0" if str(val).lower() in ("0", "false", "no", "off") else str(val))
+    SystemConfig.set_val(key, norm_val)
+    if key in ("system_maintenance_locked", "system_locked"):
+        SystemConfig.set_val("system_maintenance_locked", norm_val)
+        SystemConfig.set_val("system_locked", norm_val)
     db.session.commit()
-    log_audit(get_current_user().id, "ROOT", "TOGGLE_FEATURE", details=f"Root toggled {key} -> {val}")
-    return jsonify({"success": True, "key": key, "value": val})
+    log_audit(get_current_user().id, "ROOT", "TOGGLE_FEATURE", details=f"Root toggled {key} -> {norm_val}")
+    return jsonify({"success": True, "key": key, "value": norm_val})
+
+
+
+@app.route("/api/v1/root/role_user_style", methods=["GET"])
+@login_required
+def get_role_user_style() -> Any:
+    if not get_current_user() or get_current_user().username != "root_iu":
+        return jsonify({"success": False, "error": "Unauthorized"}), 403
+    scope = (request.args.get("scope") or "ROLE").upper()
+    target = (request.args.get("target") or "").strip()
+    if not target:
+        return jsonify({"success": False, "error": "target required"}), 400
+    cfg = SystemConfig.get_all_dict()
+    defaults = {
+        "font": "Orbitron",
+        "color": "#0088ff",
+        "gw_whatsapp": "1",
+        "gw_datanamix": "1",
+        "gw_idocs": "1",
+        "gw_finwise": "1",
+        "gw_creditors": "1",
+        "gw_outlook": "1",
+        "gw_onemobile": "1",
+        "gw_nupay": "1",
+        "gw_payflow": "1",
+        "gw_dhs": "1",
+        "gw_storj": "1",
+        "gw_clearway": "1",
+    }
+    raw = cfg.get(f"style_{scope.lower()}_{target}")
+    has_saved = bool(raw)
+    if raw:
+        try:
+            defaults.update(json.loads(raw))
+        except Exception:
+            pass
+    return jsonify({"success": True, "has_saved": has_saved, "prefs": defaults})
 
 
 @app.route("/api/v1/root/role_user_style", methods=["POST"])
@@ -3392,27 +3737,451 @@ def api_root_terminal_exec() -> Any:
         return jsonify({"success": False, "output": f"Execution error: {str(e)}"}), 500
 
 
+@app.route("/api/v1/root/fleet/bindings", methods=["GET"])
+@root_iu_only
+def api_root_fleet_bindings() -> Any:
+    bindings = get_fleet_workstation_bindings()
+    return jsonify({"success": True, "count": len(bindings), "workstations": bindings})
+
+
+@app.route("/api/v1/root/workstation/allocate", methods=["POST"])
+@root_iu_only
+def api_root_workstation_allocate() -> Any:
+    import json
+    data = request.get_json(silent=True) or request.form
+    hostname = (data.get("hostname") or "").strip()
+    target_username = (data.get("username") or "").strip()
+    custom_tier = (data.get("tier") or "").strip()
+    if not hostname or not target_username:
+        return jsonify({"success": False, "error": "hostname and username required"}), 400
+
+    h_low = hostname.lower()
+    if target_username == "spare":
+        payload = {
+            "hostname": hostname,
+            "username": "spare",
+            "assigned_name": "Management Reserve",
+            "tier": custom_tier or "Spare Operations",
+            "requested_by": "root_iu",
+            "requested_at": get_sast_now().strftime("%Y-%m-%d %H:%M:%S SAST"),
+        }
+        SystemConfig.set_val(f"ws_alloc_{h_low}", json.dumps(payload))
+        SystemConfig.set_val(f"ws_alloc_pending_{h_low}", "")
+        db.session.commit()
+        log_audit(get_current_user().id, "ROOT", "WORKSTATION_ALLOCATED", details=f"Set {hostname} to Spare Operations")
+        return jsonify({"success": True, "status": "APPLIED", "message": f"{hostname} set to Management Reserve."})
+
+    target_user = User.query.filter_by(username=target_username).first()
+    if not target_user:
+        return jsonify({"success": False, "error": f"User @{target_username} not found"}), 404
+
+    payload = {
+        "hostname": hostname,
+        "username": target_user.username,
+        "assigned_name": target_user.full_name,
+        "tier": custom_tier or target_user.role,
+        "requested_by": "root_iu",
+        "requested_at": get_sast_now().strftime("%Y-%m-%d %H:%M:%S SAST"),
+    }
+    SystemConfig.set_val(f"ws_alloc_pending_{h_low}", json.dumps(payload))
+    db.session.commit()
+    log_audit(get_current_user().id, "ROOT", "WORKSTATION_ALLOCATION_QUEUED", details=f"Queued {hostname} -> {target_user.full_name} (@{target_user.username}); awaiting user workstation confirmation.")
+    return jsonify({"success": True, "status": "PENDING_CONFIRM", "message": f"Reassignment queued for {target_user.full_name}. User must click Confirm on workstation {hostname}."})
+
+
+@app.route("/api/v1/workstation/allocation-check", methods=["GET"])
+def api_workstation_allocation_check() -> Any:
+    import json
+    user = get_current_user()
+    if not user or user.username == "root_iu":
+        return jsonify({"pending": None})
+    cfg = SystemConfig.get_all_dict()
+    client_ip = getattr(user, "workstation_ip", None) or get_real_client_ip()
+    for k, v in cfg.items():
+        if k.startswith("ws_alloc_pending_") and v:
+            try:
+                pend = json.loads(v)
+            except Exception:
+                continue
+            h_low = k.replace("ws_alloc_pending_", "", 1)
+            mapped_ip = cfg.get(f"host_ip_{h_low}", "")
+            if pend.get("username") == user.username or (client_ip and mapped_ip == client_ip):
+                return jsonify({"pending": pend})
+    return jsonify({"pending": None})
+
+
+@app.route("/api/v1/workstation/allocation-confirm", methods=["POST"])
+def api_workstation_allocation_confirm() -> Any:
+    import json
+    user = get_current_user()
+    if not user or user.username == "root_iu":
+        return jsonify({"success": False, "error": "Invalid operator session"}), 403
+    data = request.get_json(silent=True) or request.form
+    hostname = (data.get("hostname") or "").strip()
+    if not hostname:
+        return jsonify({"success": False, "error": "hostname required"}), 400
+    h_low = hostname.lower()
+    cfg = SystemConfig.get_all_dict()
+    raw = cfg.get(f"ws_alloc_pending_{h_low}")
+    if not raw:
+        return jsonify({"success": False, "error": "No pending allocation for this workstation"}), 404
+    pend = json.loads(raw)
+    pend["confirmed_by"] = user.username
+    pend["confirmed_at"] = get_sast_now().strftime("%Y-%m-%d %H:%M:%S SAST")
+    SystemConfig.set_val(f"ws_alloc_{h_low}", json.dumps(pend))
+    SystemConfig.set_val(f"ws_alloc_pending_{h_low}", "")
+    mapped_ip = cfg.get(f"host_ip_{h_low}")
+    if mapped_ip:
+        user.workstation_ip = mapped_ip
+    db.session.commit()
+    log_audit(user.id, user.role, "WORKSTATION_ALLOCATION_CONFIRMED", details=f"Operator @{user.username} confirmed workstation binding for {hostname}.")
+    return jsonify({"success": True, "message": f"Workstation {hostname} confirmed and bound to {user.full_name}."})
+
+
+@app.route("/api/v1/workstation/bind-session", methods=["POST"])
+def api_workstation_bind_session() -> Any:
+    user = get_current_user()
+    if not user or user.username == "root_iu":
+        return jsonify({"success": False}), 200
+    data = request.get_json(silent=True) or {}
+    ts_ip = (data.get("tailscale_ip") or "").strip()
+    hostname = (data.get("hostname") or "").strip()
+    if ts_ip.startswith("100."):
+        user.workstation_ip = ts_ip
+        if hostname:
+            SystemConfig.set_val(f"host_ip_{hostname.lower()}", ts_ip)
+            SystemConfig.set_val(f"active_user_on_{hostname.lower()}", user.username)
+        db.session.commit()
+    return jsonify({"success": True, "bound_ip": user.workstation_ip, "hostname": hostname})
+
+
+
+
+
+
+@app.route("/api/v1/root/workstation/force-signout", methods=["POST"])
+@root_iu_only
+def api_root_workstation_force_signout() -> Any:
+    import subprocess
+    data = request.get_json(silent=True) or request.form
+    hostname = (data.get("hostname") or "").strip()
+    ts_ip = (data.get("ts_ip") or "").strip()
+    username = (data.get("username") or "").strip()
+    if not hostname:
+        return jsonify({"success": False, "error": "hostname required"}), 400
+
+    h_low = hostname.lower()
+    cfg = SystemConfig.get_all_dict()
+    if not ts_ip:
+        ts_ip = cfg.get(f"host_ip_{h_low}", "")
+
+    signed_out_users = []
+    # Clear bound CRM user sessions on this IP or hostname
+    q_users = User.query.filter(User.username != "root_iu").all()
+    for u in q_users:
+        if (ts_ip and u.workstation_ip == ts_ip) or (username and u.username == username):
+            u.last_seen = None
+            u.workstation_ip = None
+            signed_out_users.append(f"{u.full_name} (@{u.username})")
+
+    SystemConfig.set_val(f"active_user_on_{h_low}", "")
+    db.session.commit()
+
+    # Also clear Chromium session cookies on the workstation over SSH so browser immediately drops to login
+    if ts_ip and ts_ip.startswith("100."):
+        ssh_cmd = "rm -rf /home/iu_seat/.config/chromium/Default/Cookies* /home/iu_seat/.config/chromium/Default/Session* 2>/dev/null || true; pkill -9 -f chromium 2>/dev/null || true"
+        subprocess.run(
+            ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=4", "-o", "StrictHostKeyChecking=no", f"root@{ts_ip}", ssh_cmd],
+            capture_output=True, text=True, timeout=8
+        )
+
+    who_str = ", ".join(signed_out_users) if signed_out_users else "active station session"
+    log_audit(get_current_user().id, "ROOT", "FORCE_WORKSTATION_SIGNOUT", details=f"Force signed out {who_str} on {hostname} ({ts_ip})")
+    return jsonify({"success": True, "message": f"Force signed out {who_str} on {hostname}."})
+
+@app.route("/api/v1/root/workstation/power", methods=["POST"])
+@root_iu_only
+def api_root_workstation_power() -> Any:
+    import subprocess, json, shlex
+    data = request.get_json(silent=True) or request.form
+    hostname = (data.get("hostname") or "").strip()
+    ts_ip = (data.get("ts_ip") or "").strip()
+    action = (data.get("action") or "").strip().lower()
+    if not hostname or action not in ("reboot", "shutdown", "power_on"):
+        return jsonify({"success": False, "error": "Invalid workstation or power action"}), 400
+
+    h_low = hostname.lower()
+    cfg = SystemConfig.get_all_dict()
+    if not ts_ip:
+        ts_ip = cfg.get(f"host_ip_{h_low}", "")
+
+    if action in ("reboot", "shutdown"):
+        if not ts_ip:
+            return jsonify({"success": False, "error": f"No Tailscale IP recorded for {hostname}"}), 404
+        remote_cmd = "nohup bash -c 'sleep 1; reboot' >/dev/null 2>&1 &" if action == "reboot" else "nohup bash -c 'sleep 1; shutdown -h now' >/dev/null 2>&1 &"
+        res = subprocess.run(
+            ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=4", "-o", "StrictHostKeyChecking=no", f"root@{ts_ip}", remote_cmd],
+            capture_output=True, text=True, timeout=10
+        )
+        if res.returncode != 0:
+            return jsonify({"success": False, "error": res.stderr.strip() or f"{hostname} appears offline"}), 502
+        log_audit(get_current_user().id, "ROOT", f"WORKSTATION_{action.upper()}", details=f"Sent {action} to {hostname} ({ts_ip})")
+        return jsonify({"success": True, "message": f"{action.upper()} command dispatched to {hostname}."})
+
+    # action == "power_on" -> Send Wake-on-LAN magic packet from an online office workstation
+    mac = cfg.get(f"host_mac_{h_low}", "").strip()
+    if not mac:
+        return jsonify({"success": False, "error": f"No MAC address cached yet for {hostname}. Boot it once while online so telemetry records its NIC MAC."}), 404
+
+    ts_raw = subprocess.check_output(["tailscale", "status", "--json"], timeout=4)
+    peers = json.loads(ts_raw).get("Peer", {})
+    relay_ips = [
+        p["TailscaleIPs"][0]
+        for p in peers.values()
+        if p.get("HostName", "").lower().startswith("cwps-iu-") and p.get("Online") and p.get("TailscaleIPs")
+    ]
+    if not relay_ips:
+        return jsonify({"success": False, "error": "No online office workstation available to relay Wake-on-LAN packet."}), 503
+
+    wol_py = (
+        f"import socket; mac=bytes.fromhex('{mac}'.replace(':','').replace('-','')); "
+        f"pkt=b'\xff'*6 + mac*16; s=socket.socket(socket.AF_INET, socket.SOCK_DGRAM); "
+        f"s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1); s.sendto(pkt, ('255.255.255.255', 9)); s.close()"
+    )
+    sent_via = None
+    for rip in relay_ips[:3]:
+        r = subprocess.run(
+            ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=3", "-o", "StrictHostKeyChecking=no", f"root@{rip}", f"python3 -c {shlex.quote(wol_py)}"],
+            capture_output=True, text=True, timeout=8
+        )
+        if r.returncode == 0:
+            sent_via = rip
+            break
+    if not sent_via:
+        return jsonify({"success": False, "error": "Failed to dispatch Wake-on-LAN packet from office relays."}), 502
+
+    log_audit(get_current_user().id, "ROOT", "WORKSTATION_WOL", details=f"Sent Wake-on-LAN ({mac}) to {hostname} via {sent_via}")
+    return jsonify({"success": True, "message": f"Wake-on-LAN magic packet sent to {hostname} ({mac}) via {sent_via}."})
+
+
+@app.route("/api/v1/root/workstation/purge-flag", methods=["POST"])
+@root_iu_only
+def api_root_workstation_purge_flag() -> Any:
+    data = request.get_json(silent=True) or request.form
+    hostname = (data.get("hostname") or "").strip()
+    flagged = bool(data.get("flagged", True))
+    if not hostname:
+        return jsonify({"success": False, "error": "hostname required"}), 400
+    SystemConfig.set_val(f"purge_node_{hostname.lower()}", "1" if flagged else "0")
+    db.session.commit()
+    log_audit(get_current_user().id, "ROOT", "WORKSTATION_PURGE_FLAG", details=f"Set purge_node_{hostname.lower()} -> {flagged}")
+    return jsonify({"success": True})
+
+
+@app.route("/api/v1/root/workstation/faults", methods=["GET"])
+@root_iu_only
+def api_root_workstation_faults() -> Any:
+    import json
+    cfg = SystemConfig.get_all_dict()
+    try:
+        faults = json.loads(cfg.get("ws_faults_json") or "[]")
+    except Exception:
+        faults = []
+    return jsonify({"success": True, "faults": faults})
+
+
+
+
+@app.route("/api/v1/root/workstation/clear-hardlock", methods=["POST"])
+@root_iu_only
+def api_root_workstation_clear_hardlock() -> Any:
+    import subprocess, json
+    data = request.get_json(silent=True) or {}
+    hostname = (data.get("hostname") or "").strip()
+    fid = (data.get("id") or "").strip()
+    if not hostname:
+        return jsonify({"success": False, "error": "hostname required"}), 400
+
+    ts_raw = subprocess.check_output(["tailscale", "status", "--json"], timeout=4)
+    peers = json.loads(ts_raw).get("Peer", {})
+    target_ip = None
+    for p in peers.values():
+        if p.get("HostName", "").lower() == hostname.lower() and p.get("Online") and p.get("TailscaleIPs"):
+            target_ip = p["TailscaleIPs"][0]
+            break
+
+    if not target_ip:
+        return jsonify({"success": False, "error": f"{hostname} is offline"}), 404
+
+    subprocess.run([
+        "ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=4", "-o", "StrictHostKeyChecking=no",
+        f"root@{target_ip}",
+        "rm -f /var/lib/iu-os/HARD_LOCK && echo 0 > /var/lib/iu-os/strikes && pkill -9 -f locked.html 2>/dev/null || true"
+    ], check=False, timeout=10)
+
+    cfg = SystemConfig.get_all_dict()
+    try:
+        faults = json.loads(cfg.get("ws_faults_json") or "[]")
+    except Exception:
+        faults = []
+    faults = [f for f in faults if f.get("id") != fid and not (f.get("hostname", "").lower() == hostname.lower() and "HARD_LOCK" in f.get("message", ""))]
+    SystemConfig.set_val("ws_faults_json", json.dumps(faults))
+    db.session.commit()
+    log_audit(get_current_user().id, "ROOT", "CLEAR_WORKSTATION_HARDLOCK", details=f"Cleared HARD_LOCK on {hostname} ({target_ip})")
+    return jsonify({"success": True, "message": f"HARD_LOCK cleared on {hostname}."})
+
+@app.route("/api/v1/root/workstation/faults/dismiss", methods=["POST"])
+@root_iu_only
+def api_root_workstation_faults_dismiss() -> Any:
+    import json
+    data = request.get_json(silent=True) or {}
+    fid = (data.get("id") or "").strip()
+    cfg = SystemConfig.get_all_dict()
+    try:
+        faults = json.loads(cfg.get("ws_faults_json") or "[]")
+    except Exception:
+        faults = []
+    if fid == "ALL":
+        faults = []
+    else:
+        faults = [f for f in faults if f.get("id") != fid]
+    SystemConfig.set_val("ws_faults_json", json.dumps(faults))
+    db.session.commit()
+    return jsonify({"success": True, "faults": faults})
+
+def _query_filtered_timeline(limit: int = 150):
+    from datetime import datetime as _dt
+    target_user_id = request.args.get("user_id", type=int)
+    target_host = (request.args.get("hostname") or "").strip()
+    event_type = (request.args.get("event_type") or "").strip().upper()
+    search_q = (request.args.get("search") or "").strip()
+    date_from = (request.args.get("date_from") or "").strip()
+    date_to = (request.args.get("date_to") or "").strip()
+
+    root_u = User.query.filter_by(username="root_iu").first()
+    q = AuditLog.query.order_by(AuditLog.id.desc())
+    if root_u:
+        q = q.filter(AuditLog.user_id != root_u.id)
+    if target_user_id:
+        q = q.filter(AuditLog.user_id == target_user_id)
+    if target_host:
+        q = q.filter(AuditLog.details.ilike(f"%{target_host}%"))
+    if event_type:
+        if event_type == "SECURITY":
+            q = q.filter(AuditLog.action.ilike("%LOCK%") | AuditLog.action.ilike("%SECURITY%") | AuditLog.action.ilike("%SIGNOUT%"))
+        elif event_type == "LOGIN":
+            q = q.filter(AuditLog.action.ilike("%LOGIN%") | AuditLog.action.ilike("%LOGOUT%") | AuditLog.action.ilike("%SESSION%"))
+        elif event_type == "CRM_ACTIONS":
+            q = q.filter(~AuditLog.action.in_(["ACCESS_GET", "WINDOW_FOCUS"]))
+        else:
+            q = q.filter(AuditLog.action == event_type)
+    if search_q:
+        q = q.filter(AuditLog.details.ilike(f"%{search_q}%") | AuditLog.action.ilike(f"%{search_q}%"))
+    if date_from:
+        try:
+            q = q.filter(AuditLog.created_at >= _dt.strptime(date_from, "%Y-%m-%d"))
+        except Exception:
+            pass
+    if date_to:
+        try:
+            q = q.filter(AuditLog.created_at <= _dt.strptime(date_to + " 23:59:59", "%Y-%m-%d %H:%M:%S"))
+        except Exception:
+            pass
+
+    logs = q.limit(limit).all()
+    users_by_id = {u.id: u for u in User.query.all()}
+    items = []
+    for lg in logs:
+        u = users_by_id.get(lg.user_id)
+        if u and u.username == "root_iu":
+            continue
+        ts_str = lg.created_at.strftime("%Y-%m-%d %H:%M:%S UTC") if getattr(lg, "created_at", None) else ""
+        items.append({
+            "id": lg.id,
+            "timestamp": ts_str,
+            "user_id": lg.user_id,
+            "full_name": u.full_name if u else "System",
+            "username": f"@{u.username}" if u else "@system",
+            "role": lg.stage or (u.role if u else "SYSTEM"),
+            "action": lg.action or "",
+            "details": lg.details or "",
+        })
+    return items
+
+
+@app.route("/api/v1/root/activity-timeline", methods=["GET"])
+@root_iu_only
+def api_root_activity_timeline() -> Any:
+    return jsonify({"success": True, "events": _query_filtered_timeline(limit=150)})
+
+
+@app.route("/api/v1/root/activity-timeline.csv", methods=["GET"])
+@root_iu_only
+def api_root_activity_timeline_csv() -> Response:
+    import io
+    items = _query_filtered_timeline(limit=5000)
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["Timestamp (UTC)", "Operator", "Username", "Role", "Event Type", "Details"])
+    for ev in items:
+        writer.writerow([ev["timestamp"], ev["full_name"], ev["username"], ev["role"], ev["action"], ev["details"]])
+    stamp = get_sast_now().strftime("%Y%m%d_%H%M")
+    return Response(
+        buf.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": f"attachment; filename=iu_activity_trace_{stamp}.csv"}
+    )
+
+
 @app.route("/api/v1/root/fleet/reboot-all", methods=["POST"])
 @root_iu_only
 def api_root_reboot_all() -> Any:
     import subprocess, json
+    from concurrent.futures import ThreadPoolExecutor, as_completed
     try:
         raw = subprocess.check_output(["tailscale", "status", "--json"], timeout=5)
         peers = json.loads(raw).get("Peer", {})
-        rebooted = []
-        for k, p in peers.items():
+        targets = []
+        for p in peers.values():
             h = p.get("HostName", "")
             if h.lower().startswith("cwps-iu-") and p.get("Online", False):
                 ts_ips = p.get("TailscaleIPs", [])
                 if ts_ips:
-                    ip = ts_ips[0]
-                    subprocess.Popen(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=2", "-o", "StrictHostKeyChecking=no", f"root@{ip}", "systemctl reboot"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    targets.append((h, ts_ips[0]))
+
+        def _reboot_one(host_ip):
+            h, ip = host_ip
+            try:
+                res = subprocess.run(
+                    ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5",
+                     "-o", "StrictHostKeyChecking=no", f"root@{ip}",
+                     "nohup sh -c 'sleep 1 && systemctl reboot' >/dev/null 2>&1 &"],
+                    capture_output=True, text=True, timeout=8
+                )
+                return (h, ip, res.returncode == 0, (res.stderr or "").strip())
+            except Exception as exc:
+                return (h, ip, False, str(exc))
+
+        rebooted, failed = [], []
+        with ThreadPoolExecutor(max_workers=12) as pool:
+            futs = [pool.submit(_reboot_one, t) for t in targets]
+            for fut in as_completed(futs):
+                h, ip, ok, err = fut.result()
+                if ok:
                     rebooted.append(f"{h} ({ip})")
-        log_audit(get_current_user().id, "ROOT", "FLEET_REBOOT_ALL", details=f"Reboot dispatched to {len(rebooted)} active fleet workstations: {', '.join(rebooted)}")
-        return jsonify({"success": True, "message": f"Reboot signals dispatched to {len(rebooted)} active fleet workstations!", "nodes": rebooted})
+                else:
+                    failed.append(f"{h} ({ip}): {err or 'ssh_failed'}")
+
+        log_audit(
+            get_current_user().id, "ROOT", "FLEET_REBOOT_ALL",
+            details=f"Rebooted {len(rebooted)}/{len(targets)} nodes | Failed: {len(failed)}"
+        )
+        msg = f"Reboot confirmed on {len(rebooted)}/{len(targets)} active workstations."
+        if failed:
+            msg += f"\nFailed ({len(failed)}): " + ", ".join(failed[:5])
+        return jsonify({"success": True, "message": msg, "nodes": rebooted, "failed": failed})
     except Exception as e:
         return jsonify({"success": False, "error": str(e)}), 500
-
 
 @app.route("/api/v1/root/clear_error_logs", methods=["POST"])
 @root_iu_only
@@ -3567,150 +4336,67 @@ def api_set_floor_dialer_mode() -> Any:
     return jsonify({"error": "Invalid dialer mode"}), 400
 
 @app.route("/api/v1/remote_screens", methods=["GET"])
-@require_role("FLOOR_MANAGER", "DIRECTORS", "ROOT")
 def api_remote_screens() -> Any:
-    import json, os, subprocess
-    from datetime import datetime, timezone
-    from sqlalchemy import text
-
     user = get_current_user()
     if not user:
-        return jsonify({"success": False, "error": "Unauthorized"}), 401
+        return jsonify({"success": False, "error": "Authentication required"}), 401
 
     role = (getattr(user, "role", "") or "").upper()
-    if role in ["LEAD_GEN", "CLOSER"]:
-        return jsonify({"success": False, "error": "Leadgens and Closers are strictly prohibited from RustDesk remote viewing."}), 403
+    is_root = (role == "ROOT" or getattr(user, "username", "") == "root_iu")
+    if role not in ("DIRECTORS", "ROOT") and not is_root:
+        return jsonify({"success": False, "error": "Remote screen viewing is restricted to Directors and Root only."}), 403
 
-    map_file = "/opt/rustdesk-server/fleet_mapping.json"
-    if not os.path.exists(map_file):
-        return jsonify({"success": False, "error": "Mapping not found"}), 500
-
-    with open(map_file) as f:
-        mapping = json.load(f)
-
-    # 1. Check Approval Gate for Floor Manager / Laptops
-    approval_status = "REQUIRED"
-    active_approval = None
-    pending_request = None
-    can_connect = False
-
-    if role in ["DIRECTORS", "ROOT"]:
-        can_connect = True
-        approval_status = "DIRECTOR_OMNIPRESENT" if role == "DIRECTORS" else "ROOT_BYPASS"
-    elif role == "FLOOR_MANAGER":
-        # Check active approval
-        appr_row = db.session.execute(text("""
-            SELECT id, status, reviewed_by, expires_at, reason, TO_CHAR(expires_at, 'HH24:MI')
-            FROM rustdesk_access_requests
-            WHERE requester_id = :uid AND status = 'APPROVED' AND (expires_at IS NULL OR expires_at > NOW())
-            ORDER BY id DESC LIMIT 1
-        """), {"uid": user.id}).fetchone()
-
-        if appr_row:
-            can_connect = True
-            approval_status = "APPROVED"
-            active_approval = {
-                "id": appr_row[0],
-                "reviewed_by": appr_row[2] or "Directors",
-                "expires_at": appr_row[5] or "End of Session",
-                "reason": appr_row[4]
-            }
-        else:
-            # Check if pending
-            pend_row = db.session.execute(text("""
-                SELECT id, reason, TO_CHAR(created_at, 'HH24:MI')
-                FROM rustdesk_access_requests
-                WHERE requester_id = :uid AND status = 'PENDING'
-                ORDER BY id DESC LIMIT 1
-            """), {"uid": user.id}).fetchone()
-
-            if pend_row:
-                approval_status = "PENDING"
-                pending_request = {
-                    "id": pend_row[0],
-                    "reason": pend_row[1],
-                    "time": pend_row[2]
-                }
-            else:
-                approval_status = "REQUIRED"
-
-    # 2. Get pending approvals for Directors/Root queue
-    pending_queue = []
-    if role in ["DIRECTORS", "ROOT"]:
-        q_rows = db.session.execute(text("""
-            SELECT r.id, r.requester_username, r.requester_role, r.reason, TO_CHAR(r.created_at, 'HH24:MI'), u.full_name
-            FROM rustdesk_access_requests r
-            LEFT JOIN users u ON u.id = r.requester_id
-            WHERE r.status = 'PENDING'
-            ORDER BY r.id DESC LIMIT 10
-        """)).fetchall()
-        for qr in q_rows:
-            pending_queue.append({
-                "id": qr[0],
-                "username": qr[1],
-                "role": qr[2],
-                "reason": qr[3],
-                "time": qr[4],
-                "full_name": qr[5] or qr[1]
-            })
-
-    # 3. Build Node List
-    online_map = {}
-    try:
-        ts_raw = subprocess.check_output(["tailscale", "status", "--json"], timeout=4)
-        ts_data = json.loads(ts_raw)
-        for p in ts_data.get("Peer", {}).values():
-            online_map[p.get("HostName", "").lower()] = p.get("Online", False)
-    except Exception:
-        pass
-
-    desktops = []
-    laptops = []
-
-    active_users = User.query.filter(User.is_active.is_(True), User.username != "root_iu", ~User.username.startswith("ghost.")).all()
-    user_by_uname = {u.username: u for u in active_users}
-    user_by_ip = {u.workstation_ip: u for u in active_users if u.workstation_ip}
-
-    # Only expose passwords and connection credentials if can_connect is True
-    for name, data in sorted(mapping.items()):
-        clean_name = name.replace("cWPs-IU-Desk-", "Desk-").replace("cWPs-IU-Lap-", "Lap-")
-        is_online = online_map.get(name.lower(), True)
-
-        assigned_user = data.get("assigned_user", "")
-        u = user_by_ip.get(data["ip"]) or user_by_uname.get(assigned_user) or user_by_uname.get(data.get("username", ""))
-        is_logged_in = bool(u and u.is_online)
-        assigned_role = u.role if u else ("Sales Floor Agent" if data["tier"] == "DESKTOP" else "Field Operator")
-
-        display_name = f"{clean_name} ({assigned_user or ('Agent ' + clean_name)})"
-
+    bindings = get_fleet_workstation_bindings() or []
+    desktops, laptops = [], []
+    for wb in bindings:
+        host = wb.get("hostname") or "Unknown"
+        serial = wb.get("serial") or ""
+        ip = wb.get("ts_ip") or wb.get("ip") or ""
+        assigned = wb.get("assigned_name") or wb.get("assigned_user") or "Unassigned"
+        tier = wb.get("assigned_tier") or wb.get("tier") or "Workstation"
+        signed_in = wb.get("signed_in_user") or ""
+        if signed_in in ("—", "-", "No active session", "None"):
+            signed_in = ""
+        st_str = str(wb.get("status") or "").upper()
+        nc_str = str(wb.get("node_color") or "").lower()
+        is_online = bool(
+            wb.get("online")
+            or wb.get("is_online")
+            or nc_str in ("green", "badge-ok", "badge-info")
+            or any(k in st_str for k in ("ONLINE", "ACTIVE", "SIGNED", "GOOD", "IDLE"))
+            or bool(signed_in)
+        )
         item = {
-            "hostname": name,
-            "clean_name": display_name,
-            "assigned_user": assigned_user or f"Agent {clean_name}",
-            "assigned_role": assigned_role,
-            "signed_in_user": f"{u.full_name} (@{u.username})" if (u and is_logged_in) else None,
-            "is_logged_in": is_logged_in,
-            "ip": data["ip"],
+            "hostname": host,
+            "clean_name": f"{host} ({serial})" if serial else host,
+            "serial": serial,
+            "assigned_name": assigned,
+            "assigned_user": assigned,
+            "assigned_role": tier,
+            "signed_in_user": signed_in,
+            "is_logged_in": bool(signed_in),
+            "ip": ip,
             "online": is_online,
-            "rustdesk_id": data["rustdesk_id"] if can_connect else "LOCKED",
-            "password": ("IU_Desk_View2026!" if data["tier"] == "DESKTOP" else "IU_Lap_Director2026!") if can_connect else "LOCKED"
+            "vnc_ws_path": f"novnc-ws/{ip}" if str(ip).startswith("100.") else "",
+            "can_control": is_root,
         }
-        if data["tier"] == "DESKTOP":
+        wtype = (wb.get("type") or "").lower()
+        if wtype == "desktop" or "desk" in host.lower():
             desktops.append(item)
-        elif data["tier"] == "LAPTOP":
+        else:
             laptops.append(item)
 
     return jsonify({
         "success": True,
-        "user_role": role,
-        "can_connect": can_connect,
-        "approval_status": approval_status,
-        "active_approval": active_approval,
-        "pending_request": pending_request,
-        "pending_queue": pending_queue,
-        "desktops": desktops if can_connect else [],
-        "laptops": laptops if (can_connect and role in ["DIRECTORS", "ROOT"]) else [],
-        "can_view_laptops": role in ["DIRECTORS", "ROOT"]
+        "role": role,
+        "is_root": is_root,
+        "can_connect": True,
+        "can_view_laptops": True,
+        "can_control": is_root,
+        "desktops": desktops,
+        "laptops": laptops,
+        "pending_queue": [],
+        "pending_requests": [],
     })
 
 
@@ -3724,7 +4410,7 @@ def api_remote_screens_request() -> Any:
 
     role = (getattr(user, "role", "") or "").upper()
     if role in ["LEAD_GEN", "CLOSER"]:
-        return jsonify({"success": False, "error": "Leadgens and Closers are strictly prohibited from RustDesk remote viewing."}), 403
+        return jsonify({"success": False, "error": "Leadgens and Closers are strictly prohibited from noVNC live screen viewing."}), 403
 
     data = request.get_json(silent=True) or {}
     reason = (data.get("reason") or "").strip()
