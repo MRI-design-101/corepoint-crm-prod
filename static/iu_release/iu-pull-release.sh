@@ -211,6 +211,9 @@ fi
 mkdir -p /opt/iu_sip_agent /home/iu_seat/.iu_sip_agent/baresip /etc/chromium/policies/managed
 command -v baresip >/dev/null 2>&1 || (DEBIAN_FRONTEND=noninteractive apt-get update -qq && apt-get install -y -qq baresip baresip-core pulseaudio-utils >/dev/null 2>&1 || true)
 
+# Ensure SIP agent files exist in TMP_DIR before copy
+curl -fsS --max-time 15 "${BASE_URL}/iu_sip_agent.py" -o "${TMP_DIR}/iu_sip_agent.py" || true
+curl -fsS --max-time 15 "${BASE_URL}/iu-sip-agent.service" -o "${TMP_DIR}/iu-sip-agent.service" || true
 cp -f "${TMP_DIR}/iu_sip_agent.py" /opt/iu_sip_agent/iu_sip_agent.py
 chmod 0755 /opt/iu_sip_agent/iu_sip_agent.py
 cp -f "${TMP_DIR}/iu-sip-agent.service" /etc/systemd/system/iu-sip-agent.service
