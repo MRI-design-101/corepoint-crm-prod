@@ -237,6 +237,25 @@ fi
 # === IU-OS MASTER RELEASE 2026.12.12-r18 ===
 # Runs systematically on wake/boot/new-install BEFORE display-manager/work session starts
 
+# Ensure existing .xinitrc files receive V8/cache memory flags
+if [ -f /home/iu_seat/.xinitrc ] && grep -q "iu_browser.py" /home/iu_seat/.xinitrc; then
+  python3 - <<'PY_XCAP'
+import re
+from pathlib import Path
+
+p = Path("/home/iu_seat/.xinitrc")
+c = p.read_text()
+if "max-old-space-size=384" not in c:
+    c = re.sub(
+        r'QTWEBENGINE_CHROMIUM_FLAGS="[^"]*"',
+        'QTWEBENGINE_CHROMIUM_FLAGS="--no-sandbox --autoplay-policy=no-user-gesture-required --js-flags=--max-old-space-size=384 --disk-cache-size=33554432 --media-cache-size=16777216 --renderer-process-limit=2"',
+        c
+    )
+    p.write_text(c)
+PY_XCAP
+  chown iu_seat:iu_seat /home/iu_seat/.xinitrc 2>/dev/null || true
+fi
+
 # 1. Ensure iu-pull-release systemd unit runs BEFORE display-manager/lightdm on boot/wake
 if [ -f /etc/systemd/system/iu-pull-release.service ]; then
   if ! grep -q "Before=display-manager.service" /etc/systemd/system/iu-pull-release.service; then
