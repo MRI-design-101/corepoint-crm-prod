@@ -59,25 +59,31 @@ if [ -f /usr/local/bin/iu-idle-watcher.sh ] && ! grep -q "MAINTENANCE_LOCK" /usr
   sed -i 's/while true; do/while true; do\n  if [ -f \/var\/lib\/iu-os\/MAINTENANCE_LOCK ]; then sleep 4; continue; fi/' /usr/local/bin/iu-idle-watcher.sh
 fi
 
-# Ensure .xinitrc has dualscreen + MAINTENANCE_LOCK hook
+# Ensure .xinitrc has dualscreen hook and strip legacy Chromium MAINTENANCE_LOCK branch (iu_browser.py handles /locked exclusively)
 XINIT="/home/iu_seat/.xinitrc"
-if [ -f "$XINIT" ] && ! grep -q "MAINTENANCE_LOCK" "$XINIT"; then
+if [ -f "$XINIT" ]; then
   python3 - <<'PY_X'
+import re
 from pathlib import Path
+
 p = Path("/home/iu_seat/.xinitrc")
 c = p.read_text()
-hook = '''  /usr/local/bin/iu-dualscreen.sh >/dev/null 2>&1 || true
-  if [ -f /var/lib/iu-os/MAINTENANCE_LOCK ]; then
-    rm -rf /tmp/maint_prof 2>/dev/null || true
-    chromium --kiosk --user-data-dir=/tmp/maint_prof --noerrdialogs --disable-infobars --no-first-run --disable-session-crashed-bubble "file:///opt/iu-os/maintenance.html"
-    sleep 1
-    continue
-  fi
-'''
-c = c.replace("while true; do\n", "while true; do\n" + hook, 1)
+
+# Remove legacy Chromium MAINTENANCE_LOCK kiosk block if present
+c = re.sub(
+    r'[ \t]*if \[ -f /var/lib/iu-os/MAINTENANCE_LOCK \]; then[\s\S]*?continue\n[ \t]*fi\n?',
+    '',
+    c
+)
+
+# Ensure dualscreen hook remains inside the while loop
+if "/usr/local/bin/iu-dualscreen.sh" not in c and "while true; do\n" in c:
+    c = c.replace("while true; do\n", "while true; do\n  /usr/local/bin/iu-dualscreen.sh >/dev/null 2>&1 || true\n", 1)
+
 p.write_text(c)
 PY_X
   chown iu_seat:iu_seat "$XINIT"
+  pkill -9 -f 'chromium.*maintenance\.html' 2>/dev/null || true
 fi
 
 
