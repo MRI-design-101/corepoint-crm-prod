@@ -134,18 +134,18 @@
     /* Living Animations */
     .atom-track-1 {
       transform-origin: 50px 50px;
-      animation: atomSpinTrack1 3.2s linear infinite;
+      animation: none !important;
     }
     .atom-track-2 {
       transform-origin: 50px 50px;
-      animation: atomSpinTrack2 4.2s linear infinite reverse;
+      animation: none !important;
     }
     .atom-track-3 {
       transform-origin: 50px 50px;
-      animation: atomSpinTrack3 5.2s linear infinite;
+      animation: none !important;
     }
     .atom-nucleus-core {
-      animation: atomNucleusPulse 1.6s ease-in-out infinite alternate;
+      animation: none !important;
     }
     @keyframes atomSpinTrack1 {
       0% { transform: rotate(-35deg); }
@@ -160,26 +160,26 @@
       100% { transform: rotate(445deg); }
     }
     @keyframes atomNucleusPulse {
-      0% { r: 6.5px; opacity: 0.85; filter: drop-shadow(0 0 6px #0088ff); }
-      100% { r: 8.5px; opacity: 1; filter: drop-shadow(0 0 16px #38bdf8); }
+      0% {  opacity: 0.85;  }
+      100% {  opacity: 1;  }
     }
 
     .cws-moving-ring {
       transform-origin: 80px 80px;
-      animation: cwRingSpin 7s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite alternate;
+      animation: none !important;
     }
     .cws-moving-pointer {
       transform-origin: 80px 80px;
-      animation: cwPointerPulse 3.5s ease-in-out infinite;
+      animation: none !important;
     }
     @keyframes cwRingSpin {
       0% { transform: rotate(0deg); }
       100% { transform: rotate(24deg); }
     }
     @keyframes cwPointerPulse {
-      0% { transform: scale(0.96) rotate(34deg); filter: drop-shadow(0 0 8px #0055ff); }
-      50% { transform: scale(1.04) rotate(42deg); filter: drop-shadow(0 0 16px #0088ff); }
-      100% { transform: scale(0.96) rotate(34deg); filter: drop-shadow(0 0 8px #0055ff); }
+      0% { transform: scale(0.96) rotate(34deg);  }
+      50% { transform: scale(1.04) rotate(42deg);  }
+      100% { transform: scale(0.96) rotate(34deg);  }
     }
 
     /* CENTER: ONLY THIS BLOCK HAS THE RADIANT NEON BORDER */
@@ -262,8 +262,8 @@
       width: 64px;
       height: 64px;
       object-fit: contain;
-      filter: drop-shadow(0 0 16px #ff003b) drop-shadow(0 0 35px #ff003b);
-      animation: iuNeonRedBreathe 2.4s ease-in-out infinite alternate;
+      
+      animation: none !important;
     }
     .landing-iu-red-text {
       color: #ff1a4a;
@@ -278,12 +278,12 @@
 
     @keyframes iuNeonRedBreathe {
       0% {
-        filter: drop-shadow(0 0 8px rgba(255, 0, 60, 0.6)) drop-shadow(0 0 15px rgba(255, 0, 60, 0.4));
+        
         transform: scale(0.96);
         opacity: 0.85;
       }
       100% {
-        filter: drop-shadow(0 0 20px rgba(255, 0, 60, 1)) drop-shadow(0 0 45px rgba(255, 20, 80, 0.9));
+        
         transform: scale(1.05);
         opacity: 1;
       }
