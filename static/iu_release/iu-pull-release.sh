@@ -82,17 +82,20 @@ fi
 
 
 # 7. Install & Activate Custom IU-OS Sovereign Browser (PyQt5 + QtWebEngine)
+mkdir -p /opt/iu-os
+curl -fsS --max-time 15 "${BASE_URL}/iu_browser.py" -o /opt/iu-os/iu_browser.py || true
+chmod 0755 /opt/iu-os/iu_browser.py 2>/dev/null || true
+
 if ! python3 -c "import PyQt5.QtWebEngineWidgets" 2>/dev/null; then
   DEBIAN_FRONTEND=noninteractive apt-get update -qq >/dev/null 2>&1 || true
   DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends python3-pyqt5 python3-pyqt5.qtwebengine >/dev/null 2>&1 || true
 fi
-mkdir -p /opt/iu-os
-install -m 0755 "${TMP_DIR}/iu_browser.py" /opt/iu-os/iu_browser.py
 
-# Switch /home/iu_seat/.xinitrc from raw chromium --app to /opt/iu-os/iu_browser.py
+# Switch /home/iu_seat/.xinitrc from raw chromium --app to /opt/iu-os/iu_browser.py (only if PyQt5 WebEngine is ready)
 XINIT="/home/iu_seat/.xinitrc"
-if [ -f "$XINIT" ] && ! grep -q "/opt/iu-os/iu_browser.py" "$XINIT"; then
-  python3 - <<'PY_XSWAP'
+if [ -f "$XINIT" ] && [ -x /opt/iu-os/iu_browser.py ] && python3 -c "import PyQt5.QtWebEngineWidgets" 2>/dev/null; then
+  if ! grep -q "/opt/iu-os/iu_browser.py" "$XINIT"; then
+    python3 - <<'PY_XSWAP'
 from pathlib import Path
 import re
 p = Path("/home/iu_seat/.xinitrc")
@@ -104,7 +107,27 @@ c = re.sub(
 )
 p.write_text(c)
 PY_XSWAP
-  chown iu_seat:iu_seat "$XINIT" 2>/dev/null || true
+    chown iu_seat:iu_seat "$XINIT" 2>/dev/null || true
+  fi
+fi
+
+# 8. Deploy Redesigned Taskbar (tint2rc + executors) & Bottom-Center Screensaver Emblem
+mkdir -p /etc/xdg/tint2 /usr/local/bin /usr/local/share/iu-os /opt/iu-os
+curl -fsS --max-time 10 "${BASE_URL}/tint2rc" -o /etc/xdg/tint2/tint2rc || true
+curl -fsS --max-time 10 "${BASE_URL}/iu-exec-center.sh" -o /usr/local/bin/iu-exec-center.sh || true
+curl -fsS --max-time 10 "${BASE_URL}/iu-exec-cw-date.sh" -o /usr/local/bin/iu-exec-cw-date.sh || true
+chmod 0755 /usr/local/bin/iu-exec-center.sh /usr/local/bin/iu-exec-cw-date.sh 2>/dev/null || true
+
+# Apply bottom-center emblem CSS to local sanctuary_screensaver.html & standby.html
+for SS_FILE in /usr/local/share/iu-os/sanctuary_screensaver.html /opt/iu-os/standby.html; do
+  if [ -f "$SS_FILE" ] && ! grep -q "iu-bottom-emblem-fix" "$SS_FILE"; then
+    sed -i 's|</head>|<style id="iu-bottom-emblem-fix">img,.iu-red-logo,.logo,.emblem{position:fixed!important;bottom:28px!important;left:50%!important;top:auto!important;transform:translateX(-50%)!important;z-index:9999!important;}</style></head>|' "$SS_FILE" 2>/dev/null || true
+  fi
+done
+
+# Reload tint2 cleanly if running
+if pgrep -x tint2 >/dev/null 2>&1; then
+  pkill -USR1 tint2 2>/dev/null || true
 fi
 
 echo "$REMOTE_VER" > "$LOCAL_VER_FILE"

@@ -35,7 +35,6 @@ class SovereignPage(QWebEnginePage):
             self.setFeaturePermission(origin, feature, QWebEnginePage.PermissionDeniedByUser)
 
     def createWindow(self, win_type):
-        # External links always open in a new closable tab with the search bar HIDDEN
         return self.browser_win.open_external_tab(show_search_bar=False)
 
 
@@ -50,7 +49,6 @@ class SovereignTab(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
-        # Compact toolbar (hidden completely on pinned CRM Tab 1)
         self.toolbar = QWidget()
         self.toolbar.setStyleSheet(
             "background:#020612; border-bottom:1px solid #1e293b; padding:3px 6px;"
@@ -91,7 +89,6 @@ class SovereignTab(QWidget):
         self.view = QWebEngineView()
         self.page = SovereignPage(profile, browser_win, is_crm=is_crm)
         self.view.setPage(self.page)
-        # Disable right-click context menu on CRM tab so Inspect / Copy URL is never exposed
         if self.is_crm:
             self.view.setContextMenuPolicy(Qt.NoContextMenu)
 
@@ -106,10 +103,7 @@ class SovereignTab(QWidget):
 
     def _sync_url_bar(self, qurl: QUrl):
         s = qurl.toString()
-        if CRM_HOST in s:
-            self.url_bar.setText("")
-        else:
-            self.url_bar.setText(s)
+        self.url_bar.setText("" if CRM_HOST in s else s)
 
     def _navigate_from_bar(self):
         raw = self.url_bar.text().strip()
@@ -128,8 +122,11 @@ class SovereignBrowser(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("CorePoint Workspace")
+        # Always frameless maximized (fills 100% of screen below taskbar with no titlebar)
+        self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint)
         self.setStyleSheet("background:#020612; color:#ffffff;")
         self.current_role = ""
+        self.on_login_page = True
 
         self.profile = QWebEngineProfile("iu_sovereign_profile", self)
         self.profile.setPersistentCookiesPolicy(QWebEngineProfile.AllowPersistentCookies)
@@ -149,10 +146,9 @@ class SovereignBrowser(QMainWindow):
             "QTabWidget::pane { border:none; background:#020612; } "
             "QTabBar::tab { background:#0f172a; color:#94a3b8; padding:6px 14px; "
             "border-right:1px solid #1e293b; font-weight:bold; font-size:11px; } "
-            "QTabBar::tab:selected { background:#020612; color:#38bdf8; border-top:2px solid #38bdf8; }"
+            "QTabBar::tab:selected { background:#020612; color:#00f0ff; border-top:2px solid #00f0ff; }"
         )
 
-        # Role-gated "+ Search Web" button on the right corner of the tab bar
         self.btn_new_search = QPushButton("🔍 + Search Web")
         self.btn_new_search.setStyleSheet(
             "QPushButton { background:#052e16; color:#10b981; border:1px solid #10b981; "
@@ -164,27 +160,48 @@ class SovereignBrowser(QMainWindow):
         self.tabs.setCornerWidget(self.btn_new_search, Qt.TopRightCorner)
         self.setCentralWidget(self.tabs)
 
-        # Tab 1: Pinned CRM Workspace (never closable, URL never shown)
         self.crm_tab = SovereignTab(self.profile, self, is_crm=True, show_search_bar=False)
         self.tabs.addTab(self.crm_tab, "CorePoint Workspace")
         self.tabs.tabBar().setTabButton(0, self.tabs.tabBar().RightSide, None)
+        self.tabs.tabBar().hide()  # Hidden on landing/login screen
+
+        self.crm_tab.view.urlChanged.connect(self._on_crm_url_changed)
         self.crm_tab.view.setUrl(QUrl(CRM_ORIGIN))
 
-        # Block DevTools & View-Source shortcuts globally
         for seq in ("F12", "Ctrl+Shift+I", "Ctrl+Shift+J", "Ctrl+U", "Ctrl+L", "Alt+D"):
             sc = QShortcut(QKeySequence(seq), self)
             sc.activated.connect(lambda: None)
 
-        # Poll signed-in operator role from CRM DOM every 2.5s to gate Web Search
         self.role_timer = QTimer(self)
         self.role_timer.timeout.connect(self._poll_crm_role)
-        self.role_timer.start(2500)
+        self.role_timer.start(2000)
 
         self.showMaximized()
+
+    def _on_crm_url_changed(self, qurl: QUrl):
+        path = qurl.path().lower()
+        self.on_login_page = ("/login" in path) or ("sanctuary_splash" in path)
+        self._sync_chrome_visibility()
+
+    def _sync_chrome_visibility(self):
+        if self.on_login_page or not self.current_role:
+            self.tabs.tabBar().hide()
+            self.btn_new_search.hide()
+            return
+        # Show tab bar when logged in if multiple tabs exist OR user has search permission
+        if self.tabs.count() > 1 or self.current_role in SEARCH_ALLOWED_ROLES:
+            self.tabs.tabBar().show()
+        else:
+            self.tabs.tabBar().hide()
+        if self.current_role in SEARCH_ALLOWED_ROLES:
+            self.btn_new_search.show()
+        else:
+            self.btn_new_search.hide()
 
     def _poll_crm_role(self):
         js = (
             "(function(){"
+            "if (window.location.pathname.toLowerCase().indexOf('/login') !== -1) return '__LOGIN__';"
             "var txt = (document.body ? document.body.innerText : '').toUpperCase();"
             "var roles = ['ROOT','DIRECTORS','FLOOR_MANAGER','CRM_FINAL','CRM3','CRM2','CRM1'];"
             "for (var i=0; i<roles.length; i++){ if (txt.indexOf(roles[i]) !== -1) return roles[i]; }"
@@ -196,35 +213,35 @@ class SovereignBrowser(QMainWindow):
 
     def _apply_role(self, role):
         r = str(role or "").strip().upper()
-        self.current_role = r
-        if r in SEARCH_ALLOWED_ROLES:
-            self.btn_new_search.show()
+        if r == "__LOGIN__":
+            self.on_login_page = True
+            self.current_role = ""
         else:
-            self.btn_new_search.hide()
-            # Close any open search tabs if a non-permitted role signs in
+            self.on_login_page = False
+            self.current_role = r
+        if self.current_role not in SEARCH_ALLOWED_ROLES:
             for i in range(self.tabs.count() - 1, 0, -1):
                 w = self.tabs.widget(i)
                 if getattr(w, "show_search_bar", False):
                     self._close_tab(i)
+        self._sync_chrome_visibility()
 
     def open_external_tab(self, show_search_bar=False):
         tab = SovereignTab(self.profile, self, is_crm=False, show_search_bar=show_search_bar)
         idx = self.tabs.addTab(tab, "External Portal")
         self.tabs.setCurrentIndex(idx)
-        tab.view.titleChanged.connect(
-            lambda t, w=tab: self._update_tab_title(w, t)
-        )
+        self.tabs.tabBar().show()
+        tab.view.titleChanged.connect(lambda t, w=tab: self._update_tab_title(w, t))
         return tab.page
 
     def open_search_tab(self):
-        if self.current_role not in SEARCH_ALLOWED_ROLES:
+        if self.current_role not in SEARCH_ALLOWED_ROLES or self.on_login_page:
             return
         tab = SovereignTab(self.profile, self, is_crm=False, show_search_bar=True)
         idx = self.tabs.addTab(tab, "Web Search")
         self.tabs.setCurrentIndex(idx)
-        tab.view.titleChanged.connect(
-            lambda t, w=tab: self._update_tab_title(w, t)
-        )
+        self.tabs.tabBar().show()
+        tab.view.titleChanged.connect(lambda t, w=tab: self._update_tab_title(w, t))
         tab.view.setUrl(QUrl("https://www.google.com"))
         tab.url_bar.setFocus()
 
@@ -241,6 +258,7 @@ class SovereignBrowser(QMainWindow):
         self.tabs.removeTab(idx)
         if w:
             w.deleteLater()
+        self._sync_chrome_visibility()
 
 
 if __name__ == "__main__":
