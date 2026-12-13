@@ -1830,7 +1830,55 @@ def floor_manager_upload_list() -> Any:
 @require_role("CLOSER", "FLOOR_MANAGER")
 def closer_view() -> Any:
     user = get_current_user()
-    query = SalesLead.query.filter(SalesLead.staging_status == "SALES_ACTIVE")
+    cutoff = datetime.utcnow() - timedelta(minutes=15)
+    SalesLead.query.filter(
+        SalesLead.staging_status == "SALES_ACTIVE",
+        SalesLead.locked_by_id.isnot(None),
+        SalesLead.locked_at < cutoff
+    ).update({"locked_by_id": None, "locked_at": None})
+    db.session.commit()
+
+    if user.entity_scope in {"CPS", "CWS"}:
+        campaign_target = user.entity_scope
+    else:
+        campaign_target = session.get("active_entity", "CPS")
+
+    campaign_filter = (
+        (SalesLead.campaign == "CWS")
+        if campaign_target == "CWS"
+        else ((SalesLead.campaign == "CPS") | (SalesLead.campaign.is_(None)) | (SalesLead.campaign != "CWS"))
+    )
+
+    # Check if Senior Consultant already has an active locked client
+    active_claim = SalesLead.query.filter(
+        SalesLead.staging_status == "SALES_ACTIVE",
+        SalesLead.locked_by_id == user.id
+    ).first()
+
+    # Automatically lock and dispatch the next unlocked client in Senior Consultant queue
+    if not active_claim:
+        next_query = SalesLead.query.filter(
+            SalesLead.staging_status == "SALES_ACTIVE",
+            SalesLead.locked_by_id.is_(None),
+            SalesLead.closer_disposition != "DECLINED",
+            campaign_filter
+        )
+        if user.role == "CLOSER":
+            next_query = next_query.filter((SalesLead.closer_id == user.id) | (SalesLead.closer_id.is_(None)))
+        next_lead = next_query.order_by(
+            SalesLead.is_live_transfer.desc(),
+            SalesLead.is_urgent.desc(),
+            SalesLead.updated_at.asc()
+        ).first()
+        if next_lead:
+            next_lead.locked_by_id = user.id
+            next_lead.locked_at = datetime.utcnow()
+            if user.role == "CLOSER" and not next_lead.closer_id:
+                next_lead.closer_id = user.id
+            db.session.commit()
+            active_claim = next_lead
+
+    query = SalesLead.query.filter(SalesLead.staging_status == "SALES_ACTIVE", campaign_filter)
     if user.role == "CLOSER":
         query = query.filter((SalesLead.closer_id == user.id) | (SalesLead.closer_id.is_(None)))
     leads = query.order_by(
@@ -1838,7 +1886,7 @@ def closer_view() -> Any:
         SalesLead.is_urgent.desc(),
         SalesLead.updated_at.desc()
     ).limit(60).all()
-    
+
     perf = UserPerformance.get_or_create(user.id)
     all_users = User.query.filter_by(is_active=True).order_by(User.full_name.asc()).all()
     live_transfers = [l for l in leads if l.is_live_transfer or l.is_urgent]
@@ -1847,6 +1895,8 @@ def closer_view() -> Any:
     return render_template(
         "closer.html",
         leads=leads,
+        active_claim=active_claim,
+        allocated_campaign=campaign_target,
         live_transfers=live_transfers,
         regular_leads=regular_leads,
         perf=perf,
@@ -1861,6 +1911,65 @@ def closer_update(lead_id: int) -> Any:
     lead = db.session.get(SalesLead, lead_id)
     if not lead:
         return redirect(url_for("closer_view"))
+
+    c_disp = request.form.get("closer_disposition", "PROCEED").strip()
+    decline_reason = request.form.get("decline_reason", "").strip()
+    call_notes = request.form.get("call_notes", "").strip()
+    prelim_app = request.form.get("prelim_app_number", "").strip()
+    id_num = normalize_sa_id(request.form.get("id_number", ""))
+
+    lead.closer_id = user.id
+    lead.locked_by_id = None
+    lead.locked_at = None
+    lead.closer_disposition = decline_reason if (c_disp == "DECLINED" and decline_reason) else c_disp
+    lead.is_live_transfer = False
+    lead.is_urgent = False
+    if prelim_app:
+        lead.prelim_app_number = prelim_app
+    if id_num:
+        lead.id_number = id_num
+    if call_notes:
+        existing_n = getattr(lead, "closer_notes", None) or getattr(lead, "notes", None) or ""
+        stamp = get_sast_now().strftime("%d %b %H:%M")
+        combined_n = f"[{stamp} · {user.full_name}] {call_notes}" + (f"\n{existing_n}" if existing_n else "")
+        if hasattr(lead, "closer_notes"):
+            lead.closer_notes = combined_n
+        elif hasattr(lead, "notes"):
+            lead.notes = combined_n
+    camp_override = request.form.get("campaign", "").strip().upper()
+    if camp_override in {"CPS", "CWS"}:
+        lead.campaign = camp_override
+    lead.updated_at = datetime.utcnow()
+
+    if c_disp == "ACCEPT":
+        lead.staging_status = "AWAITING_FM_APPROVAL"
+        db.session.add(IntercomMessage(
+            sender_id=user.id,
+            recipient_role="FLOOR_MANAGER",
+            entity=lead.campaign or "CPS",
+            priority="URGENT",
+            client_ref=prelim_app or lead.contact_number,
+            message=f"✅ SENIOR CONSULTANT CLOSED DEAL: {lead.prospect_name} {lead.prospect_surname} ({lead.contact_number}) closed by {user.full_name} -> Awaiting Floor Manager approval & routing.",
+        ))
+        msg = f"Sale '{lead.prospect_name} {lead.prospect_surname}' ACCEPTED -> Dispatched to Floor Manager for approval & routing."
+    elif c_disp == "DECLINED":
+        if decline_reason == "CALLBK":
+            lead.staging_status = "CALLBACK"
+            lead.callback_at = datetime.utcnow() + timedelta(hours=1)
+            msg = f"Callback scheduled for '{lead.prospect_name} {lead.prospect_surname}' ({lead.contact_number})."
+        else:
+            lead.staging_status = "CLOSED_LOST"
+            if decline_reason in {"DNC", "DC"} and lead.contact_number:
+                SuppressedNumber.add_suppression(lead.contact_number, decline_reason, user.id)
+            msg = f"Lead '{lead.prospect_name} {lead.prospect_surname}' marked DECLINED ({decline_reason or 'DECLINED'})."
+    else:
+        lead.staging_status = "SALES_ACTIVE"
+        msg = f"Lead '{lead.prospect_name} {lead.prospect_surname}' kept in follow-up ({c_disp})."
+
+    log_audit(user.id, "CLOSER", f"CLOSER_{c_disp}", details=msg, is_net_milestone=(c_disp == "ACCEPT"))
+    db.session.commit()
+    flash(msg, "success")
+    return redirect(url_for("closer_view"))
 
     c_disp = request.form.get("closer_disposition", "PROCEED").strip()
     prelim_app = request.form.get("prelim_app_number", "").strip()
@@ -1909,6 +2018,62 @@ def closer_update(lead_id: int) -> Any:
     db.session.commit()
     flash(msg, "success")
     return redirect(url_for("closer_view"))
+
+
+@app.route("/floor-manager/approve-deal/<int:lead_id>", methods=["POST"])
+@require_role("FLOOR_MANAGER", "DIRECTORS", "ROOT")
+def floor_manager_approve_deal(lead_id: int) -> Any:
+    user = get_current_user()
+    lead = db.session.get(SalesLead, lead_id)
+    if not lead:
+        flash("Deal record not found.", "warning")
+        return redirect(url_for("floor_manager_view"))
+
+    decision = request.form.get("decision", "APPROVE").strip().upper()
+    prelim_app = request.form.get("prelim_app_number", "").strip()
+    id_num = normalize_sa_id(request.form.get("id_number", ""))
+    camp = request.form.get("campaign", lead.campaign or "CPS").strip().upper()
+
+    if prelim_app:
+        lead.prelim_app_number = prelim_app
+    if id_num:
+        lead.id_number = id_num
+    if camp in {"CPS", "CWS"}:
+        lead.campaign = camp
+    lead.updated_at = datetime.utcnow()
+
+    if decision == "RETURN":
+        lead.staging_status = "SALES_ACTIVE"
+        lead.closer_disposition = "PROCEED"
+        log_audit(user.id, "FLOOR_MANAGER", "FM_RETURN_TO_CLOSER", details=f"Returned {lead.prospect_name} {lead.prospect_surname} to Senior Consultant.")
+        db.session.commit()
+        flash(f"Returned '{lead.prospect_name} {lead.prospect_surname}' to Senior Consultant queue.", "warning")
+        return redirect(url_for("floor_manager_view"))
+
+    if (lead.campaign or "CPS") == "CWS":
+        cws_ref = lead.prelim_app_number or f"CWS-{lead.id}-{datetime.utcnow().strftime('%H%M')}"
+        if not ClearwayCase.query.filter_by(case_ref=cws_ref).first():
+            db.session.add(ClearwayCase(
+                case_ref=cws_ref,
+                product_line="REMOVAL",
+                client_name=lead.prospect_name,
+                client_surname=lead.prospect_surname,
+                id_number=lead.id_number or "0000000000000",
+                contact_number=lead.contact_number or "",
+                portfolio_owner="Tarryn Blouse",
+                pda_provider="NuPay",
+                notes=f"Approved by Floor Manager {user.full_name} (Closed by {lead.closer_user.full_name if lead.closer_user else 'Senior Consultant'}).",
+            ))
+        lead.staging_status = "PROMOTED_TO_CWS"
+        msg = f"Approved Clearway Sale '{lead.prospect_name} {lead.prospect_surname}' -> Routed to Clearway Pipeline ({cws_ref})."
+    else:
+        lead.staging_status = "AWAITING_CRM1_ID"
+        msg = f"Approved CorePoint Sale '{lead.prospect_name} {lead.prospect_surname}' -> Dispatched to CRM1 Staging Buffer."
+
+    log_audit(user.id, "FLOOR_MANAGER", "FM_APPROVE_CLOSER_DEAL", details=msg, is_net_milestone=True)
+    db.session.commit()
+    flash(msg, "success")
+    return redirect(url_for("floor_manager_view"))
 
 
 @app.route("/floor-manager", methods=["GET"])
@@ -2025,7 +2190,8 @@ def floor_manager_view() -> Any:
         selected_user_id=selected_user_id,
         total_confirmed_sales_jc=total_confirmed_sales_jc,
         total_confirmed_dc_amount_sc=total_confirmed_dc_amount_sc,
-        pending_tips=FloorTicket.query.filter_by(status="PENDING").limit(5).all()
+        pending_tips=FloorTicket.query.filter_by(status="PENDING").limit(5).all(),
+        pending_fm_deals=SalesLead.query.filter_by(staging_status="AWAITING_FM_APPROVAL").order_by(SalesLead.updated_at.asc()).all()
     )
 
 

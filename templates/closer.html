@@ -1,20 +1,69 @@
 {% extends "base.html" %}
 {% block content %}
 
+<style>
+  .outcome-btn {
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 11px 14px;
+    font-weight: 800;
+    cursor: pointer;
+    font-size: 12px;
+    transition: 0.15s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .outcome-btn-proceed {
+    background: #022c22;
+    border-color: #10b981;
+    color: #34d399;
+  }
+  .outcome-btn-proceed:hover, .outcome-btn-proceed.active {
+    background: #059669;
+    color: #fff;
+    box-shadow: 0 0 14px rgba(16, 185, 129, 0.5);
+    border-color: #34d399;
+  }
+  .outcome-btn-decline {
+    background: #1a080f;
+    border-color: rgba(0, 136, 255, 0.4);
+    color: #fca5a5;
+  }
+  .outcome-btn-decline:hover, .outcome-btn-decline.active {
+    background: #450a0a;
+    border-color: #ef4444;
+    color: #fff;
+    box-shadow: 0 0 14px rgba(239, 68, 68, 0.5);
+  }
+  .outcome-btn-callback {
+    background: #03152e;
+    border-color: #0088ff;
+    color: #0088ff;
+  }
+  .outcome-btn-callback:hover, .outcome-btn-callback.active {
+    background: #0284c7;
+    color: #fff;
+    box-shadow: 0 0 14px rgba(0, 136, 255, 0.5);
+    border-color: #0088ff;
+  }
+</style>
+
 <div class="page-header">
   <div>
     <div class="page-title" style="font-family:'Orbitron', sans-serif; font-size:20px; font-weight:900; color:#0088ff; letter-spacing:1px;">
-      Senior Consultant &middot; Live Call Transfers &amp; Closings
+      SENIOR CONSULTANT WORKSPACE
     </div>
     <div class="page-sub">
-      Authenticated Closing Workspace. Live calls transferred from Junior Consultants appear with top priority in glowing neon red.
+      HR Allocated Campaign: <strong style="color:#0088ff;">{{ allocated_campaign }}</strong> &middot; Automated Single-Client Closing Queue &middot; Direct Floor Manager Dispatch
     </div>
   </div>
 </div>
 
 <!-- URGENT LIVE CALL TRANSFERS FROM JUNIOR CONSULTANTS (GLOWING BRIGHT NEON RED) -->
 {% if live_transfers %}
-<div class="card" style="border: 2px solid #ff003b; background: #0c0003; box-shadow: 0 0 35px rgba(255, 0, 59, 0.45); margin-bottom: 24px;">
+<div class="card" style="border: 2px solid #ff003b; background: #0c0003; box-shadow: 0 0 35px rgba(255, 0, 59, 0.45); margin-bottom: 20px;">
   <div class="card-title" style="color: #ff1a4a !important; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(255, 0, 59, 0.4); padding-bottom: 10px; margin-bottom: 14px;">
     <span style="display:flex; align-items:center; gap:10px; font-family:'Orbitron', sans-serif; font-size:14px; font-weight:900; letter-spacing:1px;">
       <span style="font-size: 20px; animation: iuNeonRedBreathe 1s infinite alternate;">🚨</span>
@@ -33,9 +82,9 @@
             <span class="badge" style="background:#ff003b; color:#fff; font-weight:900; animation: iuNeonRedBreathe 1s infinite alternate;">LIVE ON LINE</span>
           </div>
           <div style="font-size: 12.5px; color: #94a3b8; margin-top: 5px;">
-            Client Phone: <strong style="color: #0088ff; font-size:13px;">{{ lt.contact_number }}</strong> &middot; 
-            ID: <strong style="color: #ffffff;">{{ lt.id_number or 'Uncaptured' }}</strong> &middot; 
-            Transferred by: <strong style="color: #0088ff;">{{ lt.lead_gen_user.full_name if lt.lead_gen_user else 'Junior Consultant' }}</strong> &middot; 
+            Client Phone: <strong style="color: #0088ff; font-size:13px;">{{ lt.contact_number }}</strong> &middot;
+            ID: <strong style="color: #ffffff;">{{ lt.id_number or 'Uncaptured' }}</strong> &middot;
+            Transferred by: <strong style="color: #0088ff;">{{ lt.lead_gen_user.full_name if lt.lead_gen_user else 'Junior Consultant' }}</strong> &middot;
             Time: <span style="color: #cbd5e1;">{{ lt.updated_at.strftime('%H:%M:%S') }} SAST</span>
           </div>
         </div>
@@ -50,6 +99,175 @@
   </div>
 </div>
 {% endif %}
+
+{% if active_claim %}
+<!-- ACTIVE LOCKED CLIENT WORKSPACE (AUTOMATIC DISPATCH — EXCLUSIVELY RESERVED FOR SENIOR CONSULTANT) -->
+<div class="card" style="border: 1px solid rgba(0, 136, 255, 0.45); background: #000000; box-shadow: 0 0 20px rgba(0, 136, 255, 0.18); margin-bottom: 18px;">
+  <div class="card-title" style="color: #0088ff; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(0, 136, 255, 0.25); padding-bottom: 10px; margin-bottom: 14px;">
+    <div style="display: flex; align-items: center; gap: 8px;">
+      <span style="font-size: 14px;">🔒</span>
+      <span>ACTIVE LOCKED CLIENT — AUTOMATICALLY DISPATCHED BY HR ALLOCATION</span>
+    </div>
+    <div style="display:flex; align-items:center; gap:8px;">
+      <span style="font-size:11px; color:#94a3b8;">From JC: <strong style="color:#38bdf8;">{{ active_claim.lead_gen_user.full_name if active_claim.lead_gen_user else 'Junior Consultant' }}</strong></span>
+      <span class="badge b-blue" style="font-size: 11px; padding: 4px 10px;">{{ active_claim.campaign or 'CPS' }} CAMPAIGN</span>
+    </div>
+  </div>
+
+  <form method="POST" action="{{ url_for('closer_update', lead_id=active_claim.id) }}" id="iu-sc-active-client-form">
+    <input type="hidden" name="decline_reason" id="sc_decline_reason_input" value="" />
+    <input type="hidden" name="closer_disposition" id="sc_disposition_input" value="ACCEPT" />
+
+    <div style="display: grid; grid-template-columns: 1.35fr 1fr; gap: 20px; align-items: stretch;">
+      <!-- LEFT COLUMN: Client Data + Closing Controls -->
+      <div style="display: flex; flex-direction: column; gap: 14px;">
+        <div style="display: grid; grid-template-columns: 1.2fr 1.2fr 1fr; gap: 10px;">
+          <div>
+            <label>Client Full Name</label>
+            <input type="text" value="{{ active_claim.prospect_name }} {{ active_claim.prospect_surname }}" readonly style="font-weight: 800; color: #fff; background: #000; border-color: rgba(0, 136, 255,0.3);" />
+          </div>
+          <div>
+            <label>Mobile Number (Click to Dial)</label>
+            <div style="display: flex; gap: 6px;">
+              <input type="text" id="scActiveClientPhone" value="{{ active_claim.contact_number }}" readonly style="font-weight: 800; color: #0088ff; background: #000; border-color: #0088ff;" />
+              <button type="button" onclick="iuSipDialNumber('{{ active_claim.contact_number }}')" class="btn btn-sm" style="background:linear-gradient(90deg, #0052cc, #0099ff); color:#fff; font-weight:900; border:1px solid #0088ff; padding: 0 14px; box-shadow:0 0 10px rgba(0, 136, 255,0.4);">DIAL</button>
+            </div>
+          </div>
+          <div>
+            <label>13-Digit SA ID *</label>
+            <input type="text" name="id_number" id="scIdNumberInput" value="{{ active_claim.id_number or '' }}" maxlength="13" placeholder="13-digit SA ID" style="background: #000; color: #fff; font-family:monospace; font-weight:700; border-color: rgba(0, 136, 255,0.45);" />
+          </div>
+        </div>
+
+        <!-- Preliminary App # & Target Pipeline -->
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; background: #000000; border: 1px solid rgba(0, 136, 255, 0.35); border-radius: 8px; padding: 10px 12px;">
+          <div>
+            <label style="color: #0088ff; font-weight: 800; font-size: 11px; margin-bottom: 4px;">PRELIMINARY APP / CASE REF #</label>
+            <input type="text" name="prelim_app_number" value="{{ active_claim.prelim_app_number or '' }}" placeholder="e.g. FW-2026-104" style="background: #000; border: 1px solid rgba(0, 136, 255, 0.4); color: #fff; font-size: 12.5px; padding: 7px;" />
+          </div>
+          <div>
+            <label style="color: #0088ff; font-weight: 800; font-size: 11px; margin-bottom: 4px;">TARGET PIPELINE (FLOOR MANAGER ROUTING)</label>
+            <select name="campaign" style="background: #000; border: 1px solid rgba(0, 136, 255, 0.4); color: #fff; font-size: 12.5px; padding: 7px;">
+              <option value="CPS" {% if (active_claim.campaign or 'CPS') == 'CPS' %}selected{% endif %}>CorePoint Debt Review (CPS &rarr; FM &rarr; CRM1)</option>
+              <option value="CWS" {% if active_claim.campaign == 'CWS' %}selected{% endif %}>Clearway Solutions (CWS &rarr; FM &rarr; CWS)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Senior Consultant Outcome Buttons -->
+        <div>
+          <label style="color: #0088ff; font-weight: 800; font-size: 11px; margin-bottom: 8px;">SELECT CLOSING OUTCOME (ACTION):</label>
+          <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;">
+            <button type="button" id="scBtnProceed" class="outcome-btn outcome-btn-proceed active" onclick="scSetOutcome('ACCEPT')">
+              ✅ ACCEPT &rarr; Floor Manager
+            </button>
+            <button type="button" id="scBtnDecline" class="outcome-btn outcome-btn-decline" onclick="scSetOutcome('DECLINE')">
+              ❌ DECLINE SALE
+            </button>
+            <button type="button" id="scBtnCallback" class="outcome-btn outcome-btn-callback" onclick="scSetOutcome('CALLBACK')">
+              ⏰ SCHEDULE CALLBACK
+            </button>
+          </div>
+
+          <!-- Conditional Decline Reason Dropdown -->
+          <div id="sc-decline-dispo-box" style="display: none; margin-top: 10px; background: #000000; border: 1px solid rgba(0, 136, 255, 0.4); border-radius: 8px; padding: 12px;">
+            <label style="color: #0088ff; font-size: 11px; font-weight: 800; margin-bottom: 6px;">SELECT CALL DECLINE REASON (DISPOSITION):</label>
+            <select id="scDispoSelect" style="background: #000; border: 1px solid rgba(0, 136, 255, 0.4); color: #fff; font-size: 12.5px; padding: 8px;">
+              <option value="DEC">DEC - Declined Closing</option>
+              <option value="NI">NI - Not Interested / Cannot Afford</option>
+              <option value="NP">NP - No Pitch No Price</option>
+              <option value="DNC">DNC - DO NOT CALL (Permanent Suppression)</option>
+              <option value="DC">DC - Disconnected Number (Auto-Suppressed)</option>
+              <option value="B">B - Busy Line</option>
+              <option value="N">N - No Answer</option>
+            </select>
+          </div>
+
+          <!-- Conditional Callback Calendar & DateTime Picker -->
+          <div id="sc-callback-box" style="display: none; margin-top: 12px; background: #010816; border: 1px solid #0088ff; border-radius: 8px; padding: 14px; box-shadow: 0 0 16px rgba(0, 136, 255, 0.25);">
+            <label style="color: #0088ff; font-size: 11px; font-weight: 800; margin-bottom: 8px; display:flex; align-items:center; gap:6px;">
+              <span>📅</span>
+              <span>SCHEDULE CLIENT CALLBACK (SELECT DATE &amp; TIME):</span>
+            </label>
+            <input type="datetime-local" id="scCallbackDateTimeInput" style="background: #000; border: 1px solid #0088ff; color: #fff; font-size: 13px; padding: 9px 12px; border-radius:6px; width: 100%; box-sizing: border-box;" />
+
+            <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
+              <button type="button" class="btn btn-sm" onclick="scSetCallbackPreset(60)" style="background:#010e28; border:1px solid rgba(0, 136, 255,0.3); color:#0088ff; font-size:10.5px;">+1 Hour</button>
+              <button type="button" class="btn btn-sm" onclick="scSetCallbackPreset(120)" style="background:#010e28; border:1px solid rgba(0, 136, 255,0.3); color:#0088ff; font-size:10.5px;">+2 Hours</button>
+              <button type="button" class="btn btn-sm" onclick="scSetCallbackPresetTomorrow(9)" style="background:#010e28; border:1px solid rgba(0, 136, 255,0.3); color:#0088ff; font-size:10.5px;">Tomorrow 09:00</button>
+              <button type="button" class="btn btn-sm" onclick="scSetCallbackPresetTomorrow(14)" style="background:#010e28; border:1px solid rgba(0, 136, 255,0.3); color:#0088ff; font-size:10.5px;">Tomorrow 14:00</button>
+            </div>
+
+            <button type="button" onclick="scConfirmScheduleCallback()" class="btn" style="width: 100%; margin-top: 12px; background: linear-gradient(90deg, #0284c7, #0088ff); color: #000; font-weight: 900; font-size: 12px; padding: 10px; border: none; box-shadow: 0 0 14px rgba(0, 136, 255, 0.4); cursor: pointer;">
+              📅 CONFIRM &amp; SCHEDULE CALLBACK
+            </button>
+            <div style="font-size: 10.5px; color: #0088ff; margin-top: 6px;">Automated alarms will trigger on your screen at 45m, 30m, and 10m prior to scheduled time.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT COLUMN: Senior Consultant Closing Notes -->
+      <div style="display: flex; flex-direction: column; justify-content: space-between; gap: 12px;">
+        <div style="display: flex; flex-direction: column; flex: 1;">
+          <label id="scNotesLabel" style="color: #0088ff; font-weight: 800; font-size: 11px; letter-spacing: 0.5px; margin-bottom: 6px;">
+            SENIOR CONSULTANT CLOSING NOTES (MANDATORY TO SEND TO FLOOR MANAGER) *
+          </label>
+          {% set jc_note = getattr(active_claim, 'lead_gen_notes', None) or getattr(active_claim, 'notes', None) or getattr(active_claim, 'callback_note', None) or '' %}
+          {% if jc_note %}
+            <div style="background:#030816; border:1px solid rgba(0,136,255,0.3); border-radius:6px; padding:7px 10px; font-size:11px; color:#94a3b8; margin-bottom:6px;">
+              <strong style="color:#38bdf8;">Junior Consultant Handover:</strong> {{ jc_note }}
+            </div>
+          {% endif %}
+          <textarea name="call_notes" id="scCallNotesTextarea" placeholder="Enter closing summary, verified monthly income/debt affordability, and handover instructions for the Floor Manager..." style="flex: 1; min-height: 150px; width: 100%; box-sizing: border-box; background: #000; border: 1px solid #0088ff; border-radius: 8px; padding: 12px; color: #fff; font-size: 13px; resize: vertical; box-shadow: inset 0 0 10px rgba(0, 136, 255, 0.1);"></textarea>
+        </div>
+
+        <button type="button" onclick="scSubmitOutcomeForm()" class="btn" style="width: 100%; font-size: 13.5px; padding: 14px; font-weight: 900; background: linear-gradient(90deg, #0052cc, #0099ff); border: 1px solid #0088ff; box-shadow: 0 0 18px rgba(0, 136, 255, 0.45); cursor: pointer;">
+          🚀 SUBMIT CLOSING &amp; SEND TO FLOOR MANAGER
+        </button>
+      </div>
+    </div>
+  </form>
+</div>
+{% else %}
+<!-- AUTOMATIC QUEUE CLEAR CARD -->
+<div class="card" style="border: 2px solid rgba(0, 136, 255, 0.4); background: #000000; box-shadow: 0 0 25px rgba(0, 136, 255, 0.15); margin-bottom: 18px; text-align: center; padding: 38px 20px;">
+  <div style="font-size: 38px; margin-bottom: 12px;">⚡</div>
+  <div style="font-size: 19px; font-weight: 800; color: #0088ff; letter-spacing: 0.5px;">ALL TRANSFERRED PROSPECTS CURRENTLY CLOSED</div>
+  <div style="font-size: 13px; color: #94a3b8; max-width: 580px; margin: 10px auto 20px; line-height: 1.6;">
+    Your HR-allocated campaign is <strong style="color: #0088ff;">{{ allocated_campaign }}</strong>. The system will automatically lock and serve the next unique client as Junior Consultants dispatch qualified leads.
+  </div>
+  <button type="button" onclick="window.location.reload()" class="btn" style="background: linear-gradient(90deg, #0052cc, #0099ff); border: 1px solid #0088ff; padding: 10px 26px; font-weight: 800; font-size: 13px; box-shadow: 0 0 18px rgba(0, 136, 255, 0.45); cursor: pointer;">
+    🔄 Refresh Queue for New Dispatches
+  </button>
+</div>
+{% endif %}
+
+<!-- REAL-TIME SCHEDULED CALLBACKS (BOUND TO CURRENT SENIOR CONSULTANT) -->
+<div class="card" id="scMyCallbacksCard" style="border: 1px solid rgba(0, 136, 255, 0.35); background: #000000; box-shadow: 0 0 16px rgba(0, 136, 255, 0.1); margin-bottom: 18px;">
+  <div class="card-title" style="color: #0088ff; display: flex; justify-content: space-between; align-items: center;">
+    <div style="display: flex; align-items: center; gap: 8px;">
+      <span>⏰</span>
+      <span>YOUR SCHEDULED CLIENT CALLBACKS</span>
+    </div>
+    <span class="badge b-blue" id="scCbBadgeCount">0 Pending</span>
+  </div>
+  <div style="overflow-x: auto; margin-top: 8px;">
+    <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
+      <thead>
+        <tr style="border-bottom: 1px solid rgba(0, 136, 255, 0.2); text-align: left; color: #0088ff;">
+          <th style="padding: 8px;">Client Phone</th>
+          <th style="padding: 8px;">Scheduled Time</th>
+          <th style="padding: 8px;">Status / Alert Level</th>
+          <th style="padding: 8px;">Callback Notes</th>
+          <th style="padding: 8px; text-align: right;">Action</th>
+        </tr>
+      </thead>
+      <tbody id="scCbTableBody">
+        <tr><td colspan="5" style="padding: 12px; color: #64748b; text-align: center;">Loading scheduled callbacks...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
 
 <!-- ACTIVE SENIOR CONSULTANT QUEUE TABLE -->
 <div class="card" style="border: 1px solid rgba(0, 136, 255, 0.45); background: #000000; box-shadow: 0 0 20px rgba(0, 136, 255, 0.18);">
@@ -108,7 +326,7 @@
           <td>
             <select name="closer_disposition" style="font-weight:700; background:#000; color:#fff; border:1px solid rgba(0, 136, 255, 0.4); padding:6px 8px;">
               <option value="PROCEED" {% if l.closer_disposition == 'PROCEED' %}selected{% endif %}>🟡 KEEP IN FOLLOW-UP</option>
-              <option value="ACCEPT" style="color:#10b981; font-weight:800;">🟢 ACCEPT → ROUTE SALE</option>
+              <option value="ACCEPT" style="color:#10b981; font-weight:800;">🟢 ACCEPT &rarr; FLOOR MANAGER</option>
               <option value="DECLINED" style="color:#ef4444; font-weight:800;">🔴 DECLINED (PERMANENT DNC)</option>
             </select>
           </td>
@@ -129,6 +347,229 @@
     </tbody>
   </table>
 </div>
+
+<script>
+let scCurrentOutcome = "ACCEPT";
+
+function scSetOutcome(val) {
+  scCurrentOutcome = val;
+  const btnProceed = document.getElementById("scBtnProceed");
+  const btnDecline = document.getElementById("scBtnDecline");
+  const btnCallback = document.getElementById("scBtnCallback");
+  const declineBox = document.getElementById("sc-decline-dispo-box");
+  const callbackBox = document.getElementById("sc-callback-box");
+  const notesLabel = document.getElementById("scNotesLabel");
+  const dispInput = document.getElementById("sc_disposition_input");
+
+  if (btnProceed) btnProceed.classList.remove("active");
+  if (btnDecline) btnDecline.classList.remove("active");
+  if (btnCallback) btnCallback.classList.remove("active");
+
+  if (val === "ACCEPT") {
+    if (btnProceed) btnProceed.classList.add("active");
+    if (declineBox) declineBox.style.display = "none";
+    if (callbackBox) callbackBox.style.display = "none";
+    if (notesLabel) {
+      notesLabel.textContent = "SENIOR CONSULTANT CLOSING NOTES (MANDATORY TO SEND TO FLOOR MANAGER) *";
+      notesLabel.style.color = "#0088ff";
+    }
+    if (dispInput) dispInput.value = "ACCEPT";
+  } else if (val === "DECLINE") {
+    if (btnDecline) btnDecline.classList.add("active");
+    if (declineBox) declineBox.style.display = "block";
+    if (callbackBox) callbackBox.style.display = "none";
+    if (notesLabel) {
+      notesLabel.textContent = "SENIOR CONSULTANT NOTES (OPTIONAL ON DECLINE)";
+      notesLabel.style.color = "#94a3b8";
+    }
+    if (dispInput) dispInput.value = "DECLINED";
+  } else if (val === "CALLBACK") {
+    if (btnCallback) btnCallback.classList.add("active");
+    if (declineBox) declineBox.style.display = "none";
+    if (callbackBox) callbackBox.style.display = "block";
+    if (notesLabel) {
+      notesLabel.textContent = "SENIOR CONSULTANT CALLBACK NOTES (MANDATORY FOR CALLBACK) *";
+      notesLabel.style.color = "#38bdf8";
+    }
+    if (dispInput) dispInput.value = "DECLINED";
+  }
+}
+
+function scSetCallbackPreset(minutes) {
+  const d = new Date(Date.now() + minutes * 60000);
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  const el = document.getElementById("scCallbackDateTimeInput");
+  if (el) el.value = d.toISOString().slice(0, 16);
+}
+
+function scSetCallbackPresetTomorrow(hour) {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  d.setHours(hour, 0, 0, 0);
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  const el = document.getElementById("scCallbackDateTimeInput");
+  if (el) el.value = d.toISOString().slice(0, 16);
+}
+
+async function scConfirmScheduleCallback() {
+  const cbTime = (document.getElementById("scCallbackDateTimeInput")?.value || "");
+  const notes = (document.getElementById("scCallNotesTextarea")?.value || "").trim();
+  const phone = document.getElementById("scActiveClientPhone")?.value || "";
+
+  if (!cbTime) {
+    alert("Please select a date and time from the calendar.");
+    document.getElementById("scCallbackDateTimeInput")?.focus();
+    return;
+  }
+  if (notes.length < 3) {
+    alert("Mandatory: Please enter Senior Consultant notes explaining the callback context.");
+    document.getElementById("scCallNotesTextarea")?.focus();
+    return;
+  }
+
+  document.getElementById("sc_decline_reason_input").value = "CALLBK";
+  document.getElementById("sc_disposition_input").value = "DECLINED";
+
+  try {
+    await fetch("/api/lead-gen/save-note-callback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        phone: phone,
+        notes: notes,
+        callback_at: cbTime.replace("T", " "),
+        disposition: "CALLBK"
+      })
+    });
+  } catch (e) {}
+
+  document.getElementById("iu-sc-active-client-form").submit();
+}
+
+async function scSubmitOutcomeForm() {
+  const form = document.getElementById("iu-sc-active-client-form");
+  if (!form) return;
+
+  const notes = (document.getElementById("scCallNotesTextarea")?.value || "").trim();
+  const idVal = (document.getElementById("scIdNumberInput")?.value || "").replace(/\D/g, "");
+  const phone = document.getElementById("scActiveClientPhone")?.value || "";
+  const dispoCode = (document.getElementById("scDispoSelect")?.value || "DEC");
+  const cbTime = (document.getElementById("scCallbackDateTimeInput")?.value || "");
+
+  if (scCurrentOutcome === "ACCEPT") {
+    if (idVal.length !== 13) {
+      alert("Mandatory: Enter a valid 13-digit SA ID Number before sending to Floor Manager.");
+      document.getElementById("scIdNumberInput")?.focus();
+      return;
+    }
+    if (notes.length < 3) {
+      alert("Mandatory: Please enter closing notes before sending to Floor Manager.");
+      document.getElementById("scCallNotesTextarea")?.focus();
+      return;
+    }
+    document.getElementById("sc_disposition_input").value = "ACCEPT";
+    document.getElementById("sc_decline_reason_input").value = "";
+  } else if (scCurrentOutcome === "DECLINE") {
+    document.getElementById("sc_disposition_input").value = "DECLINED";
+    document.getElementById("sc_decline_reason_input").value = dispoCode;
+  } else if (scCurrentOutcome === "CALLBACK") {
+    if (!cbTime) {
+      alert("Please select a valid scheduled date and time for the callback.");
+      document.getElementById("scCallbackDateTimeInput")?.focus();
+      return;
+    }
+    if (notes.length < 3) {
+      alert("Mandatory: Please enter notes explaining the reason for the callback.");
+      document.getElementById("scCallNotesTextarea")?.focus();
+      return;
+    }
+    document.getElementById("sc_disposition_input").value = "DECLINED";
+    document.getElementById("sc_decline_reason_input").value = "CALLBK";
+  }
+
+  try {
+    await fetch("/api/lead-gen/save-note-callback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        phone: phone,
+        notes: notes || (scCurrentOutcome === "DECLINE" ? "Senior Consultant Disposition: " + dispoCode : ""),
+        callback_at: scCurrentOutcome === "CALLBACK" ? cbTime.replace("T", " ") : null,
+        disposition: scCurrentOutcome === "ACCEPT" ? "ACCEPT" : dispoCode
+      })
+    });
+  } catch (e) {}
+
+  form.submit();
+}
+
+// Real-Time Scheduled Callback Poller & 10m/30m/45m Alarms for Senior Consultant
+(function() {
+  let firedAlerts = {};
+  async function pollScCallbacks() {
+    try {
+      const res = await fetch('/api/v1/callbacks/my');
+      if (!res.ok) return;
+      const data = await res.json();
+      const list = data.callbacks || [];
+      const badge = document.getElementById("scCbBadgeCount");
+      if (badge) badge.textContent = list.length + " Pending";
+      const tbody = document.getElementById("scCbTableBody");
+      if (tbody) {
+        if (list.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="5" style="padding:12px; color:#64748b; text-align:center;">No pending scheduled callbacks.</td></tr>';
+        } else {
+          tbody.innerHTML = list.map(cb => {
+            let badgeClass = "b-blue";
+            let statusText = cb.minutes_remaining + "m left";
+            if (cb.minutes_remaining <= 0) {
+              badgeClass = "b-red";
+              statusText = "DUE NOW / OVERDUE";
+            } else if (cb.minutes_remaining <= 10) {
+              badgeClass = "b-red";
+              statusText = "URGENT (" + cb.minutes_remaining + "m)";
+            } else if (cb.minutes_remaining <= 30) {
+              badgeClass = "b-amber";
+              statusText = "SOON (" + cb.minutes_remaining + "m)";
+            }
+            return '<tr style="border-bottom:1px solid rgba(0, 136, 255, 0.15);">' +
+              '<td style="padding:8px;"><strong style="color:#0088ff;">' + cb.phone + '</strong></td>' +
+              '<td style="padding:8px; color:#e2e8f0;">' + cb.callback_at + '</td>' +
+              '<td style="padding:8px;"><span class="badge ' + badgeClass + '">' + statusText + '</span></td>' +
+              '<td style="padding:8px; color:#94a3b8; max-width:250px;">' + (cb.notes || "—") + '</td>' +
+              '<td style="padding:8px; text-align:right;">' +
+                '<button type="button" onclick="iuSipDialNumber(\'' + cb.phone + '\')" class="btn btn-sm" style="background:#10b981; color:#000; font-weight:800;">DIAL</button>' +
+              '</td>' +
+            '</tr>';
+          }).join("");
+        }
+      }
+
+      list.forEach(cb => {
+        const m = cb.minutes_remaining;
+        const id = cb.id;
+        if (m >= 40 && m <= 46 && !firedAlerts[id + '_45']) {
+          firedAlerts[id + '_45'] = true;
+          if (typeof playIntercomChime === 'function') playIntercomChime();
+          alert('⏰ UPCOMING CALLBACK (45 MINS):\nPhone: ' + cb.phone + '\nTime: ' + cb.callback_at + '\nNotes: ' + cb.notes);
+        }
+        if (m >= 26 && m <= 31 && !firedAlerts[id + '_30']) {
+          firedAlerts[id + '_30'] = true;
+          if (typeof playIntercomChime === 'function') playIntercomChime();
+          alert('⏰ UPCOMING CALLBACK (30 MINS):\nPhone: ' + cb.phone + '\nTime: ' + cb.callback_at + '\nNotes: ' + cb.notes);
+        }
+        if (m >= 7 && m <= 11 && !firedAlerts[id + '_10']) {
+          firedAlerts[id + '_10'] = true;
+          if (typeof playIntercomChime === 'function') playIntercomChime();
+          alert('🚨 URGENT CALLBACK ALERT (10 MINS):\nPhone: ' + cb.phone + '\nTime: ' + cb.callback_at + '\nNotes: ' + cb.notes);
+        }
+      });
+    } catch (e) {}
+  }
+  document.addEventListener("DOMContentLoaded", pollScCallbacks);
+  setInterval(pollScCallbacks, 15000);
+})();
+</script>
 
 <!-- PERFORMANCE MATRIX EDIT MODAL (HR & DIRECTORS) -->
 <div id="perfModal" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); background:#000000; border:2px solid #0088ff; border-radius:12px; padding:22px; width:480px; max-width:92vw; box-shadow:0 0 45px rgba(0,136,255,0.4); z-index:10000;">
