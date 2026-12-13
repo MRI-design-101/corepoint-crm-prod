@@ -3656,6 +3656,17 @@ def get_fleet_workstation_bindings() -> list[dict[str, Any]]:
     ]
     ts_online = {}
     ts_desk_peers = []
+    _target_rel_ver = ""
+    _synced_vers = {}
+    try:
+        _vf = Path("/opt/corepoint_crm/static/iu_release/VERSION")
+        if _vf.exists():
+            _target_rel_ver = _vf.read_text().strip()
+        _sf = Path("/var/lib/iu-c2/synced_versions.json")
+        if _sf.exists():
+            _synced_vers = json.loads(_sf.read_text())
+    except Exception:
+        pass
     try:
         ts_raw = subprocess.check_output(["tailscale", "status", "--json"], timeout=4)
         ts_data = json.loads(ts_raw)
@@ -3812,7 +3823,10 @@ def get_fleet_workstation_bindings() -> list[dict[str, Any]]:
             "health_bg": health_bg,
             "stats_line": stats_line,
             "status": "ONLINE & SIGNED IN" if is_signed_in else ("IDLE / STANDBY" if is_hw_online else "OFFLINE"),
-            "status_color": "#10b981" if is_signed_in else ("#f59e0b" if is_hw_online else "#ef4444")
+            "status_color": "#10b981" if is_signed_in else ("#f59e0b" if is_hw_online else "#ef4444"),
+            "sync_version": _synced_vers.get(hw["hostname"], "PENDING"),
+            "sync_status": "CAUGHT UP" if (_target_rel_ver and _synced_vers.get(hw["hostname"]) == _target_rel_ver) else ("SYNCING" if is_hw_online else "QUEUED"),
+            "sync_color": "#10b981" if (_target_rel_ver and _synced_vers.get(hw["hostname"]) == _target_rel_ver) else ("#f59e0b" if is_hw_online else "#64748b"),
         })
     return bindings
 
