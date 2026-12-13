@@ -172,6 +172,16 @@ done
 if pgrep -x tint2 >/dev/null 2>&1; then
   pkill -USR1 tint2 2>/dev/null || true
 fi
+
+# 9. Deploy Hardware-Accelerated mpv Video Screensaver (replaces heavy Chromium screensaver)
+if ! command -v mpv >/dev/null 2>&1; then
+  DEBIAN_FRONTEND=noninteractive apt-get update -qq >/dev/null 2>&1 || true
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends mpv >/dev/null 2>&1 || true
+fi
+curl -fsS --max-time 10 "${BASE_URL}/iu-idle-watcher.sh" -o /usr/local/bin/iu-idle-watcher.sh || true
+chmod 0755 /usr/local/bin/iu-idle-watcher.sh 2>/dev/null || true
+pkill -9 -f '[/]tmp/ss_prof' 2>/dev/null || true
+
 echo "$REMOTE_VER" > "$LOCAL_VER_FILE"
 rm -f /var/lib/iu-os/PENDING_UPDATE
 
