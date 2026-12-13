@@ -3621,6 +3621,18 @@ def api_root_toggle() -> Any:
 
 
 
+
+@app.route("/api/v1/my-gateways", methods=["GET"])
+def api_my_gateways() -> Any:
+    user = get_current_user()
+    if not user:
+        return jsonify({"success": False}), 401
+    cfg = SystemConfig.get_all_dict()
+    eff = resolve_effective_style(user, cfg)
+    gws = {k: str(v) for k, v in eff.items() if k.startswith("gw_")}
+    return jsonify({"success": True, "gateways": gws, "is_root": user.username == "root_iu"})
+
+
 @app.route("/api/v1/root/role_user_style", methods=["GET"])
 def get_role_user_style() -> Any:
     if not get_current_user() or get_current_user().username != "root_iu":
@@ -3691,6 +3703,18 @@ def api_root_role_user_style() -> Any:
         "gw_clearway": data.get("gw_clearway", "1"),
     })
     SystemConfig.set_val(pref_key, pref_val)
+    if scope.upper() == "ROLE":
+        gw_updates = {k: v for k, v in json.loads(pref_val).items() if k.startswith("gw_")}
+        for u_obj in User.query.filter_by(role=target).all():
+            u_key = f"style_user_{u_obj.username}"
+            u_raw = SystemConfig.get_all_dict().get(u_key)
+            if u_raw:
+                try:
+                    u_dict = json.loads(u_raw)
+                    u_dict.update(gw_updates)
+                    SystemConfig.set_val(u_key, json.dumps(u_dict))
+                except Exception:
+                    pass
     db.session.commit()
     log_audit(get_current_user().id, "ROOT", "UPDATE_STYLE_PREF", details=f"Root saved style & gateways for {scope} {target}: Font={font}, Color={color}")
     return jsonify({"success": True, "message": f"Settings and Gateways saved for {scope} {target}!"})

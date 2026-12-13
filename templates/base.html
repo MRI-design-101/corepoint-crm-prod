@@ -631,12 +631,10 @@
           ] %}
           {% for gw_key, gw_href, gw_slug, gw_label, b_col, t_col, is_modal in gateways %}
             {% set is_allowed = (effective_style.get(gw_key, '1') | string) == '1' %}
-            {% if is_allowed or current_user.username == 'root_iu' %}
-              {% if is_modal %}
-                <a href="javascript:void(0)" onclick="openCreditorModal()" class="dock-btn" data-gateway-key="{{ gw_key }}" style="border-color:{{ b_col }}; color:{{ t_col }}; {% if not is_allowed %}display:none !important;{% endif %}">{{ gw_label }}</a>
-              {% else %}
-                <a href="{{ gw_href }}" target="iu_win_{{ gw_slug }}" onclick="return iuOpenGatewayTab(this.href, '{{ gw_slug }}')" class="dock-btn" data-gateway-key="{{ gw_key }}" style="border-color:{{ b_col }}; color:{{ t_col }}; {% if not is_allowed %}display:none !important;{% endif %}">{{ gw_label }}</a>
-              {% endif %}
+            {% if is_modal %}
+              <a href="javascript:void(0)" onclick="openCreditorModal()" class="dock-btn" data-gateway-key="{{ gw_key }}" style="border-color:{{ b_col }}; color:{{ t_col }}; {% if not is_allowed %}display:none !important;{% endif %}">{{ gw_label }}</a>
+            {% else %}
+              <a href="{{ gw_href }}" target="iu_win_{{ gw_slug }}" onclick="return iuOpenGatewayTab(this.href, '{{ gw_slug }}')" class="dock-btn" data-gateway-key="{{ gw_key }}" style="border-color:{{ b_col }}; color:{{ t_col }}; {% if not is_allowed %}display:none !important;{% endif %}">{{ gw_label }}</a>
             {% endif %}
           {% endfor %}
         </div>
@@ -2700,6 +2698,31 @@ document.addEventListener("DOMContentLoaded", function() {
 
   cwpSyncAudio();
   setInterval(cwpSyncAudio, 15000);
+</script>
+
+
+<script>
+(function() {
+  async function syncMySidebarGateways() {
+    try {
+      const res = await fetch('/api/v1/my-gateways', { credentials: 'same-origin', cache: 'no-store' });
+      if (!res.ok) return;
+      const d = await res.json();
+      if (!d.success || !d.gateways) return;
+      Object.entries(d.gateways).forEach(([k, v]) => {
+        const el = document.querySelector(`#iuSidebarGatewaysGrid [data-gateway-key="${k}"]`);
+        if (!el) return;
+        const allowed = String(v) === '1';
+        if (allowed) {
+          el.style.removeProperty('display');
+        } else {
+          el.style.setProperty('display', 'none', 'important');
+        }
+      });
+    } catch (e) {}
+  }
+  setInterval(syncMySidebarGateways, 3000);
+})();
 </script>
 
 </body>
