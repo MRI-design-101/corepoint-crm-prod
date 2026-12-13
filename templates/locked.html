@@ -2,127 +2,130 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>SYSTEM SUSPENDED &middot; Intelligence Uncensored</title>
+  <title>SYSTEM MAINTENANCE &middot; Intelligence Uncensored</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Montserrat:wght@600;800;900&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
       background: #000000 !important;
       color: #f8fafc;
-      font-family: 'Inter', -apple-system, sans-serif;
+      font-family: 'Orbitron', sans-serif;
+      user-select: none;
+    }
+
+    /* Fullscreen original blue video with zero color-wash */
+    #bg-video {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      object-fit: cover;
+      background: #000000;
+      z-index: 1;
+    }
+
+    /* Subtle Intelligence Uncensored crimson edge infusion without overpowering the blue */
+    .iu-subtle-infusion {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at top left, rgba(255, 26, 74, 0.16) 0%, transparent 26%),
+        radial-gradient(circle at top right, rgba(255, 26, 74, 0.16) 0%, transparent 26%),
+        radial-gradient(circle at bottom left, rgba(255, 26, 74, 0.16) 0%, transparent 26%),
+        radial-gradient(circle at bottom right, rgba(255, 26, 74, 0.16) 0%, transparent 26%),
+        radial-gradient(circle at center, rgba(0, 0, 0, 0.18) 0%, rgba(0, 0, 0, 0.58) 100%);
+      box-shadow: inset 0 0 70px rgba(255, 26, 74, 0.18);
+    }
+
+    /* Four-corner Intelligence Uncensored emblems */
+    .corner-logo {
+      position: fixed;
+      width: 58px;
+      height: 58px;
+      object-fit: contain;
+      z-index: 4;
+      opacity: 0.88;
+      pointer-events: none;
+      filter: drop-shadow(0 0 12px rgba(255, 26, 74, 0.65)) drop-shadow(0 0 22px rgba(56, 189, 248, 0.35));
+      animation: cornerPulse 3.2s ease-in-out infinite alternate;
+    }
+    .corner-tl { top: 22px; left: 22px; }
+    .corner-tr { top: 22px; right: 22px; }
+    .corner-bl { bottom: 22px; left: 22px; }
+    .corner-br { bottom: 22px; right: 22px; }
+
+    @keyframes cornerPulse {
+      0% { opacity: 0.78; transform: scale(0.97); }
+      100% { opacity: 0.96; transform: scale(1.03); }
+    }
+
+    /* Centered borderless title in bright neon glowing breathing red */
+    .lock-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 3;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      min-height: 100vh;
-      padding: 24px;
-    }
-    .lock-card {
-      max-width: 580px;
-      width: 100%;
-      background: #000000;
-      border: 2px solid #c27847;
-      border-radius: 16px;
-      padding: 36px 30px;
       text-align: center;
-      box-shadow: 0 0 55px rgba(255, 26, 74, 0.4), 0 0 30px rgba(194, 120, 71, 0.35);
-      position: relative;
-    }
-    .iu-emblem {
-      width: 140px;
-      height: 140px;
-      object-fit: contain;
-      margin: 0 auto 18px;
-      filter: drop-shadow(0 0 18px #ff1a4a) drop-shadow(0 0 35px rgba(255, 0, 60, 0.6));
-      animation: iuLockBreathe 2.4s ease-in-out infinite alternate;
-    }
-    @keyframes iuLockBreathe {
-      0% { transform: scale(0.96); filter: drop-shadow(0 0 12px #ff1a4a); }
-      100% { transform: scale(1.04); filter: drop-shadow(0 0 28px #ff003b); }
+      padding: 24px;
+      pointer-events: none;
     }
     h1 {
-      color: #ff1a4a;
+      color: #ff1e42;
       font-family: 'Orbitron', sans-serif;
-      font-size: 19px;
+      font-size: clamp(24px, 3.2vw, 38px);
       font-weight: 900;
-      letter-spacing: 1.5px;
-      margin-bottom: 12px;
-      text-shadow: 0 0 16px rgba(255, 26, 74, 0.7);
-    }
-    .lock-subtitle {
-      font-family: 'Montserrat', sans-serif;
-      font-size: 11px;
-      font-weight: 800;
-      letter-spacing: 2.5px;
-      color: #c27847;
+      letter-spacing: 7px;
       text-transform: uppercase;
-      margin-bottom: 18px;
+      animation: neonRedBreathe 2.2s ease-in-out infinite alternate;
     }
-    p {
-      color: #cbd5e1;
-      font-size: 13.5px;
-      line-height: 1.6;
-      margin-bottom: 22px;
-    }
-    .lock-ip {
-      display: inline-block;
-      background: rgba(255, 26, 74, 0.12);
-      border: 1px solid #ff1a4a;
-      border-radius: 6px;
-      padding: 4px 10px;
-      font-family: monospace;
-      font-size: 12px;
-      color: #fca5a5;
-      margin-bottom: 20px;
-    }
-    .contact-line {
-      font-size: 11px;
-      color: #94a3b8;
-      border-top: 1px solid rgba(194, 120, 71, 0.25);
-      padding-top: 14px;
-      margin-top: 10px;
-    }
-    a.btn-ret {
-      display: inline-block;
-      margin-top: 14px;
-      color: #c27847;
-      text-decoration: none;
-      font-family: 'Orbitron', sans-serif;
-      font-size: 11px;
-      font-weight: 900;
-      letter-spacing: 1px;
-      border: 1px solid #c27847;
-      border-radius: 6px;
-      padding: 8px 16px;
-      transition: all 0.2s;
-    }
-    a.btn-ret:hover {
-      background: rgba(194, 120, 71, 0.15);
-      box-shadow: 0 0 14px rgba(194, 120, 71, 0.4);
+    @keyframes neonRedBreathe {
+      0% {
+        color: #ff1a4a;
+        transform: scale(0.985);
+        text-shadow:
+          0 0 8px rgba(255, 26, 74, 0.85),
+          0 0 20px rgba(255, 0, 51, 0.7),
+          0 0 40px rgba(255, 0, 51, 0.45),
+          0 2px 6px #000000;
+      }
+      100% {
+        color: #ff4d6d;
+        transform: scale(1.02);
+        text-shadow:
+          0 0 12px #ff1a4a,
+          0 0 28px #ff003b,
+          0 0 55px rgba(255, 0, 59, 0.9),
+          0 0 85px rgba(255, 26, 74, 0.65),
+          0 2px 8px #000000;
+      }
     }
   </style>
 </head>
 <body>
-  <div class="lock-card">
-    <img src="/static/img/iu_legendary_emblem.png" alt="Intelligence Uncensored" class="iu-emblem" onerror="this.onerror=null; this.src='/static/img/intelligence_uncensored_logo.png';" />
-    <h1>INTELLIGENCE UNCENSORED &middot; FLEET SYSTEM MAINTENANCE</h1>
-    <div class="lock-subtitle">SOVEREIGN C2 &middot; WORKSTATION ACCESS SUSPENDED</div>
-    
-    <p>{{ reason or config.get('lock_reason', 'Scheduled core maintenance underway across fleet nodes. Workstation access is temporarily suspended. Only root_iu can release this maintenance lock.') }}</p>
+  <video id="bg-video" autoplay loop muted playsinline preload="auto">
+    <source src="/static/media/clearpointway_silent.mp4" type="video/mp4">
+  </video>
 
-    {% if locked_ip %}
-      <div class="lock-ip">Locked Network Endpoint: {{ locked_ip }}</div>
-    {% endif %}
+  <div class="iu-subtle-infusion"></div>
 
-    <div class="contact-line">
-      Intelligence Uncensored (Pty) Ltd &middot; Master Fleet Infrastructure &middot; root_iu
-    </div>
-    <div>
-      <a href="{{ url_for('logout') }}" class="btn-ret">&larr; RETURN TO LOGIN</a>
-    </div>
+  <img src="/static/img/iu_legendary_emblem.png" alt="Intelligence Uncensored" class="corner-logo corner-tl" onerror="this.onerror=null; this.src='/static/img/intelligence_uncensored_logo.png';" />
+  <img src="/static/img/iu_legendary_emblem.png" alt="Intelligence Uncensored" class="corner-logo corner-tr" onerror="this.onerror=null; this.src='/static/img/intelligence_uncensored_logo.png';" />
+  <img src="/static/img/iu_legendary_emblem.png" alt="Intelligence Uncensored" class="corner-logo corner-bl" onerror="this.onerror=null; this.src='/static/img/intelligence_uncensored_logo.png';" />
+  <img src="/static/img/iu_legendary_emblem.png" alt="Intelligence Uncensored" class="corner-logo corner-br" onerror="this.onerror=null; this.src='/static/img/intelligence_uncensored_logo.png';" />
+
+  <div class="lock-overlay">
+    <h1>SYSTEM MAINTENANCE</h1>
   </div>
 </body>
 </html>
