@@ -131,6 +131,8 @@ class SovereignBrowser(QMainWindow):
 
         self.profile = QWebEngineProfile("iu_sovereign_profile", self)
         self.profile.setPersistentCookiesPolicy(QWebEngineProfile.AllowPersistentCookies)
+        self.profile.setHttpCacheType(QWebEngineProfile.DiskHttpCache)
+        self.profile.setHttpCacheMaximumSize(32 * 1024 * 1024)
         settings = self.profile.settings()
         settings.setAttribute(QWebEngineSettings.JavascriptEnabled, True)
         settings.setAttribute(QWebEngineSettings.JavascriptCanOpenWindows, True)
