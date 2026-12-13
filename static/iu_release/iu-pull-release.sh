@@ -48,6 +48,11 @@ cp -f "${TMP_DIR}/standby.html" /opt/iu-os/standby.html
 
 install -m 0755 "${TMP_DIR}/iu-dualscreen.sh" /usr/local/bin/iu-dualscreen.sh
 install -m 0755 "${TMP_DIR}/iu-maint-watcher.sh" /usr/local/bin/iu-maint-watcher.sh
+if curl -fsS --max-time 10 "${BASE_URL}/iu_browser.py" -o /tmp/iu_browser.py.new 2>/dev/null; then
+  mkdir -p /opt/iu-os
+  install -m 0755 /tmp/iu_browser.py.new /opt/iu-os/iu_browser.py
+  rm -f /tmp/iu_browser.py.new
+fi
 
 DEST=$(find /opt /usr/local -name "telemetry_agent.py" 2>/dev/null | head -n1)
 [ -z "$DEST" ] && DEST="/opt/iu-telemetry/telemetry_agent.py"
