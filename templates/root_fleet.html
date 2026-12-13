@@ -470,11 +470,22 @@
       </div>
     </div>
 
-    <!-- COMPREHENSIVE ALLOWED EXTERNAL GATEWAYS (CPS) PER ROLE / USER -->
-    <div style="background:#020612; border:1px solid rgba(194, 120, 71, 0.35); border-radius:8px; padding:14px;">
-      <div style="font-family:'Orbitron', sans-serif; font-size:11px; font-weight:900; color:var(--iu-bronze); letter-spacing:0.8px; margin-bottom:12px;">
-        🌐 ALLOWED EXTERNAL GATEWAYS (CPS) &middot; ROLE / USER PERMISSION MATRIX
-      </div>
+          <!-- COMPREHENSIVE ALLOWED EXTERNAL GATEWAYS (CPS) PER ROLE / USER -->
+      <div style="background:#020612; border:1px solid rgba(194, 120, 71, 0.35); border-radius:8px; padding:14px;">
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
+          <div style="font-family:'Orbitron', sans-serif; font-size:11px; font-weight:900; color:var(--iu-bronze); letter-spacing:0.8px;">
+            🌐 ALLOWED EXTERNAL GATEWAYS (CPS) &middot; ROLE / USER PERMISSION MATRIX
+          </div>
+          <!-- ADD NEW EXTERNAL LINK INLINE CONTROL -->
+          <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+            <input type="text" id="iuNewGwLabel" placeholder="New Link Name (e.g. XDS Bureau)" style="width:185px; padding:4px 8px; font-size:11px; background:#01040c; color:#fff; border:1px solid rgba(0,136,255,0.45); border-radius:5px;" />
+            <input type="text" id="iuNewGwUrl" placeholder="https://example.co.za" style="width:205px; padding:4px 8px; font-size:11px; background:#01040c; color:#fff; border:1px solid rgba(0,136,255,0.45); border-radius:5px;" />
+            <button type="button" onclick="iuAddExternalGateway()" class="btn btn-sm" style="background:#10b981; color:#000; font-weight:900; border:none; padding:5px 10px; font-size:10.5px; cursor:pointer;">
+              ➕ ADD LINK
+            </button>
+          </div>
+        </div>
+
         <div id="iuActiveGatewaysStrip" style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px; padding:8px 10px; background:#01040c; border:1px solid rgba(16,185,129,0.35); border-radius:6px;">
           <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px;">
             <span style="font-size:10px; font-weight:900; color:#10b981; letter-spacing:0.5px;">CURRENTLY ON (VISIBLE TO TARGET):</span>
@@ -482,106 +493,67 @@
           </div>
           <span id="iuGatewayCountSummary" style="font-size:10.5px; font-weight:800; color:#94a3b8;"></span>
         </div>
-          <button type="button" id="iuToggleHiddenGwBtn" onclick="iuRevealHiddenGateways()" style="display:none; background:#0f172a; color:#38bdf8; border:1px solid #38bdf8; border-radius:5px; padding:3px 9px; font-size:10px; font-weight:800; cursor:pointer;">
-            + Show Hidden Gateways
-          </button>
+
+        <div id="iuGatewayMatrixGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(275px, 1fr)); gap:10px;">
+          {% for gw in external_gateways %}
+          <div class="iu-gw-row" data-gw-row="{{ gw.key }}" data-gw-label="{{ gw.label }}" data-gw-url="{{ gw.url }}" style="display:flex; justify-content:space-between; align-items:center; gap:6px; padding:7px 9px; border-radius:6px; border:1px solid rgba(16,185,129,0.35); background:rgba(16,185,129,0.06);">
+            <div style="display:flex; align-items:center; gap:6px; min-width:0; flex:1;">
+              <span class="iu-gw-allowed-pill" style="display:inline-block; padding:1.5px 6px; border-radius:4px; font-size:9px; font-weight:900; letter-spacing:0.5px; background:rgba(16,185,129,0.22); color:#10b981; border:1px solid #10b981; flex-shrink:0;">ON</span>
+              <div style="min-width:0; flex:1;">
+                <div class="iu-gw-label-text" style="font-size:11.5px; font-weight:700; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="{{ gw.label }}">{{ gw.label }}</div>
+                <div class="iu-gw-url-text" style="font-size:9.5px; color:#64748b; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="{{ gw.url }}">{{ gw.url }}</div>
+              </div>
+            </div>
+            <div style="display:flex; align-items:center; gap:4px; flex-shrink:0;">
+              <button type="button" onclick="iuEditExternalGateway('{{ gw.key }}')" title="Edit Gateway Name or URL" style="background:#0f172a; color:#38bdf8; border:1px solid #1e293b; border-radius:4px; padding:2px 6px; font-size:10px; cursor:pointer;">✎</button>
+              <button type="button" onclick="iuDeleteExternalGateway('{{ gw.key }}', '{{ gw.label|e }}')" title="Remove Gateway" style="background:#1f070c; color:#f87171; border:1px solid rgba(239,68,68,0.4); border-radius:4px; padding:2px 6px; font-size:10px; cursor:pointer;">🗑</button>
+              <label class="switch" style="transform:scale(0.78); margin:0;"><input type="checkbox" id="{{ gw.key }}" checked onchange="iuSyncGatewayCustomizerUI()" /><span class="slider"></span></label>
+            </div>
+          </div>
+          {% endfor %}
         </div>
-
-      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(245px, 1fr)); gap:12px;">
-        <div class="iu-gw-row" data-gw-row="gw_whatsapp" data-gw-label="WhatsApp Web Gateway" style="display:flex; justify-content:space-between; align-items:center; padding:6px 8px; border-radius:6px; border:1px solid rgba(16,185,129,0.35); background:rgba(16,185,129,0.06);">
-            <div style="display:flex; align-items:center; gap:6px; min-width:0;">
-              <span class="iu-gw-allowed-pill" style="display:inline-block; padding:1.5px 6px; border-radius:4px; font-size:9px; font-weight:900; letter-spacing:0.5px; background:rgba(16,185,129,0.22); color:#10b981; border:1px solid #10b981;">ALLOWED</span>
-              <span style="font-size:11.5px; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">WhatsApp Web Gateway</span>
-            </div>
-            <label class="switch" style="transform:scale(0.8); flex-shrink:0;"><input type="checkbox" id="gw_whatsapp" checked  onchange="iuSyncGatewayCustomizerUI()" /><span class="slider"></span></label>
-          </div>
-        <div class="iu-gw-row" data-gw-row="gw_datanamix" data-gw-label="Datanamix Bureau Gateway" style="display:flex; justify-content:space-between; align-items:center; padding:6px 8px; border-radius:6px; border:1px solid rgba(16,185,129,0.35); background:rgba(16,185,129,0.06);">
-            <div style="display:flex; align-items:center; gap:6px; min-width:0;">
-              <span class="iu-gw-allowed-pill" style="display:inline-block; padding:1.5px 6px; border-radius:4px; font-size:9px; font-weight:900; letter-spacing:0.5px; background:rgba(16,185,129,0.22); color:#10b981; border:1px solid #10b981;">ALLOWED</span>
-              <span style="font-size:11.5px; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Datanamix Bureau Gateway</span>
-            </div>
-            <label class="switch" style="transform:scale(0.8); flex-shrink:0;"><input type="checkbox" id="gw_datanamix" checked  onchange="iuSyncGatewayCustomizerUI()" /><span class="slider"></span></label>
-          </div>
-        <div class="iu-gw-row" data-gw-row="gw_idocs" data-gw-label="iDocs ID Verification" style="display:flex; justify-content:space-between; align-items:center; padding:6px 8px; border-radius:6px; border:1px solid rgba(16,185,129,0.35); background:rgba(16,185,129,0.06);">
-            <div style="display:flex; align-items:center; gap:6px; min-width:0;">
-              <span class="iu-gw-allowed-pill" style="display:inline-block; padding:1.5px 6px; border-radius:4px; font-size:9px; font-weight:900; letter-spacing:0.5px; background:rgba(16,185,129,0.22); color:#10b981; border:1px solid #10b981;">ALLOWED</span>
-              <span style="font-size:11.5px; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">iDocs ID Verification</span>
-            </div>
-            <label class="switch" style="transform:scale(0.8); flex-shrink:0;"><input type="checkbox" id="gw_idocs" checked  onchange="iuSyncGatewayCustomizerUI()" /><span class="slider"></span></label>
-          </div>
-        <div class="iu-gw-row" data-gw-row="gw_finwise" data-gw-label="Finwise Proposals Portal" style="display:flex; justify-content:space-between; align-items:center; padding:6px 8px; border-radius:6px; border:1px solid rgba(16,185,129,0.35); background:rgba(16,185,129,0.06);">
-            <div style="display:flex; align-items:center; gap:6px; min-width:0;">
-              <span class="iu-gw-allowed-pill" style="display:inline-block; padding:1.5px 6px; border-radius:4px; font-size:9px; font-weight:900; letter-spacing:0.5px; background:rgba(16,185,129,0.22); color:#10b981; border:1px solid #10b981;">ALLOWED</span>
-              <span style="font-size:11.5px; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Finwise Proposals Portal</span>
-            </div>
-            <label class="switch" style="transform:scale(0.8); flex-shrink:0;"><input type="checkbox" id="gw_finwise" checked  onchange="iuSyncGatewayCustomizerUI()" /><span class="slider"></span></label>
-          </div>
-        <div class="iu-gw-row" data-gw-row="gw_creditors" data-gw-label="Creditors Direct Gateway" style="display:flex; justify-content:space-between; align-items:center; padding:6px 8px; border-radius:6px; border:1px solid rgba(16,185,129,0.35); background:rgba(16,185,129,0.06);">
-            <div style="display:flex; align-items:center; gap:6px; min-width:0;">
-              <span class="iu-gw-allowed-pill" style="display:inline-block; padding:1.5px 6px; border-radius:4px; font-size:9px; font-weight:900; letter-spacing:0.5px; background:rgba(16,185,129,0.22); color:#10b981; border:1px solid #10b981;">ALLOWED</span>
-              <span style="font-size:11.5px; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Creditors Direct Gateway</span>
-            </div>
-            <label class="switch" style="transform:scale(0.8); flex-shrink:0;"><input type="checkbox" id="gw_creditors" checked  onchange="iuSyncGatewayCustomizerUI()" /><span class="slider"></span></label>
-          </div>
-        <div class="iu-gw-row" data-gw-row="gw_outlook" data-gw-label="MS Outlook / Webmail" style="display:flex; justify-content:space-between; align-items:center; padding:6px 8px; border-radius:6px; border:1px solid rgba(16,185,129,0.35); background:rgba(16,185,129,0.06);">
-            <div style="display:flex; align-items:center; gap:6px; min-width:0;">
-              <span class="iu-gw-allowed-pill" style="display:inline-block; padding:1.5px 6px; border-radius:4px; font-size:9px; font-weight:900; letter-spacing:0.5px; background:rgba(16,185,129,0.22); color:#10b981; border:1px solid #10b981;">ALLOWED</span>
-              <span style="font-size:11.5px; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">MS Outlook / Webmail</span>
-            </div>
-            <label class="switch" style="transform:scale(0.8); flex-shrink:0;"><input type="checkbox" id="gw_outlook" checked  onchange="iuSyncGatewayCustomizerUI()" /><span class="slider"></span></label>
-          </div>
-        <div class="iu-gw-row" data-gw-row="gw_onemobile" data-gw-label="One Mobile Airtime Portal" style="display:flex; justify-content:space-between; align-items:center; padding:6px 8px; border-radius:6px; border:1px solid rgba(16,185,129,0.35); background:rgba(16,185,129,0.06);">
-            <div style="display:flex; align-items:center; gap:6px; min-width:0;">
-              <span class="iu-gw-allowed-pill" style="display:inline-block; padding:1.5px 6px; border-radius:4px; font-size:9px; font-weight:900; letter-spacing:0.5px; background:rgba(16,185,129,0.22); color:#10b981; border:1px solid #10b981;">ALLOWED</span>
-              <span style="font-size:11.5px; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">One Mobile Airtime Portal</span>
-            </div>
-            <label class="switch" style="transform:scale(0.8); flex-shrink:0;"><input type="checkbox" id="gw_onemobile" checked  onchange="iuSyncGatewayCustomizerUI()" /><span class="slider"></span></label>
-          </div>
-        <div class="iu-gw-row" data-gw-row="gw_nupay" data-gw-label="NuPay PDA Debicheck" style="display:flex; justify-content:space-between; align-items:center; padding:6px 8px; border-radius:6px; border:1px solid rgba(16,185,129,0.35); background:rgba(16,185,129,0.06);">
-            <div style="display:flex; align-items:center; gap:6px; min-width:0;">
-              <span class="iu-gw-allowed-pill" style="display:inline-block; padding:1.5px 6px; border-radius:4px; font-size:9px; font-weight:900; letter-spacing:0.5px; background:rgba(16,185,129,0.22); color:#10b981; border:1px solid #10b981;">ALLOWED</span>
-              <span style="font-size:11.5px; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">NuPay PDA Debicheck</span>
-            </div>
-            <label class="switch" style="transform:scale(0.8); flex-shrink:0;"><input type="checkbox" id="gw_nupay" checked  onchange="iuSyncGatewayCustomizerUI()" /><span class="slider"></span></label>
-          </div>
-        <div class="iu-gw-row" data-gw-row="gw_payflow" data-gw-label="Payflow PDA Mediation" style="display:flex; justify-content:space-between; align-items:center; padding:6px 8px; border-radius:6px; border:1px solid rgba(16,185,129,0.35); background:rgba(16,185,129,0.06);">
-            <div style="display:flex; align-items:center; gap:6px; min-width:0;">
-              <span class="iu-gw-allowed-pill" style="display:inline-block; padding:1.5px 6px; border-radius:4px; font-size:9px; font-weight:900; letter-spacing:0.5px; background:rgba(16,185,129,0.22); color:#10b981; border:1px solid #10b981;">ALLOWED</span>
-              <span style="font-size:11.5px; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Payflow PDA Mediation</span>
-            </div>
-            <label class="switch" style="transform:scale(0.8); flex-shrink:0;"><input type="checkbox" id="gw_payflow" checked  onchange="iuSyncGatewayCustomizerUI()" /><span class="slider"></span></label>
-          </div>
-        <div class="iu-gw-row" data-gw-row="gw_dhs" data-gw-label="DHS NCR Portal" style="display:flex; justify-content:space-between; align-items:center; padding:6px 8px; border-radius:6px; border:1px solid rgba(16,185,129,0.35); background:rgba(16,185,129,0.06);">
-            <div style="display:flex; align-items:center; gap:6px; min-width:0;">
-              <span class="iu-gw-allowed-pill" style="display:inline-block; padding:1.5px 6px; border-radius:4px; font-size:9px; font-weight:900; letter-spacing:0.5px; background:rgba(16,185,129,0.22); color:#10b981; border:1px solid #10b981;">ALLOWED</span>
-              <span style="font-size:11.5px; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">DHS NCR Portal</span>
-            </div>
-            <label class="switch" style="transform:scale(0.8); flex-shrink:0;"><input type="checkbox" id="gw_dhs" checked  onchange="iuSyncGatewayCustomizerUI()" /><span class="slider"></span></label>
-          </div>
-        <div class="iu-gw-row" data-gw-row="gw_storj" data-gw-label="Storj S3 QA Vault" style="display:flex; justify-content:space-between; align-items:center; padding:6px 8px; border-radius:6px; border:1px solid rgba(16,185,129,0.35); background:rgba(16,185,129,0.06);">
-            <div style="display:flex; align-items:center; gap:6px; min-width:0;">
-              <span class="iu-gw-allowed-pill" style="display:inline-block; padding:1.5px 6px; border-radius:4px; font-size:9px; font-weight:900; letter-spacing:0.5px; background:rgba(16,185,129,0.22); color:#10b981; border:1px solid #10b981;">ALLOWED</span>
-              <span style="font-size:11.5px; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Storj S3 QA Vault</span>
-            </div>
-            <label class="switch" style="transform:scale(0.8); flex-shrink:0;"><input type="checkbox" id="gw_storj" checked  onchange="iuSyncGatewayCustomizerUI()" /><span class="slider"></span></label>
-          </div>
-        <div class="iu-gw-row" data-gw-row="gw_clearway" data-gw-label="ClearWay Portfolio Suite" style="display:flex; justify-content:space-between; align-items:center; padding:6px 8px; border-radius:6px; border:1px solid rgba(16,185,129,0.35); background:rgba(16,185,129,0.06);">
-            <div style="display:flex; align-items:center; gap:6px; min-width:0;">
-              <span class="iu-gw-allowed-pill" style="display:inline-block; padding:1.5px 6px; border-radius:4px; font-size:9px; font-weight:900; letter-spacing:0.5px; background:rgba(16,185,129,0.22); color:#10b981; border:1px solid #10b981;">ALLOWED</span>
-              <span style="font-size:11.5px; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">ClearWay Portfolio Suite</span>
-            </div>
-            <label class="switch" style="transform:scale(0.8); flex-shrink:0;"><input type="checkbox" id="gw_clearway" checked  onchange="iuSyncGatewayCustomizerUI()" /><span class="slider"></span></label>
-          </div>
       </div>
-    </div>
 
-    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
       <span id="customStyleFeedback" style="font-size:11.5px; color:#10b981; font-weight:800; display:none;"></span>
       <button type="button" onclick="rootSaveStylePref()" class="btn" style="background:linear-gradient(90deg, #8a4f28 0%, #c27847 60%, #ff1a4a 100%); color:#fff; font-weight:900; padding:10px 22px; border:none; cursor:pointer;">
         💾 SAVE ROLE &amp; USER ATTRIBUTES
       </button>
     </div>
   </div>
+</div>
+
+<!-- SECTION 3B: SELF-SERVICE EXTERNAL PORTAL URLS & GOVERNANCE (MOVED FROM DIRECTORS TO ROOT_IU) -->
+<div class="iu-root-card" style="border-color:var(--iu-bronze);">
+  <div class="iu-root-card-title">
+    <span>🌐 Self-Service External Portal URLs &amp; Governance (MSA Sec 2.2 &middot; Root-Controlled)</span>
+    <span class="badge" style="background:#000; border:1px solid #10b981; color:#10b981;">Fleet Chromium Allowlist Synced</span>
+  </div>
+  <form method="POST" action="{{ url_for('directors_update_config') }}">
+    <div style="margin-bottom:10px;">
+      <label style="color:var(--iu-bronze); font-size:10.5px; font-weight:800;">Daily Floor Motivation Banner</label>
+      <input type="text" name="motivation_message" value="{{ config.get('motivation_message', '') }}" style="background:#01040c; color:#fff; border:1px solid rgba(194,120,71,0.4);" />
+    </div>
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:10px; margin-bottom:12px;">
+      <div><label style="font-size:10px; color:#94a3b8;">WhatsApp Web URL</label><input type="text" name="whatsapp_url" value="{{ config.get('whatsapp_url', 'https://web.whatsapp.com') }}" style="background:#01040c; color:#fff; border:1px solid rgba(0,136,255,0.35);" /></div>
+      <div><label style="font-size:10px; color:#94a3b8;">Datanamix URL</label><input type="text" name="datanamix_url" value="{{ config.get('datanamix_url', 'https://datanamix.co.za/') }}" style="background:#01040c; color:#fff; border:1px solid rgba(0,136,255,0.35);" /></div>
+      <div><label style="font-size:10px; color:#94a3b8;">iDOCS URL</label><input type="text" name="idocs_url" value="{{ config.get('idocs_url', 'https://www.idocs.co.za/') }}" style="background:#01040c; color:#fff; border:1px solid rgba(0,136,255,0.35);" /></div>
+      <div><label style="font-size:10px; color:#94a3b8;">Finwise URL</label><input type="text" name="finwise_url" value="{{ config.get('finwise_url', 'https://app.finwise.co.za/') }}" style="background:#01040c; color:#fff; border:1px solid rgba(0,136,255,0.35);" /></div>
+      <div><label style="font-size:10px; color:#94a3b8;">Outlook Web URL</label><input type="text" name="outlook_url" value="{{ config.get('outlook_url', 'https://outlook.office.com/') }}" style="background:#01040c; color:#fff; border:1px solid rgba(0,136,255,0.35);" /></div>
+      <div><label style="font-size:10px; color:#94a3b8;">SMS Portal URL</label><input type="text" name="sms_portal_url" value="{{ config.get('sms_portal_url', 'https://portal.smsportal.com/') }}" style="background:#01040c; color:#fff; border:1px solid rgba(0,136,255,0.35);" /></div>
+      <div><label style="font-size:10px; color:#38bdf8; font-weight:800;">WinSMS URL</label><input type="text" name="winsms_url" value="{{ config.get('winsms_url', 'https://winsms.mobi/login.htm') }}" style="background:#01040c; color:#fff; border:1px solid #38bdf8;" /></div>
+      <div><label style="font-size:10px; color:#10b981; font-weight:800;">Sage Payroll URL</label><input type="text" name="sage_url" value="{{ config.get('sage_url', 'https://app.payroll.sageone.co.za/#/login/') }}" style="background:#01040c; color:#fff; border:1px solid #10b981;" /></div>
+      <div><label style="font-size:10px; color:#94a3b8;">DHS Portal URL</label><input type="text" name="dhs_url" value="{{ config.get('dhs_url', 'https://dhs.hyphen.co.za/') }}" style="background:#01040c; color:#fff; border:1px solid rgba(0,136,255,0.35);" /></div>
+      <div><label style="font-size:10px; color:#94a3b8;">PBVerify URL</label><input type="text" name="pbverify_url" value="{{ config.get('pbverify_url', 'https://www.pbverify.co.za/') }}" style="background:#01040c; color:#fff; border:1px solid rgba(0,136,255,0.35);" /></div>
+      <div><label style="font-size:10px; color:#94a3b8;">NuPay PDA URL</label><input type="text" name="nupay_url" value="{{ config.get('nupay_url', 'https://www.nupay.co.za/') }}" style="background:#01040c; color:#fff; border:1px solid rgba(0,136,255,0.35);" /></div>
+      <div><label style="font-size:10px; color:#94a3b8;">Pay-Flo URL</label><input type="text" name="payflo_url" value="{{ config.get('payflo_url', 'https://www.payflow.co.za/') }}" style="background:#01040c; color:#fff; border:1px solid rgba(0,136,255,0.35);" /></div>
+      <div><label style="font-size:10px; color:#94a3b8;">Airtime Billing URL</label><input type="text" name="airtime_url" value="{{ config.get('airtime_url', 'https://www.onemobile.co.za/') }}" style="background:#01040c; color:#fff; border:1px solid rgba(0,136,255,0.35);" /></div>
+      <div><label style="font-size:10px; color:#94a3b8;">Storj S3 Vault URL</label><input type="text" name="storj_url" value="{{ config.get('storj_url', 'https://us1.storj.io/') }}" style="background:#01040c; color:#fff; border:1px solid rgba(0,136,255,0.35);" /></div>
+    </div>
+    <button type="submit" class="btn" style="width:100%; background:linear-gradient(90deg, #0052cc 0%, #0088ff 55%, #00c8ff 100%); color:#fff; font-weight:900; padding:10px; border:1px solid #0088ff; cursor:pointer;">
+      💾 SAVE EXTERNAL PORTAL URLS &amp; SYNC FLEET ALLOWLIST
+    </button>
+  </form>
 </div>
 
 <!-- SECTION 4: INTERACTIVE SOVEREIGN ROOT TERMINAL & DIRECT CLI PROMPTS -->
@@ -863,29 +835,43 @@
     } catch(e) {}
   }
 
-  async function rootSaveStylePref() {
-    const scope = document.querySelector('input[name="customScope"]:checked').value;
-    const target = (scope === "ROLE") ? document.getElementById("customRoleTarget").value : document.getElementById("customUserTarget").value;
-    const font = document.getElementById("customFont").value;
-    const color = document.getElementById("customColorHex").value;
+      async function rootSaveStylePref() {
+      const scope = document.querySelector('input[name="customScope"]:checked').value;
+      const target = (scope === "ROLE") ? document.getElementById("customRoleTarget").value : document.getElementById("customUserTarget").value;
+      const font = document.getElementById("customFont").value;
+      const color = document.getElementById("customColorHex").value;
 
-    const payload = {
-      scope: scope,
-      target: target,
-      font: font,
-      color: color,
-      gw_whatsapp: document.getElementById("gw_whatsapp")?.checked ? "1" : "0",
-      gw_datanamix: document.getElementById("gw_datanamix")?.checked ? "1" : "0",
-      gw_idocs: document.getElementById("gw_idocs")?.checked ? "1" : "0",
-      gw_finwise: document.getElementById("gw_finwise")?.checked ? "1" : "0",
-      gw_creditors: document.getElementById("gw_creditors")?.checked ? "1" : "0",
-      gw_outlook: document.getElementById("gw_outlook")?.checked ? "1" : "0",
-      gw_onemobile: document.getElementById("gw_onemobile")?.checked ? "1" : "0",
-      gw_nupay: document.getElementById("gw_nupay")?.checked ? "1" : "0",
-      gw_payflow: document.getElementById("gw_payflow")?.checked ? "1" : "0",
-      gw_dhs: document.getElementById("gw_dhs")?.checked ? "1" : "0",
-      gw_storj: document.getElementById("gw_storj")?.checked ? "1" : "0",
-      gw_clearway: document.getElementById("gw_clearway")?.checked ? "1" : "0",
+      const payload = {
+        scope: scope,
+        target: target,
+        font: font,
+        color: color,
+      };
+      document.querySelectorAll('.iu-gw-row').forEach(row => {
+        const k = row.getAttribute('data-gw-row');
+        const cb = row.querySelector('input[type="checkbox"]');
+        if (k) payload[k] = (cb && cb.checked) ? "1" : "0";
+      });
+
+      const fb = document.getElementById("customStyleFeedback");
+      try {
+        const res = await fetch("/api/v1/root/role_user_style", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const d = await res.json();
+        fb.style.display = "inline-block";
+        if (d.success) {
+          fb.textContent = "✓ " + d.message;
+          setTimeout(() => { fb.style.display = "none"; }, 3000);
+        } else {
+          fb.textContent = "Error: " + (d.error || "Save failed");
+        }
+      } catch(err) {
+        fb.style.display = "inline-block";
+        fb.textContent = "Error: " + err.message;
+      }
     };
 
     const fb = document.getElementById("customStyleFeedback");
@@ -1326,13 +1312,12 @@
 
 <script>
 (function() {
-  const GW_KEYS = [
-    "gw_whatsapp", "gw_datanamix", "gw_idocs", "gw_finwise",
-    "gw_creditors", "gw_outlook", "gw_onemobile", "gw_nupay",
-    "gw_payflow", "gw_dhs", "gw_storj", "gw_clearway"
-  ];
   const MY_ROLE = "{{ current_user.role if current_user else '' }}";
   const MY_USER = "{{ current_user.username if current_user else '' }}";
+
+  function getAllGatewayKeys() {
+    return Array.from(document.querySelectorAll('.iu-gw-row')).map(r => r.getAttribute('data-gw-row')).filter(Boolean);
+  }
 
   window.iuSyncGatewayCustomizerUI = function() {
     const rows = document.querySelectorAll('.iu-gw-row');
@@ -1422,7 +1407,7 @@
         if (document.getElementById('customColorPicker')) document.getElementById('customColorPicker').value = d.prefs.color;
       }
 
-      GW_KEYS.forEach(k => {
+      getAllGatewayKeys().forEach(k => {
         const cb = document.getElementById(k);
         if (cb) cb.checked = (String(d.prefs[k] ?? '1') === '1');
       });
@@ -1430,6 +1415,76 @@
       window.iuSyncGatewayCustomizerUI();
     } catch (e) {
       console.warn('Gateway prefs load error:', e);
+    }
+  };
+
+  window.iuAddExternalGateway = async function() {
+    const label = (document.getElementById('iuNewGwLabel')?.value || '').trim();
+    const url = (document.getElementById('iuNewGwUrl')?.value || '').trim();
+    if (!label || !url) {
+      alert('Enter both the External Link Name and URL.');
+      return;
+    }
+    try {
+      const res = await fetch('/api/v1/root/gateways/manage', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'add', label: label, url: url })
+      });
+      const d = await res.json();
+      if (d.success) {
+        window.location.reload();
+      } else {
+        alert(d.error || 'Failed to add external gateway');
+      }
+    } catch (e) {
+      alert('Network error: ' + e.message);
+    }
+  };
+
+  window.iuEditExternalGateway = async function(key) {
+    const row = document.querySelector(`.iu-gw-row[data-gw-row="${key}"]`);
+    if (!row) return;
+    const curLabel = row.getAttribute('data-gw-label') || '';
+    const curUrl = row.getAttribute('data-gw-url') || '';
+    const newLabel = prompt('Edit External Link Name:', curLabel);
+    if (newLabel === null || !newLabel.trim()) return;
+    const newUrl = prompt('Edit External Link URL:', curUrl);
+    if (newUrl === null || !newUrl.trim()) return;
+
+    try {
+      const res = await fetch('/api/v1/root/gateways/manage', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'edit', key: key, label: newLabel.trim(), url: newUrl.trim() })
+      });
+      const d = await res.json();
+      if (d.success) {
+        window.location.reload();
+      } else {
+        alert(d.error || 'Failed to update gateway');
+      }
+    } catch (e) {
+      alert('Network error: ' + e.message);
+    }
+  };
+
+  window.iuDeleteExternalGateway = async function(key, label) {
+    if (!confirm(`Remove "${label}" from External Gateways across all roles and users?`)) return;
+    try {
+      const res = await fetch('/api/v1/root/gateways/manage', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'delete', key: key })
+      });
+      const d = await res.json();
+      if (d.success) {
+        window.location.reload();
+      } else {
+        alert(d.error || 'Failed to remove gateway');
+      }
+    } catch (e) {
+      alert('Network error: ' + e.message);
     }
   };
 

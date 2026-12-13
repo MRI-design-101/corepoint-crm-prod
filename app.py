@@ -151,6 +151,67 @@ def sync_overdue_cob_tickets() -> int:
 
 
 
+
+DEFAULT_EXTERNAL_GATEWAYS = [
+    {"key": "gw_whatsapp", "label": "WhatsApp Web Gateway", "sidebar_label": "WHATSAPP WEB", "url": "https://web.whatsapp.com", "cfg_key": "whatsapp_url", "color": "#10b981", "is_modal": False},
+    {"key": "gw_datanamix", "label": "Datanamix Bureau Gateway", "sidebar_label": "DATANAMIX BUREAU", "url": "https://datanamix.co.za/", "cfg_key": "datanamix_url", "color": "#0088ff", "is_modal": False},
+    {"key": "gw_idocs", "label": "iDocs ID Verification", "sidebar_label": "iDOCS VERIFICATION", "url": "https://www.idocs.co.za/", "cfg_key": "idocs_url", "color": "#0088ff", "is_modal": False},
+    {"key": "gw_finwise", "label": "Finwise Proposals Portal", "sidebar_label": "FINWISE PORTAL", "url": "https://app.finwise.co.za/", "cfg_key": "finwise_url", "color": "#0088ff", "is_modal": False},
+    {"key": "gw_creditors", "label": "Creditors Direct Gateway", "sidebar_label": "CREDITORS DIRECT", "url": "javascript:void(0)", "cfg_key": "", "color": "#0088ff", "is_modal": True},
+    {"key": "gw_outlook", "label": "MS Outlook / Webmail", "sidebar_label": "MS OUTLOOK / WEBMAIL", "url": "https://outlook.office.com/", "cfg_key": "outlook_url", "color": "#0088ff", "is_modal": False},
+    {"key": "gw_onemobile", "label": "One Mobile Airtime Portal", "sidebar_label": "ONE MOBILE AIRTIME", "url": "https://www.onemobile.co.za/", "cfg_key": "airtime_url", "color": "#0088ff", "is_modal": False},
+    {"key": "gw_nupay", "label": "NuPay PDA Debicheck", "sidebar_label": "NUPAY PDA DEBICHECK", "url": "https://www.nupay.co.za/", "cfg_key": "nupay_url", "color": "#0088ff", "is_modal": False},
+    {"key": "gw_payflow", "label": "Payflow PDA Mediation", "sidebar_label": "PAYFLOW MEDIATION", "url": "https://www.payflow.co.za/", "cfg_key": "payflo_url", "color": "#0088ff", "is_modal": False},
+    {"key": "gw_dhs", "label": "DHS NCR Portal", "sidebar_label": "DHS NCR PORTAL", "url": "https://dhs.hyphen.co.za/", "cfg_key": "dhs_url", "color": "#0088ff", "is_modal": False},
+    {"key": "gw_smsportal", "label": "SMS Portal Gateway", "sidebar_label": "SMS PORTAL", "url": "https://portal.smsportal.com/", "cfg_key": "sms_portal_url", "color": "#0088ff", "is_modal": False},
+    {"key": "gw_pbverify", "label": "PBVerify Bureau", "sidebar_label": "PBVERIFY BUREAU", "url": "https://www.pbverify.co.za/", "cfg_key": "pbverify_url", "color": "#0088ff", "is_modal": False},
+    {"key": "gw_sage", "label": "Sage Payroll & HR", "sidebar_label": "SAGE PAYROLL", "url": "https://app.payroll.sageone.co.za/#/login/", "cfg_key": "sage_url", "color": "#10b981", "is_modal": False},
+    {"key": "gw_winsms", "label": "WinSMS Gateway", "sidebar_label": "WINSMS PORTAL", "url": "https://winsms.mobi/login.htm", "cfg_key": "winsms_url", "color": "#38bdf8", "is_modal": False},
+    {"key": "gw_storj", "label": "Storj S3 QA Vault", "sidebar_label": "STORJ S3 QA VAULT", "url": "https://us1.storj.io/", "cfg_key": "storj_url", "color": "#38bdf8", "is_modal": False},
+    {"key": "gw_clearway", "label": "ClearWay Portfolio Suite", "sidebar_label": "CLEARWAY SUITE", "url": "/clearway", "cfg_key": "", "color": "#06d6a0", "is_modal": False},
+]
+
+
+def get_external_gateways(cfg: dict | None = None) -> list[dict]:
+    if cfg is None:
+        cfg = SystemConfig.get_all_dict()
+    raw = cfg.get("external_gateways_registry")
+    items = None
+    if raw:
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, list) and parsed:
+                items = parsed
+        except Exception:
+            items = None
+    if items is None:
+        items = [dict(x) for x in DEFAULT_EXTERNAL_GATEWAYS]
+        # Ensure Sage and WinSMS exist even on upgraded configs
+    existing_keys = {x.get("key") for x in items}
+    for d in DEFAULT_EXTERNAL_GATEWAYS:
+        if d["key"] not in existing_keys and raw is None:
+            items.append(dict(d))
+    # Sync URLs from legacy cfg_key if set
+    for item in items:
+        ck = item.get("cfg_key") or ""
+        if ck and cfg.get(ck):
+            item["url"] = cfg[ck]
+        if not item.get("sidebar_label"):
+            item["sidebar_label"] = (item.get("label") or item.get("key") or "GATEWAY").upper()
+        if not item.get("color"):
+            item["color"] = "#0088ff"
+    return items
+
+
+def save_external_gateways(items: list[dict], cfg: dict | None = None) -> None:
+    SystemConfig.set_val("external_gateways_registry", json.dumps(items))
+    for item in items:
+        ck = item.get("cfg_key") or ""
+        if ck and item.get("url"):
+            SystemConfig.set_val(ck, item["url"])
+    db.session.commit()
+
+
 def resolve_effective_style(user, cfg: dict) -> dict:
     defaults = {
         "font": "Orbitron",
@@ -159,21 +220,25 @@ def resolve_effective_style(user, cfg: dict) -> dict:
         "notes_enabled": "1",
         "perf_matrix_enabled": "1",
         "gateways_enabled": "1",
-        "gw_whatsapp": "1",
-        "gw_datanamix": "1",
-        "gw_idocs": "1",
-        "gw_finwise": "1",
-        "gw_creditors": "1",
-        "gw_outlook": "1",
-        "gw_onemobile": "1",
-        "gw_nupay": "1",
-        "gw_payflow": "1",
-        "gw_dhs": "1",
-        "gw_storj": "1",
-        "gw_clearway": "1",
     }
+    for gw in get_external_gateways(cfg):
+        defaults[gw["key"]] = "1"
     if not user:
         return defaults
+    role_raw = cfg.get(f"style_role_{user.role}")
+    if role_raw:
+        try:
+            defaults.update(json.loads(role_raw))
+        except Exception:
+            pass
+    user_raw = cfg.get(f"style_user_{user.username}")
+    if user_raw:
+        try:
+            defaults.update(json.loads(user_raw))
+        except Exception:
+            pass
+    return defaults
+
     role_raw = cfg.get(f"style_role_{user.role}")
     if role_raw:
         try:
@@ -265,6 +330,7 @@ def inject_globals() -> dict[str, Any]:
         "airtime_low": airtime_bal < airtime_thresh,
         "active_entity": active_entity,
         "effective_style": resolve_effective_style(user, cfg),
+        "external_gateways": get_external_gateways(cfg),
     }
 
 
@@ -3103,7 +3169,7 @@ def directors_view() -> Any:
 MSA_PORTAL_KEYS = (
     "sms_portal_url", "dhs_url", "idocs_url", "datanamix_url",
     "outlook_url", "whatsapp_url", "finwise_url", "pbverify_url",
-    "nupay_url", "payflo_url", "airtime_url"
+    "nupay_url", "payflo_url", "airtime_url", "sage_url", "winsms_url"
 )
 
 def build_msa_allowed_urls(cfg: dict[str, str]) -> list[str]:
@@ -3176,17 +3242,27 @@ def api_allowed_urls_json() -> Any:
 
 
 @app.route("/directors/config", methods=["POST"])
-@require_role("DIRECTORS")
+@require_role("DIRECTORS", "ROOT")
 def directors_update_config() -> Any:
     user = get_current_user()
     keys = [
         "motivation_message", "vicidial_url", "vicidial_trial_start", "vicidial_trial_override",
         "airtime_url", "finwise_url", "idocs_url", "pbverify_url", "nupay_url", "payflo_url",
-        "sms_portal_url", "dhs_url", "datanamix_url", "outlook_url", "whatsapp_url"
+        "sms_portal_url", "dhs_url", "datanamix_url", "outlook_url", "whatsapp_url",
+        "sage_url", "winsms_url", "storj_url"
     ]
     for k in keys:
         if k in request.form:
             SystemConfig.set_val(k, request.form[k].strip())
+    # Also sync URLs into external_gateways_registry
+    cfg_now = SystemConfig.get_all_dict()
+    items = get_external_gateways(cfg_now)
+    for item in items:
+        ck = item.get("cfg_key") or ""
+        if ck and ck in request.form and request.form[ck].strip():
+            item["url"] = request.form[ck].strip()
+    SystemConfig.set_val("external_gateways_registry", json.dumps(items))
+
     if user.role == "ROOT" and "system_locked" in request.form:
         SystemConfig.set_val("system_locked", request.form.get("system_locked", "0"))
         if request.form.get("lock_reason"):
@@ -3194,7 +3270,9 @@ def directors_update_config() -> Any:
     log_audit(user.id, user.role, "UPDATE_SYSTEM_CONFIG", details="Updated portal URLs / system settings and pushed to all users & workstations.")
     db.session.commit()
     push_portal_allowlist_to_fleet_async(build_msa_allowed_urls(SystemConfig.get_all_dict()))
-    flash("System configuration saved and propagated to all users and workstations.", "success")
+    flash("External Portal URLs saved and propagated to all users and workstations.", "success")
+    if user.username == "root_iu":
+        return redirect(url_for("root_fleet_view"))
     return redirect(url_for("directors_view"))
 
 
@@ -3811,19 +3889,9 @@ def get_role_user_style() -> Any:
     defaults = {
         "font": "Orbitron",
         "color": "#0088ff",
-        "gw_whatsapp": "1",
-        "gw_datanamix": "1",
-        "gw_idocs": "1",
-        "gw_finwise": "1",
-        "gw_creditors": "1",
-        "gw_outlook": "1",
-        "gw_onemobile": "1",
-        "gw_nupay": "1",
-        "gw_payflow": "1",
-        "gw_dhs": "1",
-        "gw_storj": "1",
-        "gw_clearway": "1",
     }
+    for gw in get_external_gateways(cfg):
+        defaults[gw["key"]] = "1"
     raw = cfg.get(f"style_{scope.lower()}_{target}")
     has_saved = bool(raw)
     if raw:
@@ -3837,7 +3905,6 @@ def get_role_user_style() -> Any:
 @app.route("/api/v1/root/role_user_style", methods=["POST"])
 @root_iu_only
 def api_root_role_user_style() -> Any:
-    import json
     data = request.get_json(silent=True) or request.form
     scope = data.get("scope", "ROLE")
     target = data.get("target")
@@ -3847,33 +3914,27 @@ def api_root_role_user_style() -> Any:
     if not target:
         return jsonify({"success": False, "error": "target required"}), 400
 
+    cfg = SystemConfig.get_all_dict()
     pref_key = f"style_{scope.lower()}_{target}"
-    pref_val = json.dumps({
+    payload_dict = {
         "font": font,
         "color": color,
         "dial_enabled": data.get("dial_enabled", "1"),
         "notes_enabled": data.get("notes_enabled", "1"),
         "perf_matrix_enabled": data.get("perf_matrix_enabled", "1"),
         "gateways_enabled": data.get("gateways_enabled", "1"),
-        "gw_whatsapp": data.get("gw_whatsapp", "1"),
-        "gw_datanamix": data.get("gw_datanamix", "1"),
-        "gw_idocs": data.get("gw_idocs", "1"),
-        "gw_finwise": data.get("gw_finwise", "1"),
-        "gw_creditors": data.get("gw_creditors", "1"),
-        "gw_outlook": data.get("gw_outlook", "1"),
-        "gw_onemobile": data.get("gw_onemobile", "1"),
-        "gw_nupay": data.get("gw_nupay", "1"),
-        "gw_payflow": data.get("gw_payflow", "1"),
-        "gw_dhs": data.get("gw_dhs", "1"),
-        "gw_storj": data.get("gw_storj", "1"),
-        "gw_clearway": data.get("gw_clearway", "1"),
-    })
+    }
+    for gw in get_external_gateways(cfg):
+        k = gw["key"]
+        payload_dict[k] = "1" if str(data.get(k, "1")) == "1" else "0"
+
+    pref_val = json.dumps(payload_dict)
     SystemConfig.set_val(pref_key, pref_val)
     if scope.upper() == "ROLE":
-        gw_updates = {k: v for k, v in json.loads(pref_val).items() if k.startswith("gw_")}
+        gw_updates = {k: v for k, v in payload_dict.items() if k.startswith("gw_")}
         for u_obj in User.query.filter_by(role=target).all():
             u_key = f"style_user_{u_obj.username}"
-            u_raw = SystemConfig.get_all_dict().get(u_key)
+            u_raw = cfg.get(u_key)
             if u_raw:
                 try:
                     u_dict = json.loads(u_raw)
@@ -3884,6 +3945,90 @@ def api_root_role_user_style() -> Any:
     db.session.commit()
     log_audit(get_current_user().id, "ROOT", "UPDATE_STYLE_PREF", details=f"Root saved style & gateways for {scope} {target}: Font={font}, Color={color}")
     return jsonify({"success": True, "message": f"Settings and Gateways saved for {scope} {target}!"})
+
+
+@app.route("/api/v1/root/gateways/manage", methods=["POST"])
+@root_iu_only
+def api_root_gateways_manage() -> Any:
+    data = request.get_json(silent=True) or {}
+    action = (data.get("action") or "").strip().lower()
+    cfg = SystemConfig.get_all_dict()
+    items = get_external_gateways(cfg)
+
+    if action == "add":
+        label = (data.get("label") or "").strip()
+        url = (data.get("url") or "").strip()
+        if not label or not url:
+            return jsonify({"success": False, "error": "Gateway name and URL are required."}), 400
+        if not url.startswith(("http://", "https://", "/")):
+            url = "https://" + url
+        slug = re.sub(r"[^a-z0-9]+", "_", label.lower()).strip("_") or "custom"
+        base_key = f"gw_{slug}"
+        key = base_key
+        idx = 2
+        existing = {x["key"] for x in items}
+        while key in existing:
+            key = f"{base_key}_{idx}"
+            idx += 1
+        new_item = {
+            "key": key,
+            "label": label,
+            "sidebar_label": label.upper(),
+            "url": url,
+            "cfg_key": f"{slug}_url",
+            "color": "#0088ff",
+            "is_modal": False,
+        }
+        items.append(new_item)
+        save_external_gateways(items, cfg)
+        push_portal_allowlist_to_fleet_async(build_msa_allowed_urls(SystemConfig.get_all_dict()))
+        log_audit(get_current_user().id, "ROOT", "ADD_EXTERNAL_GATEWAY", details=f"Added gateway '{label}' ({url})")
+        return jsonify({"success": True, "gateway": new_item, "gateways": items, "message": f"Added '{label}' to External Gateways!"})
+
+    if action == "edit":
+        key = (data.get("key") or "").strip()
+        label = (data.get("label") or "").strip()
+        url = (data.get("url") or "").strip()
+        if not key or not label or not url:
+            return jsonify({"success": False, "error": "Key, label, and URL are required."}), 400
+        if not url.startswith(("http://", "https://", "/", "javascript:")):
+            url = "https://" + url
+        found = False
+        for item in items:
+            if item["key"] == key:
+                item["label"] = label
+                item["sidebar_label"] = label.upper()
+                item["url"] = url
+                found = True
+                break
+        if not found:
+            return jsonify({"success": False, "error": "Gateway not found."}), 404
+        save_external_gateways(items, cfg)
+        push_portal_allowlist_to_fleet_async(build_msa_allowed_urls(SystemConfig.get_all_dict()))
+        log_audit(get_current_user().id, "ROOT", "EDIT_EXTERNAL_GATEWAY", details=f"Edited gateway {key} -> '{label}' ({url})")
+        return jsonify({"success": True, "gateways": items, "message": f"Updated '{label}'!"})
+
+    if action == "delete":
+        key = (data.get("key") or "").strip()
+        new_items = [x for x in items if x["key"] != key]
+        if len(new_items) == len(items):
+            return jsonify({"success": False, "error": "Gateway not found."}), 404
+        save_external_gateways(new_items, cfg)
+        # Clean key out of saved style_role_* / style_user_* JSONs
+        for k_cfg, v_cfg in SystemConfig.get_all_dict().items():
+            if k_cfg.startswith("style_") and v_cfg:
+                try:
+                    d_obj = json.loads(v_cfg)
+                    if key in d_obj:
+                        del d_obj[key]
+                        SystemConfig.set_val(k_cfg, json.dumps(d_obj))
+                except Exception:
+                    pass
+        db.session.commit()
+        log_audit(get_current_user().id, "ROOT", "DELETE_EXTERNAL_GATEWAY", details=f"Removed gateway {key}")
+        return jsonify({"success": True, "gateways": new_items, "message": "External gateway removed."})
+
+    return jsonify({"success": False, "error": "Invalid action"}), 400
 
 
 @app.route("/api/v1/root/release-hardlock", methods=["POST"])
