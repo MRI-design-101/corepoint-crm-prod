@@ -80,6 +80,33 @@ PY_X
   chown iu_seat:iu_seat "$XINIT"
 fi
 
+
+# 7. Install & Activate Custom IU-OS Sovereign Browser (PyQt5 + QtWebEngine)
+if ! python3 -c "import PyQt5.QtWebEngineWidgets" 2>/dev/null; then
+  DEBIAN_FRONTEND=noninteractive apt-get update -qq >/dev/null 2>&1 || true
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends python3-pyqt5 python3-pyqt5.qtwebengine >/dev/null 2>&1 || true
+fi
+mkdir -p /opt/iu-os
+install -m 0755 "${TMP_DIR}/iu_browser.py" /opt/iu-os/iu_browser.py
+
+# Switch /home/iu_seat/.xinitrc from raw chromium --app to /opt/iu-os/iu_browser.py
+XINIT="/home/iu_seat/.xinitrc"
+if [ -f "$XINIT" ] && ! grep -q "/opt/iu-os/iu_browser.py" "$XINIT"; then
+  python3 - <<'PY_XSWAP'
+from pathlib import Path
+import re
+p = Path("/home/iu_seat/.xinitrc")
+c = p.read_text()
+c = re.sub(
+    r'chromium --window-position=0,38.*?--app="\$\{TARGET_URL\}" &',
+    'QTWEBENGINE_CHROMIUM_FLAGS="--no-sandbox --autoplay-policy=no-user-gesture-required" python3 /opt/iu-os/iu_browser.py &',
+    c, flags=re.S
+)
+p.write_text(c)
+PY_XSWAP
+  chown iu_seat:iu_seat "$XINIT" 2>/dev/null || true
+fi
+
 echo "$REMOTE_VER" > "$LOCAL_VER_FILE"
 rm -f /var/lib/iu-os/PENDING_UPDATE
 
