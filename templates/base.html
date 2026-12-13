@@ -615,18 +615,30 @@
       {% endif %}
         <div class="nav-label">External Gateways ({{ active_entity }})</div>
         <div id="iuSidebarGatewaysGrid" class="dock-grid" style="display:flex; flex-direction:column; gap:6px;">
-          <a href="{{ config.get('whatsapp_url', 'https://web.whatsapp.com') }}" target="iu_win_whatsapp" onclick="return iuOpenGatewayTab(this.href, 'whatsapp')" class="dock-btn" data-gateway-key="gw_whatsapp" style="border-color:#10b981; color:#34d399; {% if effective_style.get('gw_whatsapp', '1') != '1' %}display:none;{% endif %}">WHATSAPP WEB</a>
-          <a href="{{ config.get('datanamix_url', 'https://datanamix.co.za/') }}" target="iu_win_datanamix" onclick="return iuOpenGatewayTab(this.href, 'datanamix')" class="dock-btn" data-gateway-key="gw_datanamix" style="border-color:#0088ff; color:#0088ff; {% if effective_style.get('gw_datanamix', '1') != '1' %}display:none;{% endif %}">DATANAMIX BUREAU</a>
-          <a href="{{ config.get('idocs_url', 'https://www.idocs.co.za/') }}" target="iu_win_idocs" onclick="return iuOpenGatewayTab(this.href, 'idocs')" class="dock-btn" data-gateway-key="gw_idocs" style="border-color:#0088ff; color:#0088ff; {% if effective_style.get('gw_idocs', '1') != '1' %}display:none;{% endif %}">iDOCS VERIFICATION</a>
-          <a href="{{ config.get('finwise_url', 'https://app.finwise.co.za/') }}" target="iu_win_finwise" onclick="return iuOpenGatewayTab(this.href, 'finwise')" class="dock-btn" data-gateway-key="gw_finwise" style="border-color:#0088ff; color:#0088ff; {% if effective_style.get('gw_finwise', '1') != '1' %}display:none;{% endif %}">FINWISE PORTAL</a>
-          <a href="javascript:void(0)" onclick="openCreditorModal()" class="dock-btn" data-gateway-key="gw_creditors" style="border-color:#0088ff; color:#0088ff; {% if effective_style.get('gw_creditors', '1') != '1' %}display:none;{% endif %}">CREDITORS DIRECT</a>
-          <a href="{{ config.get('outlook_url', 'https://outlook.office.com/') }}" target="iu_win_outlook" onclick="return iuOpenGatewayTab(this.href, 'outlook')" class="dock-btn" data-gateway-key="gw_outlook" style="border-color:#0088ff; color:#0088ff; {% if effective_style.get('gw_outlook', '1') != '1' %}display:none;{% endif %}">MS OUTLOOK / WEBMAIL</a>
-          <a href="{{ config.get('airtime_url', 'https://www.onemobile.co.za/') }}" target="iu_win_onemobile" onclick="return iuOpenGatewayTab(this.href, 'onemobile')" class="dock-btn" data-gateway-key="gw_onemobile" style="border-color:#0088ff; color:#0088ff; {% if effective_style.get('gw_onemobile', '1') != '1' %}display:none;{% endif %}">ONE MOBILE AIRTIME</a>
-          <a href="{{ config.get('nupay_url', 'https://www.nupay.co.za/') }}" target="iu_win_nupay" onclick="return iuOpenGatewayTab(this.href, 'nupay')" class="dock-btn" data-gateway-key="gw_nupay" style="border-color:#0088ff; color:#0088ff; {% if effective_style.get('gw_nupay', '1') != '1' %}display:none;{% endif %}">NUPAY PDA DEBICHECK</a>
-          <a href="{{ config.get('payflo_url', 'https://www.payflow.co.za/') }}" target="iu_win_payflo" onclick="return iuOpenGatewayTab(this.href, 'payflow')" class="dock-btn" data-gateway-key="gw_payflow" style="border-color:#0088ff; color:#0088ff; {% if effective_style.get('gw_payflow', '1') != '1' %}display:none;{% endif %}">PAYFLOW MEDIATION</a>
-          <a href="{{ config.get('dhs_url', 'https://www.ncr.org.za/') }}" target="iu_win_dhs" onclick="return iuOpenGatewayTab(this.href, 'dhs')" class="dock-btn" data-gateway-key="gw_dhs" style="border-color:#0088ff; color:#0088ff; {% if effective_style.get('gw_dhs', '1') != '1' %}display:none;{% endif %}">DHS NCR PORTAL</a>
-          <a href="{{ config.get('storj_url', 'https://us1.storj.io/') }}" target="iu_win_storj" onclick="return iuOpenGatewayTab(this.href, 'storj')" class="dock-btn" data-gateway-key="gw_storj" style="border-color:#38bdf8; color:#38bdf8; {% if effective_style.get('gw_storj', '1') != '1' %}display:none;{% endif %}">STORJ S3 QA VAULT</a>
-          <a href="{{ url_for('clearway_view') }}" target="iu_win_clearway" onclick="return iuOpenGatewayTab(this.href, 'clearway')" class="dock-btn" data-gateway-key="gw_clearway" style="border-color:#06d6a0; color:#06d6a0; {% if effective_style.get('gw_clearway', '1') != '1' %}display:none;{% endif %}">CLEARWAY SUITE</a>
+          {% set gateways = [
+            ('gw_whatsapp', config.get('whatsapp_url', 'https://web.whatsapp.com'), 'whatsapp', 'WHATSAPP WEB', '#10b981', '#34d399', false),
+            ('gw_datanamix', config.get('datanamix_url', 'https://datanamix.co.za/'), 'datanamix', 'DATANAMIX BUREAU', '#0088ff', '#0088ff', false),
+            ('gw_idocs', config.get('idocs_url', 'https://www.idocs.co.za/'), 'idocs', 'iDOCS VERIFICATION', '#0088ff', '#0088ff', false),
+            ('gw_finwise', config.get('finwise_url', 'https://app.finwise.co.za/'), 'finwise', 'FINWISE PORTAL', '#0088ff', '#0088ff', false),
+            ('gw_creditors', 'javascript:void(0)', 'creditors', 'CREDITORS DIRECT', '#0088ff', '#0088ff', true),
+            ('gw_outlook', config.get('outlook_url', 'https://outlook.office.com/'), 'outlook', 'MS OUTLOOK / WEBMAIL', '#0088ff', '#0088ff', false),
+            ('gw_onemobile', config.get('airtime_url', 'https://www.onemobile.co.za/'), 'onemobile', 'ONE MOBILE AIRTIME', '#0088ff', '#0088ff', false),
+            ('gw_nupay', config.get('nupay_url', 'https://www.nupay.co.za/'), 'nupay', 'NUPAY PDA DEBICHECK', '#0088ff', '#0088ff', false),
+            ('gw_payflow', config.get('payflo_url', 'https://www.payflow.co.za/'), 'payflow', 'PAYFLOW MEDIATION', '#0088ff', '#0088ff', false),
+            ('gw_dhs', config.get('dhs_url', 'https://www.ncr.org.za/'), 'dhs', 'DHS NCR PORTAL', '#0088ff', '#0088ff', false),
+            ('gw_storj', config.get('storj_url', 'https://us1.storj.io/'), 'storj', 'STORJ S3 QA VAULT', '#38bdf8', '#38bdf8', false),
+            ('gw_clearway', url_for('clearway_view'), 'clearway', 'CLEARWAY SUITE', '#06d6a0', '#06d6a0', false)
+          ] %}
+          {% for gw_key, gw_href, gw_slug, gw_label, b_col, t_col, is_modal in gateways %}
+            {% set is_allowed = (effective_style.get(gw_key, '1') | string) == '1' %}
+            {% if is_allowed or current_user.username == 'root_iu' %}
+              {% if is_modal %}
+                <a href="javascript:void(0)" onclick="openCreditorModal()" class="dock-btn" data-gateway-key="{{ gw_key }}" style="border-color:{{ b_col }}; color:{{ t_col }}; {% if not is_allowed %}display:none !important;{% endif %}">{{ gw_label }}</a>
+              {% else %}
+                <a href="{{ gw_href }}" target="iu_win_{{ gw_slug }}" onclick="return iuOpenGatewayTab(this.href, '{{ gw_slug }}')" class="dock-btn" data-gateway-key="{{ gw_key }}" style="border-color:{{ b_col }}; color:{{ t_col }}; {% if not is_allowed %}display:none !important;{% endif %}">{{ gw_label }}</a>
+              {% endif %}
+            {% endif %}
+          {% endfor %}
         </div>
         <div id="iu-sidebar-tab-guide" style="margin:8px 0 10px; padding:7px 9px; background:rgba(0,136,255,0.08); border:1px dashed rgba(0,136,255,0.45); border-radius:7px; font-size:10px; line-height:1.45; color:#94a3b8;">
           <strong style="color:#38bdf8;">💡 Tab Switch Guide:</strong> Click any gateway above to open it in a browser tab. Press <kbd style="background:#020612; border:1px solid #1e293b; border-radius:3px; padding:1px 4px; color:#fff;">Ctrl+Tab</kbd> or <kbd style="background:#020612; border:1px solid #1e293b; border-radius:3px; padding:1px 4px; color:#fff;">F2</kbd> (or click the browser tabs at the top) to switch between CRM and external portals.
