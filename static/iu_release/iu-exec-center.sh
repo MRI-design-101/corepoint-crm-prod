@@ -1,2 +1,3 @@
 #!/usr/bin/env bash
-echo '<span foreground="#00f0ff" weight="bold">CorePoint Solution - ClearWay</span>'
+HOST_REF=$(hostname 2>/dev/null || echo "IU-WORKSTATION")
+echo "<span foreground=\"#00f0ff\" weight=\"bold\">${HOST_REF}</span>"
