@@ -853,48 +853,6 @@
         if (k) payload[k] = (cb && cb.checked) ? "1" : "0";
       });
 
-      const fb = document.getElementById("customStyleFeedback");
-      try {
-        const res = await fetch("/api/v1/root/role_user_style", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload)
-        });
-        const d = await res.json();
-        fb.style.display = "inline-block";
-        if (d.success) {
-          fb.textContent = "✓ " + d.message;
-          setTimeout(() => { fb.style.display = "none"; }, 3000);
-        } else {
-          fb.textContent = "Error: " + (d.error || "Save failed");
-        }
-      } catch(err) {
-        fb.style.display = "inline-block";
-        fb.textContent = "Error: " + err.message;
-      }
-    };
-
-    const fb = document.getElementById("customStyleFeedback");
-    try {
-      const res = await fetch("/api/v1/root/role_user_style", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      });
-      const d = await res.json();
-      fb.style.display = "inline-block";
-      if (d.success) {
-        fb.textContent = "✓ " + d.message;
-        setTimeout(() => { fb.style.display = "none"; }, 3000);
-      } else {
-        fb.textContent = "Error: " + (d.error || "Save failed");
-      }
-    } catch(err) {
-      fb.style.display = "inline-block";
-      fb.textContent = "Error: " + err.message;
-    }
-  }
-
   function runPresetCmd(cmd) {
     document.getElementById("rootCliInput").value = cmd;
     rootExecuteCli();
