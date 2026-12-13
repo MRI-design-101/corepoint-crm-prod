@@ -2711,6 +2711,207 @@ document.addEventListener("DOMContentLoaded", function() {
 })();
 </script>
 
+
+<!-- IU_GLOBAL_WEBPHONE_ENGINE (BARESIP 127.0.0.1:8765 + JSSIP WEBRTC FALLBACK) -->
+<audio id="wp-remote-audio" autoplay playsinline></audio>
+<script>
+(function() {
+  if (window.__iuGlobalWebPhoneBooted) return;
+  window.__iuGlobalWebPhoneBooted = true;
+
+  let ua = null;
+  let sipSession = null;
+  let jsMuted = false;
+  let nativeOnline = false;
+  let nativeRegistered = false;
+
+  function setWpVisual(stateText, colorHex, cidText, inCall, isMuted) {
+    const dot = document.getElementById("sbWpStatusDot");
+    const txt = document.getElementById("sbWpStatusText");
+    const cid = document.getElementById("sbWpCid");
+    const muteBtn = document.getElementById("sbWpMuteBtn");
+    const hangBtn = document.getElementById("sbWpHangupBtn");
+    const legStatus = document.getElementById("wp-status");
+    const legCid = document.getElementById("wp-cid");
+
+    if (dot) {
+      dot.style.background = colorHex;
+      dot.style.boxShadow = "0 0 8px " + colorHex;
+    }
+    if (txt) {
+      txt.textContent = stateText;
+      txt.style.color = colorHex;
+    }
+    if (cid && cidText) {
+      cid.style.display = "block";
+      cid.textContent = cidText;
+    }
+    if (muteBtn) {
+      muteBtn.textContent = isMuted ? "UNMUTE" : "MUTE";
+      muteBtn.style.opacity = inCall ? "1" : "0.65";
+    }
+    if (hangBtn) {
+      hangBtn.style.opacity = inCall ? "1" : "0.75";
+    }
+    if (legStatus) {
+      legStatus.innerHTML = `<strong style="color:${colorHex};">${stateText}</strong>`;
+    }
+    if (legCid && cidText) {
+      legCid.textContent = cidText;
+    }
+  }
+
+  async function pollNativeDaemon() {
+    try {
+      const r = await fetch("http://127.0.0.1:8765/status", { cache: "no-store" });
+      if (!r.ok) throw new Error("status_err");
+      const st = await r.json();
+      nativeOnline = true;
+      nativeRegistered = Boolean(st.registered);
+      if (st.call_state && st.call_state !== "IDLE") {
+        setWpVisual(`${st.call_state} ${st.active_number || ""}`.trim(), "#0088ff", null, true, Boolean(st.muted));
+      } else if (nativeRegistered) {
+        setWpVisual("READY (SIP)", "#10b981", null, false, false);
+      } else {
+        setWpVisual("REGISTERING...", "#f59e0b", null, false, false);
+      }
+    } catch (e) {
+      nativeOnline = false;
+      nativeRegistered = false;
+    }
+  }
+
+  async function bootJsSipFallback() {
+    try {
+      if (typeof JsSIP === "undefined") return;
+      const res = await fetch("/api/iusip/webphone-config", { credentials: "same-origin" });
+      if (!res.ok) return;
+      const cfg = await res.json();
+      const socket = new JsSIP.WebSocketInterface(cfg.ws_uri);
+      ua = new JsSIP.UA({
+        sockets: [socket],
+        uri: cfg.sip_uri,
+        password: cfg.password,
+        register: true,
+        register_expires: 120,
+        session_timers: false
+      });
+      ua.on("registered", () => {
+        if (!nativeOnline) setWpVisual("READY (WEBRTC)", "#10b981", null, false, false);
+      });
+      ua.on("registrationFailed", () => {
+        if (!nativeOnline) setWpVisual("REG FAILED", "#ef4444", null, false, false);
+      });
+      ua.start();
+    } catch (e) {}
+  }
+
+  function bindRemoteAudio(pc) {
+    if (!pc) return;
+    pc.addEventListener("track", ev => {
+      const a = document.getElementById("wp-remote-audio");
+      if (a) {
+        a.srcObject = (ev.streams && ev.streams[0]) ? ev.streams[0] : new MediaStream([ev.track]);
+        a.muted = false;
+        a.volume = 1.0;
+        a.play().catch(() => {});
+      }
+    });
+  }
+
+  window.iuSipDialNumber = async function(rawNum) {
+    const cleanNum = String(rawNum || "").replace(/[^0-9]/g, "");
+    if (!cleanNum) return alert("Invalid phone number.");
+
+    let did = "27217549220";
+    try {
+      const cidRes = await fetch("/api/iusip/next-callerid", { method: "POST" });
+      if (cidRes.ok) {
+        const cidData = await cidRes.json();
+        if (cidData.did) did = cidData.did;
+      }
+    } catch (e) {}
+
+    setWpVisual(`DIALING ${cleanNum}...`, "#0088ff", `CID: ${did}`, true, false);
+
+    // 1. Prefer native Baresip daemon (127.0.0.1:8765)
+    if (nativeOnline) {
+      try {
+        const dr = await fetch("http://127.0.0.1:8765/dial", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ number: cleanNum, caller_id: did })
+        });
+        if (dr.ok) {
+          pollNativeDaemon();
+          return;
+        }
+      } catch (e) {}
+    }
+
+    // 2. Fallback to browser JsSIP WebRTC
+    if (!ua) {
+      alert("Softphone daemon is initializing. Please wait 3 seconds and try again.");
+      return;
+    }
+    sipSession = ua.call("sip:" + cleanNum + "@cps-cws.intellisored.com", {
+      mediaConstraints: { audio: true, video: false },
+      extraHeaders: ["X-IU-CallerID: " + did],
+      pcConfig: { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] }
+    });
+    if (sipSession.connection) bindRemoteAudio(sipSession.connection);
+    sipSession.on("peerconnection", e => bindRemoteAudio(e.peerconnection));
+    sipSession.on("progress", () => setWpVisual(`RINGING ${cleanNum}...`, "#0088ff", `CID: ${did}`, true, false));
+    sipSession.on("confirmed", () => setWpVisual(`CONNECTED ${cleanNum}`, "#10b981", `CID: ${did}`, true, false));
+    sipSession.on("ended", () => {
+      sipSession = null;
+      jsMuted = false;
+      setWpVisual("READY", "#10b981", null, false, false);
+    });
+    sipSession.on("failed", () => {
+      sipSession = null;
+      jsMuted = false;
+      setWpVisual("CALL FAILED", "#ef4444", null, false, false);
+    });
+  };
+
+  window.iuSipToggleMute = async function() {
+    if (nativeOnline) {
+      try {
+        await fetch("http://127.0.0.1:8765/mute", { method: "POST" });
+        pollNativeDaemon();
+        return;
+      } catch (e) {}
+    }
+    if (!sipSession) return;
+    jsMuted ? sipSession.unmute({ audio: true }) : sipSession.mute({ audio: true });
+    jsMuted = !jsMuted;
+    setWpVisual(jsMuted ? "MUTED" : "CONNECTED", jsMuted ? "#f59e0b" : "#10b981", null, true, jsMuted);
+  };
+
+  window.iuSipHangup = async function() {
+    if (nativeOnline) {
+      try {
+        await fetch("http://127.0.0.1:8765/hangup", { method: "POST" });
+      } catch (e) {}
+    }
+    if (sipSession) {
+      try { sipSession.terminate(); } catch (e) {}
+      sipSession = null;
+      jsMuted = false;
+    }
+    try {
+      await fetch("/api/iusip/hangup", { method: "POST", headers: { "Content-Type": "application/json" } });
+    } catch (e) {}
+    setWpVisual("READY", "#10b981", null, false, false);
+  };
+
+  pollNativeDaemon();
+  setInterval(pollNativeDaemon, 1500);
+  setTimeout(() => { if (!nativeOnline) bootJsSipFallback(); }, 1800);
+})();
+</script>
+
 </body>
 
 <script>
