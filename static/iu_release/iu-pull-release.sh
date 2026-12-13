@@ -29,7 +29,7 @@ fi
 TMP_DIR=$(mktemp -d /tmp/iu_rel.XXXXXX)
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-for f in maintenance.html sanctuary_splash.html standby.html iu-dualscreen.sh iu-maint-watcher.sh telemetry_agent.py; do
+for f in maintenance.html sanctuary_splash.html standby.html iu-dualscreen.sh iu-maint-watcher.sh telemetry_agent.py iu-vnc-start.sh iu-audio-tap.py; do
   curl -fsS --max-time 15 "${BASE_URL}/${f}" -o "${TMP_DIR}/${f}" || exit 1
 done
 
@@ -358,14 +358,46 @@ systemctl enable --now iu-sip-agent.service 2>/dev/null || true
 systemctl restart iu-sip-agent.service 2>/dev/null || true
 
 
-# 6. Remove legacy Remote Screen & AV Monitors (pending v2) + Install Minimal LibreOffice
-for svc in iu-vnc.service iu-audio-tap.service iu-root-av.service; do
-  systemctl disable --now "$svc" >/dev/null 2>&1 || true
-  rm -f "/etc/systemd/system/${svc}"
-done
-pkill -9 -f "x11vnc|websockify|iu-audio-tap\.py|iu-cam-tap\.py|iu-talk-tap\.py" 2>/dev/null || true
-rm -f /usr/local/sbin/iu-vnc-start.sh /usr/local/sbin/iu-audio-tap.py /usr/local/sbin/iu-cam-tap.py /usr/local/sbin/iu-talk-tap.py
-systemctl daemon-reload >/dev/null 2>&1 || true
+# 6. Provision v2 On-Demand Remote Screen (6080) & Live Audio Tap (6081)
+systemctl disable --now iu-root-av.service >/dev/null 2>&1 || true
+rm -f /etc/systemd/system/iu-root-av.service /usr/local/sbin/iu-cam-tap.py /usr/local/sbin/iu-talk-tap.py
+
+install -m 0755 "${TMP_DIR}/iu-vnc-start.sh" /usr/local/sbin/iu-vnc-start.sh
+install -m 0755 "${TMP_DIR}/iu-audio-tap.py" /usr/local/sbin/iu-audio-tap.py
+
+cat <<'EOF_VNC_SVC' > /etc/systemd/system/iu-vnc.service
+[Unit]
+Description=IU-OS v2 On-Demand Live Screen (x11vnc + websockify :6080)
+After=network-online.target display-manager.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/iu-vnc-start.sh
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+EOF_VNC_SVC
+
+cat <<'EOF_AUD_SVC' > /etc/systemd/system/iu-audio-tap.service
+[Unit]
+Description=IU-OS v2 On-Demand Live Audio Tap (PulseAudio Ogg :6081)
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/sbin/iu-audio-tap.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+EOF_AUD_SVC
+
+systemctl daemon-reload
+systemctl enable --now iu-vnc.service iu-audio-tap.service 2>/dev/null || true
+systemctl restart iu-vnc.service iu-audio-tap.service 2>/dev/null || true
 
 # Install Minimal LibreOffice (Writer + Calc only, no bloatware)
 if ! command -v libreoffice >/dev/null 2>&1; then
