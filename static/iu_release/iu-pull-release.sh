@@ -107,7 +107,7 @@ import re
 p = Path("/home/iu_seat/.xinitrc")
 c = p.read_text()
 c = re.sub(
-    r'chromium --window-position=0,38.*?"\$\{TARGET_URL\}" &',
+    r'chromium --window-position=0,38.*?(?:"\$\{TARGET_URL\}" &|--app="file:///usr/local/share/iu-os/sanctuary_hub\.html")',
     'QTWEBENGINE_CHROMIUM_FLAGS="--no-sandbox --autoplay-policy=no-user-gesture-required" python3 /opt/iu-os/iu_browser.py &',
     c, flags=re.S
 )
