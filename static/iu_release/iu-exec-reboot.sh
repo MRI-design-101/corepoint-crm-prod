@@ -6,7 +6,7 @@ if [ ! -f "$BRIGHT" ] || [ ! -f "$DIM" ]; then
   echo "$FALLBACK"
   exit 0
 fi
-if [ $(( $(date +%s) % 2 )) -eq 0 ]; then
+if [ $(( ( $(date +%s) / 3 ) % 2 )) -eq 0 ]; then
   echo "$BRIGHT"
 else
   echo "$DIM"

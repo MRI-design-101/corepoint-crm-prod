@@ -23,7 +23,7 @@ autohide = 0
 # Executor 1: Flashing Neon-Green IU Emblem + Live Connection Speed Only (Click opens Wi-Fi)
 execp = new
 execp_command = /usr/local/bin/iu-exec-net-cpu.sh
-execp_interval = 1
+execp_interval = 3
 execp_has_icon = 1
 execp_cache_icon = 0
 execp_markup = 1
@@ -63,7 +63,7 @@ separator_size = 8
 # Executor 4: Flashing Neon Mustard-Yellow IU Emblem (Reboot Button)
 execp = new
 execp_command = /usr/local/bin/iu-exec-reboot.sh
-execp_interval = 1
+execp_interval = 3
 execp_has_icon = 1
 execp_cache_icon = 0
 execp_icon_w = 30
@@ -75,7 +75,7 @@ execp_lclick_command = sudo /usr/bin/systemctl reboot
 # Executor 5: Flashing Neon-Red IU Emblem (Shutdown Button)
 execp = new
 execp_command = /usr/local/bin/iu-exec-power.sh
-execp_interval = 1
+execp_interval = 3
 execp_has_icon = 1
 execp_cache_icon = 0
 execp_icon_w = 30

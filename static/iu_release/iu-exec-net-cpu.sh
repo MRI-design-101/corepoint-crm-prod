@@ -4,7 +4,7 @@ DIM="/opt/iu-os/assets/iu_net_dim.png"
 FALLBACK="/opt/iu-os/assets/iu_legendary_emblem.png"
 
 if [ -f "$BRIGHT" ] && [ -f "$DIM" ]; then
-  if [ $(( $(date +%s) % 2 )) -eq 0 ]; then
+  if [ $(( ( $(date +%s) / 3 ) % 2 )) -eq 0 ]; then
     echo "$BRIGHT"
   else
     echo "$DIM"
