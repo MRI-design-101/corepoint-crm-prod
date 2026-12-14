@@ -2980,6 +2980,125 @@ document.addEventListener("DOMContentLoaded", function() {
 })();
 </script>
 
+
+<script>
+window.__IU_CONTEXT__ = {
+  username: {{ (current_user.username if current_user else '') | tojson }},
+  full_name: {{ (current_user.full_name if current_user else '') | tojson }},
+  role: {{ (current_user.role if current_user else '') | tojson }},
+  active_entity: {{ (active_entity or 'CPS') | tojson }},
+  active_client: null
+};
+
+window.iuSetActiveClientContext = function(clientType, clientId, clientLabel) {
+  if (!clientId) {
+    window.__IU_CONTEXT__.active_client = null;
+    return;
+  }
+  window.__IU_CONTEXT__.active_client = {
+    client_type: (clientType || "DEBTOR").toUpperCase(),
+    client_id: Number(clientId),
+    client_label: clientLabel || ((clientType || "DEBTOR").toUpperCase() + " #" + clientId)
+  };
+  setTimeout(() => iuRenderDrawerStorjVault(window.__IU_CONTEXT__.active_client.client_type, window.__IU_CONTEXT__.active_client.client_id), 250);
+};
+
+async function iuRenderDrawerStorjVault(clientType, clientId) {
+  const drawerBody = document.getElementById("clientDrawerBody")
+    || document.querySelector("#clientDrawer .drawer-body, #clientDrawer [id*='Body'], #clientDrawer");
+  if (!drawerBody || !clientId) return;
+
+  let host = document.getElementById("iuDrawerStorjVaultCard");
+  if (!host) {
+    host = document.createElement("div");
+    host.id = "iuDrawerStorjVaultCard";
+    host.style.cssText = "margin-top:14px; padding:12px; background:#020612; border:1px solid #0088ff; border-radius:8px; box-shadow:0 0 16px rgba(0,136,255,0.18);";
+    drawerBody.appendChild(host);
+  }
+
+  host.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+    <span style="font-family:'Orbitron',sans-serif; font-size:11px; font-weight:900; color:#38bdf8;">🗄 CLIENT DOCUMENTS &amp; STORJ VAULT</span>
+    <label style="background:#052e16; color:#10b981; border:1px solid #10b981; border-radius:4px; padding:3px 9px; font-size:10px; font-weight:900; cursor:pointer; margin:0;">
+      📤 UPLOAD FILE
+      <input type="file" style="display:none;" onchange="iuUploadClientDocFromDrawer(this, '${clientType}', ${clientId})" />
+    </label>
+  </div>
+  <div id="iuDrawerStorjVaultList" style="font-size:11px; color:#94a3b8;">Loading Storj vault records...</div>`;
+
+  try {
+    const res = await fetch(`/api/v1/client-documents/list?client_type=${encodeURIComponent(clientType)}&client_id=${clientId}`);
+    const data = await res.json();
+    const listEl = document.getElementById("iuDrawerStorjVaultList");
+    if (!listEl) return;
+    if (!data.success || !data.documents || data.documents.length === 0) {
+      listEl.innerHTML = `<div style="color:#64748b; padding:6px 0;">No documents linked to this client yet. Downloads from external portals while this client is open auto-sync here &amp; to Storj.</div>`;
+      return;
+    }
+    listEl.innerHTML = data.documents.map(d => {
+      const kb = Math.max(1, Math.round((d.file_size || 0) / 1024));
+      const badgeColor = d.storj_status === "SYNCED" ? "#10b981" : "#f59e0b";
+      return `<div style="padding:7px 9px; margin-bottom:6px; background:#01040c; border:1px solid rgba(56,189,248,0.28); border-radius:6px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+          <strong style="color:#e2e8f0; font-size:11.5px; word-break:break-all;">📄 ${d.original_filename}</strong>
+          <span style="font-size:9px; font-weight:900; color:${badgeColor}; border:1px solid ${badgeColor}; border-radius:4px; padding:1px 6px; white-space:nowrap;">
+            ☁️ STORJ ${d.storj_status}
+          </span>
+        </div>
+        <div style="font-size:10px; color:#94a3b8; margin-top:4px; line-height:1.45;">
+          <div><strong style="color:#38bdf8;">WHAT:</strong> ${d.what_category} (${kb} KB) &middot; <code style="color:#64748b;">${(d.sha256 || "").slice(0, 12)}…</code></div>
+          <div><strong style="color:#38bdf8;">WHO:</strong> ${d.who_full_name || d.who_username} (@${d.who_username}) on ${d.who_workstation}</div>
+          <div><strong style="color:#38bdf8;">WHEN (DL):</strong> ${d.when_downloaded} &middot; <strong style="color:#10b981;">STORJ SENT:</strong> ${d.when_sent_to_storj || "Pending"}</div>
+          <div><strong style="color:#38bdf8;">HOW:</strong> ${d.how_gateway_label || d.how_method}</div>
+        </div>
+        <div style="margin-top:5px; display:flex; gap:6px;">
+          <a href="${d.local_path}" target="_blank" style="background:#0f172a; color:#38bdf8; border:1px solid #0088ff; border-radius:4px; padding:2px 8px; font-size:10px; font-weight:800; text-decoration:none;">👁 VIEW / DOWNLOAD</a>
+        </div>
+      </div>`;
+    }).join("");
+  } catch (e) {
+    const listEl = document.getElementById("iuDrawerStorjVaultList");
+    if (listEl) listEl.textContent = "Error loading Storj vault: " + e.message;
+  }
+}
+
+async function iuUploadClientDocFromDrawer(input, clientType, clientId) {
+  if (!input.files || !input.files[0]) return;
+  const fd = new FormData();
+  fd.append("file", input.files[0]);
+  fd.append("client_type", clientType);
+  fd.append("client_id", String(clientId));
+  fd.append("source_url", window.location.href);
+  fd.append("gateway_label", "CorePoint CRM Drawer Upload");
+  fd.append("how_method", "CRM_DRAWER_DIRECT_UPLOAD");
+  const listEl = document.getElementById("iuDrawerStorjVaultList");
+  if (listEl) listEl.innerHTML = `<div style="color:#38bdf8;">⏳ Uploading &amp; syncing metadata to Storj...</div>`;
+  try {
+    const res = await fetch("/api/v1/client-documents/ingest", { method: "POST", body: fd });
+    const d = await res.json();
+    if (!d.success) alert("Upload error: " + (d.error || "unknown"));
+  } catch (e) {
+    alert("Upload failed: " + e.message);
+  }
+  input.value = "";
+  iuRenderDrawerStorjVault(clientType, clientId);
+}
+
+// Hook openClientDrawer automatically if defined on the page
+document.addEventListener("DOMContentLoaded", () => {
+  if (typeof window.openClientDrawer === "function" && !window.openClientDrawer._iuWrapped) {
+    const origOpen = window.openClientDrawer;
+    window.openClientDrawer = async function(accountId, ...rest) {
+      const ret = await origOpen.apply(this, [accountId, ...rest]);
+      const titleEl = document.querySelector("#clientDrawer h3, #clientDrawer .drawer-title, #clientDrawerTitle");
+      const label = titleEl ? titleEl.textContent.trim() : ("DEBTOR #" + accountId);
+      window.iuSetActiveClientContext("DEBTOR", accountId, label);
+      return ret;
+    };
+    window.openClientDrawer._iuWrapped = true;
+  }
+});
+</script>
+
 </body>
 
 <script>

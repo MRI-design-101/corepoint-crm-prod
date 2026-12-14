@@ -1,6 +1,3 @@
-import time
-import base64
-import subprocess
 #!/usr/bin/env python3
 import fcntl, sys as _sys
 _iu_lock_fd = open("/tmp/iu_browser.lock", "w")
@@ -9,13 +6,23 @@ try:
 except BlockingIOError:
     _sys.exit(0)
 
+import base64
+import datetime
+import json
+import mimetypes
 import os
+import socket
+import subprocess
 import sys
-from PyQt6.QtCore import QUrl, Qt, QTimer
-from PyQt6.QtGui import QShortcut, QKeySequence
+import threading
+import time
+import urllib.request
+import uuid
+from PyQt6.QtCore import QUrl, Qt, QTimer, QObject, QEvent, pyqtSignal
+from PyQt6.QtGui import QGuiApplication, QShortcut, QKeySequence
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QTabWidget, QWidget, QVBoxLayout,
-    QHBoxLayout, QPushButton, QLineEdit, QLabel
+    QHBoxLayout, QPushButton, QLineEdit, QLabel, QFileDialog, QScrollArea, QFrame, QComboBox, QMessageBox
 )
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 from PyQt6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings, QWebEngineDownloadRequest
@@ -30,6 +37,13 @@ SEARCH_ALLOWED_ROLES = {
 
 VAULT_PATH = os.path.expanduser("~/.local/share/iu_browser/portal_vault.json")
 _LAST_AUTOSUBMIT = {}
+_NATIVE_GESTURE = getattr(QEvent.Type, "NativeGesture", None)
+
+
+def _vault_key(crm_user: str, host: str) -> str:
+    u = (crm_user or "unauthenticated").strip().lower()
+    h = (host or "").strip().lower()
+    return f"{u}::{h}"
 
 
 def _load_portal_vault() -> dict:
@@ -42,12 +56,14 @@ def _load_portal_vault() -> dict:
     return {}
 
 
-def _save_portal_cred(host: str, user: str, pwd: str) -> None:
-    if not host or not user or not pwd or CRM_HOST in host.lower():
+def _save_portal_cred(crm_user: str, host: str, user: str, pwd: str) -> None:
+    if not crm_user or not host or not user or not pwd or CRM_HOST in host.lower():
         return
     os.makedirs(os.path.dirname(VAULT_PATH), exist_ok=True)
     vault = _load_portal_vault()
-    vault[host.lower()] = {
+    vault[_vault_key(crm_user, host)] = {
+        "crm_user": crm_user.strip().lower(),
+        "host": host.strip().lower(),
         "u": base64.b64encode(user.encode("utf-8")).decode("ascii"),
         "p": base64.b64encode(pwd.encode("utf-8")).decode("ascii"),
         "ts": int(time.time()),
@@ -59,8 +75,10 @@ def _save_portal_cred(host: str, user: str, pwd: str) -> None:
     os.replace(tmp, VAULT_PATH)
 
 
-def _get_portal_cred(host: str):
-    entry = _load_portal_vault().get((host or "").lower())
+def _get_portal_cred(crm_user: str, host: str):
+    if not crm_user or not host:
+        return None, None
+    entry = _load_portal_vault().get(_vault_key(crm_user, host))
     if not entry:
         return None, None
     try:
@@ -69,6 +87,89 @@ def _get_portal_cred(host: str):
         return u, pw
     except Exception:
         return None, None
+
+
+def _list_user_vault_hosts(crm_user: str) -> list[tuple[str, str]]:
+    if not crm_user:
+        return []
+    prefix = f"{crm_user.strip().lower()}::"
+    out = []
+    for k, v in _load_portal_vault().items():
+        if k.startswith(prefix):
+            try:
+                u = base64.b64decode(v["u"]).decode("utf-8")
+            except Exception:
+                u = "?"
+            out.append((v.get("host", k[len(prefix):]), u))
+    return sorted(out)
+
+
+def _delete_user_vault_host(crm_user: str, host: str) -> None:
+    vault = _load_portal_vault()
+    vk = _vault_key(crm_user, host)
+    if vk in vault:
+        del vault[vk]
+        tmp = VAULT_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(vault, f)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, VAULT_PATH)
+
+
+def _post_multipart_with_cookies(url: str, fields: dict, file_path: str, cookie_header: str) -> dict:
+    boundary = f"----IUBrowserBoundary{uuid.uuid4().hex}"
+    body = bytearray()
+    for k, v in fields.items():
+        if v is None:
+            continue
+        body.extend(f"--{boundary}\r\n".encode("utf-8"))
+        body.extend(f'Content-Disposition: form-data; name="{k}"\r\n\r\n'.encode("utf-8"))
+        body.extend(f"{v}\r\n".encode("utf-8"))
+
+    fname = os.path.basename(file_path)
+    mime = mimetypes.guess_type(fname)[0] or "application/octet-stream"
+    with open(file_path, "rb") as fh:
+        fbytes = fh.read()
+    body.extend(f"--{boundary}\r\n".encode("utf-8"))
+    body.extend(
+        f'Content-Disposition: form-data; name="file"; filename="{fname}"\r\nContent-Type: {mime}\r\n\r\n'.encode("utf-8")
+    )
+    body.extend(fbytes)
+    body.extend(f"\r\n--{boundary}--\r\n".encode("utf-8"))
+
+    req = urllib.request.Request(url, data=bytes(body), method="POST")
+    req.add_header("Content-Type", f"multipart/form-data; boundary={boundary}")
+    req.add_header("X-IU-Workstation", socket.gethostname())
+    if cookie_header:
+        req.add_header("Cookie", cookie_header)
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+class ZoomLockFilter(QObject):
+    def __init__(self, browser_win):
+        super().__init__(browser_win)
+        self.browser_win = browser_win
+
+    def eventFilter(self, obj, event):
+        etype = event.type()
+        if etype == QEvent.Type.Wheel and (event.modifiers() & Qt.KeyboardModifier.ControlModifier):
+            self.browser_win._apply_zoom_to_all_tabs()
+            return True
+        if _NATIVE_GESTURE is not None and etype == _NATIVE_GESTURE:
+            self.browser_win._apply_zoom_to_all_tabs()
+            return True
+        if etype == QEvent.Type.KeyPress and (event.modifiers() & Qt.KeyboardModifier.ControlModifier):
+            if event.key() in (
+                Qt.Key.Key_Plus,
+                Qt.Key.Key_Equal,
+                Qt.Key.Key_Minus,
+                Qt.Key.Key_Underscore,
+                Qt.Key.Key_0,
+            ):
+                self.browser_win._apply_zoom_to_all_tabs()
+                return True
+        return super().eventFilter(obj, event)
 
 
 class SovereignPage(QWebEnginePage):
@@ -92,7 +193,9 @@ class SovereignPage(QWebEnginePage):
         if isinstance(message, str) and message.startswith("__IU_CRED_SAVE__:"):
             try:
                 payload = json.loads(message[len("__IU_CRED_SAVE__:"):])
+                crm_user = getattr(self.browser_win, "current_username", "") or ""
                 _save_portal_cred(
+                    crm_user,
                     payload.get("host", ""),
                     payload.get("user", ""),
                     payload.get("pass", ""),
@@ -101,6 +204,20 @@ class SovereignPage(QWebEnginePage):
                 pass
             return
         super().javaScriptConsoleMessage(level, message, lineNumber, sourceID)
+
+    def chooseFiles(self, mode, old_files, accepted_mime_types):
+        armed = getattr(self.browser_win, "_armed_attach_file", None)
+        if armed and os.path.exists(armed):
+            self.browser_win._armed_attach_file = None
+            self.browser_win._show_toast(f"📎 Attached {os.path.basename(armed)}", "#10b981", auto_hide_ms=5000)
+            return [armed]
+        dl_dir = os.path.expanduser("~/Downloads")
+        os.makedirs(dl_dir, exist_ok=True)
+        if mode == QWebEnginePage.FileSelectionMode.FileSelectOpenMultiple:
+            files, _ = QFileDialog.getOpenFileNames(self.browser_win, "Select Files to Attach", dl_dir)
+            return files
+        file_path, _ = QFileDialog.getOpenFileName(self.browser_win, "Select File to Attach", dl_dir)
+        return [file_path] if file_path else []
 
     def createWindow(self, win_type):
         return self.browser_win.open_external_tab(show_search_bar=False)
@@ -166,6 +283,14 @@ class SovereignTab(QWidget):
 
         if self.show_search_bar:
             self.view.urlChanged.connect(self._sync_url_bar)
+
+        def _on_any_load(_ok):
+            self.view.setZoomFactor(getattr(self.browser_win, "_auto_zoom", 1.0))
+            self.page.runJavaScript(
+                "Object.defineProperty(navigator, 'webdriver', {get: () => undefined});"
+            )
+
+        self.view.loadFinished.connect(_on_any_load)
         if not self.is_crm:
             self.view.loadFinished.connect(self._on_external_load_finished)
 
@@ -178,14 +303,16 @@ class SovereignTab(QWidget):
         if not host or CRM_HOST in host:
             return
 
-        saved_u, saved_p = _get_portal_cred(host)
+        crm_user = getattr(self.browser_win, "current_username", "") or ""
+        saved_u, saved_p = _get_portal_cred(crm_user, host)
         now = time.time()
         can_submit = False
-        if saved_u and saved_p:
-            last = _LAST_AUTOSUBMIT.get(host, 0.0)
+        if crm_user and saved_u and saved_p:
+            vault_id = _vault_key(crm_user, host)
+            last = _LAST_AUTOSUBMIT.get(vault_id, 0.0)
             if (now - last) > 25.0:
                 can_submit = True
-                _LAST_AUTOSUBMIT[host] = now
+                _LAST_AUTOSUBMIT[vault_id] = now
 
         js = f"""
         (function() {{
@@ -232,14 +359,11 @@ class SovereignTab(QWidget):
 
             if (!pwd.dataset.iuBound) {{
               pwd.dataset.iuBound = '1';
-              if (form) {{
-                form.addEventListener('submit', () => emitSave(user, pwd), true);
-              }}
-              pwd.addEventListener('keydown', (e) => {{
-                if (e.key === 'Enter') emitSave(user, pwd);
-              }}, true);
-              const btns = (form || document).querySelectorAll('button, input[type="submit"]');
-              btns.forEach(b => b.addEventListener('click', () => emitSave(user, pwd), true));
+              if (form) form.addEventListener('submit', () => emitSave(user, pwd), true);
+              pwd.addEventListener('keydown', (e) => {{ if (e.key === 'Enter') emitSave(user, pwd); }}, true);
+              (form || document).querySelectorAll('button, input[type="submit"]').forEach(
+                b => b.addEventListener('click', () => emitSave(user, pwd), true)
+              );
             }}
 
             if (SAVED_U && SAVED_P && !pwd.dataset.iuFilled) {{
@@ -251,10 +375,9 @@ class SovereignTab(QWidget):
                 setTimeout(() => {{
                   const root = form || document;
                   const submitBtn = root.querySelector('button[type="submit"], input[type="submit"]')
-                    || Array.from(root.querySelectorAll('button')).find(b => /log\s*in|sign\s*in|submit|next|continue/i.test(b.textContent || ''));
-                  if (submitBtn && !submitBtn.disabled) {{
-                    submitBtn.click();
-                  }} else if (form) {{
+                    || Array.from(root.querySelectorAll('button')).find(b => /log\\s*in|sign\\s*in|submit|next|continue/i.test(b.textContent || ''));
+                  if (submitBtn && !submitBtn.disabled) submitBtn.click();
+                  else if (form) {{
                     if (form.requestSubmit) form.requestSubmit();
                     else form.submit();
                   }}
@@ -284,7 +407,7 @@ class SovereignTab(QWidget):
         if not raw or CRM_HOST in raw.lower():
             return
         if " " in raw or "." not in raw:
-            target = QUrl(f"https://www.google.com/search?q={QUrl.toPercentEncoding(raw).data().decode()}")
+            target = QUrl(f"https://duckduckgo.com/?q={QUrl.toPercentEncoding(raw).data().decode()}")
         else:
             if not raw.startswith(("http://", "https://")):
                 raw = "https://" + raw
@@ -293,6 +416,8 @@ class SovereignTab(QWidget):
 
 
 class SovereignBrowser(QMainWindow):
+    storjSyncCompleted = pyqtSignal(int, dict)
+
     def __init__(self):
         super().__init__()
         self.setWindowTitle("CorePoint Workspace")
@@ -312,6 +437,9 @@ class SovereignBrowser(QMainWindow):
         self.profile.setCachePath(cache_dir)
         self.profile.setPersistentCookiesPolicy(QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies)
         self.profile.downloadRequested.connect(self._handle_download)
+        self._crm_cookies = {}
+        self.profile.cookieStore().cookieAdded.connect(self._on_cookie_added)
+        self.profile.cookieStore().cookieRemoved.connect(self._on_cookie_removed)
         self.profile.setHttpCacheType(QWebEngineProfile.HttpCacheType.DiskHttpCache)
         self.profile.setHttpCacheMaximumSize(32 * 1024 * 1024)
         settings = self.profile.settings()
@@ -343,14 +471,106 @@ class SovereignBrowser(QMainWindow):
         )
         self.btn_new_search.clicked.connect(self.open_search_tab)
         self.btn_new_search.hide()
-        self.tabs.setCornerWidget(self.btn_new_search, Qt.Corner.TopRightCorner)
-        self.setCentralWidget(self.tabs)
+        self.current_username = ""
+        self.current_full_name = ""
+        self.active_client = None
+        self._armed_attach_file = None
+        self._downloads_history = []
+        self.storjSyncCompleted.connect(self._on_storj_sync_completed)
 
-        # Download progress & completion toast bar (hidden until a download starts)
-        self._dl_bar = QWidget()
-        self._dl_bar.setStyleSheet(
-            "background:#020612; border-top:1px solid #0088ff; padding:4px 10px;"
+        self._corner_box = QWidget()
+        corner_lay = QHBoxLayout(self._corner_box)
+        corner_lay.setContentsMargins(0, 0, 4, 0)
+        corner_lay.setSpacing(5)
+
+        self.lbl_ctx_badge = QLabel("👤 Guest • 🎯 No Client")
+        self.lbl_ctx_badge.setStyleSheet(
+            "background:#01040c; color:#38bdf8; border:1px solid rgba(56,189,248,0.45); "
+            "border-radius:4px; padding:3px 8px; font-weight:bold; font-size:10.5px;"
         )
+        corner_lay.addWidget(self.lbl_ctx_badge)
+
+        self.btn_vault = QPushButton("🔑 Vault")
+        self.btn_vault.setStyleSheet(
+            "QPushButton { background:#0f172a; color:#fbbf24; border:1px solid #f59e0b; "
+            "border-radius:4px; padding:3px 8px; font-weight:bold; font-size:10.5px; } "
+            "QPushButton:hover { background:#f59e0b; color:#000000; }"
+        )
+        self.btn_vault.clicked.connect(self._open_user_vault_dialog)
+        corner_lay.addWidget(self.btn_vault)
+
+        self.btn_downloads_tray = QPushButton("📥 Downloads (0)")
+        self.btn_downloads_tray.setStyleSheet(
+            "QPushButton { background:#052e16; color:#10b981; border:1px solid #10b981; "
+            "border-radius:4px; padding:3px 9px; font-weight:bold; font-size:10.5px; } "
+            "QPushButton:hover { background:#10b981; color:#000000; }"
+        )
+        self.btn_downloads_tray.clicked.connect(self._toggle_downloads_tray)
+        corner_lay.addWidget(self.btn_downloads_tray)
+
+        self.btn_switch_screen = QPushButton("🖥 Screen")
+        self.btn_switch_screen.setStyleSheet(
+            "QPushButton { background:#0f172a; color:#38bdf8; border:1px solid #0088ff; "
+            "border-radius:4px; padding:3px 8px; font-weight:bold; font-size:10.5px; } "
+            "QPushButton:hover { background:#0088ff; color:#000000; }"
+        )
+        self.btn_switch_screen.clicked.connect(self._cycle_screen)
+        corner_lay.addWidget(self.btn_switch_screen)
+        corner_lay.addWidget(self.btn_new_search)
+
+        self.tabs.setCornerWidget(self._corner_box, Qt.Corner.TopRightCorner)
+
+        self._central_wrap = QWidget()
+        central_lay = QVBoxLayout(self._central_wrap)
+        central_lay.setContentsMargins(0, 0, 0, 0)
+        central_lay.setSpacing(0)
+        central_lay.addWidget(self.tabs, 1)
+
+        self._dl_tray = QFrame()
+        self._dl_tray.setStyleSheet("background:#020612; border-top:2px solid #0088ff;")
+        self._dl_tray.setMaximumHeight(230)
+        self._dl_tray.hide()
+        tray_lay = QVBoxLayout(self._dl_tray)
+        tray_lay.setContentsMargins(10, 6, 10, 6)
+        tray_lay.setSpacing(6)
+
+        tray_hdr = QHBoxLayout()
+        lbl_tray_title = QLabel("📥 DOWNLOADS & CLIENT-LINKED STORJ VAULT (VIEW • ATTACH • LINK CLIENT)")
+        lbl_tray_title.setStyleSheet("color:#38bdf8; font-weight:bold; font-size:11px; border:none;")
+        tray_hdr.addWidget(lbl_tray_title, 1)
+
+        btn_open_dir = QPushButton("📂 Open ~/Downloads")
+        btn_open_dir.setStyleSheet(
+            "QPushButton { background:#0f172a; color:#10b981; border:1px solid #10b981; border-radius:4px; padding:3px 9px; font-size:10.5px; font-weight:bold; }"
+        )
+        btn_open_dir.clicked.connect(lambda: subprocess.Popen(["xdg-open", os.path.expanduser("~/Downloads")]))
+        tray_hdr.addWidget(btn_open_dir)
+
+        btn_close_tray = QPushButton("✕ Hide")
+        btn_close_tray.setStyleSheet(
+            "QPushButton { background:transparent; color:#94a3b8; border:1px solid #334155; border-radius:4px; padding:3px 8px; font-size:10.5px; font-weight:bold; }"
+        )
+        btn_close_tray.clicked.connect(self._dl_tray.hide)
+        tray_hdr.addWidget(btn_close_tray)
+        tray_lay.addLayout(tray_hdr)
+
+        self._dl_scroll = QScrollArea()
+        self._dl_scroll.setWidgetResizable(True)
+        self._dl_scroll.setStyleSheet("QScrollArea { border:none; background:#01040c; }")
+        self._dl_list_box = QWidget()
+        self._dl_list_box.setStyleSheet("background:#01040c;")
+        self._dl_list_lay = QVBoxLayout(self._dl_list_box)
+        self._dl_list_lay.setContentsMargins(6, 6, 6, 6)
+        self._dl_list_lay.setSpacing(5)
+        self._dl_list_lay.addStretch(1)
+        self._dl_scroll.setWidget(self._dl_list_box)
+        tray_lay.addWidget(self._dl_scroll, 1)
+
+        central_lay.addWidget(self._dl_tray)
+        self.setCentralWidget(self._central_wrap)
+
+        self._dl_bar = QWidget()
+        self._dl_bar.setStyleSheet("background:#020612; border-top:1px solid #0088ff; padding:4px 10px;")
         dl_layout = QHBoxLayout(self._dl_bar)
         dl_layout.setContentsMargins(6, 2, 6, 2)
         dl_layout.setSpacing(10)
@@ -359,22 +579,16 @@ class SovereignBrowser(QMainWindow):
         self._dl_label.setStyleSheet("color:#38bdf8; font-weight:bold; font-size:11.5px; border:none;")
         dl_layout.addWidget(self._dl_label, 1)
 
-        self._dl_open_btn = QPushButton("📂 Open Downloads")
-        self._dl_open_btn.setStyleSheet(
-            "QPushButton { background:#052e16; color:#10b981; border:1px solid #10b981; "
-            "border-radius:4px; padding:3px 10px; font-weight:bold; font-size:11px; } "
-            "QPushButton:hover { background:#10b981; color:#000000; }"
+        self._dl_tray_btn = QPushButton("📥 View / Attach")
+        self._dl_tray_btn.setStyleSheet(
+            "QPushButton { background:#052e16; color:#10b981; border:1px solid #10b981; border-radius:4px; padding:3px 10px; font-weight:bold; font-size:11px; }"
         )
-        self._dl_open_btn.clicked.connect(
-            lambda: subprocess.Popen(["xdg-open", os.path.expanduser("~/Downloads")])
-        )
-        dl_layout.addWidget(self._dl_open_btn)
+        self._dl_tray_btn.clicked.connect(self._toggle_downloads_tray)
+        dl_layout.addWidget(self._dl_tray_btn)
 
         self._dl_close_btn = QPushButton("✕")
         self._dl_close_btn.setStyleSheet(
-            "QPushButton { background:transparent; color:#94a3b8; border:1px solid #334155; "
-            "border-radius:4px; padding:2px 7px; font-weight:bold; font-size:11px; } "
-            "QPushButton:hover { color:#ffffff; border-color:#ef4444; }"
+            "QPushButton { background:transparent; color:#94a3b8; border:1px solid #334155; border-radius:4px; padding:2px 7px; font-weight:bold; font-size:11px; }"
         )
         self._dl_close_btn.clicked.connect(lambda: self.statusBar().hide())
         dl_layout.addWidget(self._dl_close_btn)
@@ -388,6 +602,21 @@ class SovereignBrowser(QMainWindow):
         self._dl_hide_timer = QTimer(self)
         self._dl_hide_timer.setSingleShot(True)
         self._dl_hide_timer.timeout.connect(lambda: self.statusBar().hide())
+
+        self._screen_idx = 0
+        self._auto_zoom = 1.0
+        app = QGuiApplication.instance()
+        if app:
+            self._zoom_filter = ZoomLockFilter(self)
+            app.installEventFilter(self._zoom_filter)
+            app.screenAdded.connect(self._on_screens_changed)
+            app.screenRemoved.connect(self._on_screens_changed)
+            app.primaryScreenChanged.connect(self._on_screens_changed)
+        QTimer.singleShot(150, self._fit_to_active_screen)
+
+        self._ctx_timer = QTimer(self)
+        self._ctx_timer.timeout.connect(self._sync_crm_context)
+        self._ctx_timer.start(2500)
 
         self.crm_tab = SovereignTab(self.profile, self, is_crm=True, show_search_bar=False)
         self.tabs.addTab(self.crm_tab, "CorePoint Workspace")
@@ -407,17 +636,330 @@ class SovereignBrowser(QMainWindow):
 
         self.showMaximized()
 
+    def _compute_zoom_for_geometry(self, width: int, height: int) -> float:
+        if width <= 1024:
+            return 0.78
+        if height <= 720 or width <= 1280:
+            return 0.80
+        if width <= 1366 or height <= 768:
+            return 0.85
+        if width <= 1440:
+            return 0.92
+        return 1.0
+
+    def _apply_zoom_to_all_tabs(self):
+        for i in range(self.tabs.count()):
+            w = self.tabs.widget(i)
+            if hasattr(w, "view"):
+                w.view.setZoomFactor(self._auto_zoom)
+
+    def _fit_to_active_screen(self):
+        sim = os.environ.get("IU_SIMULATE_RES", "").strip()
+        if sim and "x" in sim:
+            sw, sh = map(int, sim.lower().split("x", 1))
+            primary = QGuiApplication.primaryScreen()
+            pgeo = primary.availableGeometry() if primary else None
+            x = pgeo.x() + max(0, (pgeo.width() - sw) // 2) if pgeo else 40
+            y = pgeo.y() + max(0, (pgeo.height() - sh) // 2) if pgeo else 40
+            self.setGeometry(x, y, sw, sh)
+            self._auto_zoom = self._compute_zoom_for_geometry(sw, sh)
+            self._apply_zoom_to_all_tabs()
+            return
+
+        screens = QGuiApplication.screens()
+        if not screens:
+            return
+        self.btn_switch_screen.setVisible(len(screens) > 1)
+        if self._screen_idx >= len(screens):
+            self._screen_idx = 0
+        scr = screens[self._screen_idx]
+        geo = scr.availableGeometry()
+        if self.windowHandle():
+            self.windowHandle().setScreen(scr)
+        self.setGeometry(geo)
+        self._auto_zoom = self._compute_zoom_for_geometry(geo.width(), geo.height())
+        self._apply_zoom_to_all_tabs()
+
+    def _cycle_screen(self):
+        screens = QGuiApplication.screens()
+        if len(screens) > 1:
+            self._screen_idx = (self._screen_idx + 1) % len(screens)
+            self._fit_to_active_screen()
+
+    def _on_screens_changed(self, *_args):
+        QTimer.singleShot(250, self._fit_to_active_screen)
+
+    def _on_cookie_added(self, cookie):
+        try:
+            dom = cookie.domain().lstrip(".")
+            if CRM_HOST in dom:
+                name = bytes(cookie.name()).decode("utf-8", errors="ignore")
+                val = bytes(cookie.value()).decode("utf-8", errors="ignore")
+                self._crm_cookies[name] = val
+        except Exception:
+            pass
+
+    def _on_cookie_removed(self, cookie):
+        try:
+            name = bytes(cookie.name()).decode("utf-8", errors="ignore")
+            self._crm_cookies.pop(name, None)
+        except Exception:
+            pass
+
+    def _cookie_header(self) -> str:
+        return "; ".join(f"{k}={v}" for k, v in self._crm_cookies.items())
+
+    def _sync_crm_context(self):
+        if self.on_login_page:
+            self.current_username = ""
+            self.active_client = None
+            return
+        self.crm_tab.page.runJavaScript(
+            "JSON.stringify(window.__IU_CONTEXT__ || null)",
+            self._on_crm_context_payload,
+        )
+
+    def _on_crm_context_payload(self, raw):
+        if not raw:
+            return
+        try:
+            ctx = json.loads(raw) if isinstance(raw, str) else raw
+            if not isinstance(ctx, dict):
+                return
+            self.current_username = (ctx.get("username") or "").strip()
+            self.current_full_name = (ctx.get("full_name") or "").strip()
+            self.active_client = ctx.get("active_client")
+            u_disp = self.current_username or "Guest"
+            c_disp = self.active_client.get("client_label") if isinstance(self.active_client, dict) else "No Client Open"
+            self.lbl_ctx_badge.setText(f"👤 {u_disp}  •  🎯 {c_disp[:34]}")
+        except Exception:
+            pass
+
+    def _show_toast(self, msg: str, color: str = "#38bdf8", auto_hide_ms: int = 8000):
+        self._dl_hide_timer.stop()
+        self._dl_label.setStyleSheet(f"color:{color}; font-weight:bold; font-size:11.5px; border:none;")
+        self._dl_label.setText(msg)
+        self.statusBar().show()
+        if auto_hide_ms > 0:
+            self._dl_hide_timer.start(auto_hide_ms)
+
+    def _toggle_downloads_tray(self):
+        if self._dl_tray.isVisible():
+            self._dl_tray.hide()
+        else:
+            self._rebuild_downloads_tray()
+            self._dl_tray.show()
+
+    def _open_user_vault_dialog(self):
+        if not self.current_username:
+            QMessageBox.information(self, "Portal Vault", "Log into CorePoint CRM first so your personal portal vault is active.")
+            return
+        entries = _list_user_vault_hosts(self.current_username)
+        if not entries:
+            QMessageBox.information(
+                self,
+                f"Portal Vault ({self.current_username})",
+                "No saved external portal logins for your user yet.\nLog into any external gateway once and IU-Browser will save & auto-login for you.",
+            )
+            return
+        lines = [f"• {host}  →  {login_u}" for host, login_u in entries]
+        msg = (
+            f"Saved External Portal Logins for @{self.current_username}:\n\n"
+            + "\n".join(lines)
+            + "\n\nClick 'Clear My Vault' if you need to reset your saved portal passwords."
+        )
+        box = QMessageBox(self)
+        box.setWindowTitle(f"🔑 User Portal Vault (@{self.current_username})")
+        box.setText(msg)
+        btn_clear = box.addButton("Clear My Vault", QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton("Close", QMessageBox.ButtonRole.AcceptRole)
+        box.exec()
+        if box.clickedButton() == btn_clear:
+            for host, _ in entries:
+                _delete_user_vault_host(self.current_username, host)
+            self._show_toast(f"🔑 Cleared saved portal logins for @{self.current_username}", "#fbbf24", 5000)
+
+    def _arm_attachment_and_trigger(self, file_path: str):
+        self._armed_attach_file = file_path
+        QGuiApplication.clipboard().setText(file_path)
+        self._show_toast(
+            f"📎 Armed {os.path.basename(file_path)} — click 'Choose File / Upload' on any portal tab to attach automatically!",
+            "#38bdf8",
+            auto_hide_ms=12000,
+        )
+        cur = self.tabs.currentWidget()
+        if hasattr(cur, "page"):
+            cur.page.runJavaScript(
+                """(() => { const inp = Array.from(document.querySelectorAll('input[type="file"]')).find(el => !el.disabled); if (inp) inp.click(); })();"""
+            )
+
+    def _view_downloaded_file(self, file_path: str):
+        if not os.path.exists(file_path):
+            return
+        if file_path.lower().endswith((".pdf", ".png", ".jpg", ".jpeg", ".gif", ".txt", ".html", ".csv")):
+            self.open_external_tab(url=QUrl.fromLocalFile(file_path).toString(), show_search_bar=False)
+        else:
+            subprocess.Popen(["xdg-open", file_path])
+
+    def _relink_download_item(self, idx: int, combo: QComboBox):
+        if idx < 0 or idx >= len(self._downloads_history):
+            return
+        item = self._downloads_history[idx]
+        doc_id = item.get("doc_id")
+        cdata = combo.currentData()
+        if not doc_id or not cdata:
+            return
+        ctype, cid, clabel = cdata
+        cookie_hdr = self._cookie_header()
+
+        def worker():
+            try:
+                payload = json.dumps({"doc_id": doc_id, "client_type": ctype, "client_id": cid}).encode("utf-8")
+                req = urllib.request.Request(
+                    f"{CRM_ORIGIN.rstrip('/')}/api/v1/client-documents/relink",
+                    data=payload,
+                    method="POST",
+                )
+                req.add_header("Content-Type", "application/json")
+                if cookie_hdr:
+                    req.add_header("Cookie", cookie_hdr)
+                with urllib.request.urlopen(req, timeout=20) as resp:
+                    res = json.loads(resp.read().decode("utf-8"))
+                if res.get("success"):
+                    res["client_label"] = clabel
+                    self.storjSyncCompleted.emit(idx, res)
+            except Exception as e:
+                self.storjSyncCompleted.emit(idx, {"success": False, "error": str(e)})
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _rebuild_downloads_tray(self):
+        while self._dl_list_lay.count() > 1:
+            child = self._dl_list_lay.takeAt(0)
+            if child.widget():
+                child.widget().deleteLater()
+
+        self.btn_downloads_tray.setText(f"📥 Downloads ({len(self._downloads_history)})")
+        if not self._downloads_history:
+            empty = QLabel("No files downloaded in this session yet.")
+            empty.setStyleSheet("color:#64748b; font-size:11px; padding:8px;")
+            self._dl_list_lay.insertWidget(0, empty)
+            return
+
+        for idx, item in enumerate(self._downloads_history):
+            row = QFrame()
+            row.setStyleSheet("background:#020612; border:1px solid rgba(0,136,255,0.35); border-radius:5px; padding:4px;")
+            rlay = QHBoxLayout(row)
+            rlay.setContentsMargins(8, 4, 8, 4)
+            rlay.setSpacing(8)
+
+            st_color = "#10b981" if item.get("storj_status") == "SYNCED" else "#f59e0b"
+            meta_txt = (
+                f"📄 {item['fname']}  •  {item['when']}  •  "
+                f"Client: {item.get('client_label', 'Unlinked')}  •  "
+                f"Storj: {item.get('storj_status', 'SYNCING...')}"
+            )
+            lbl = QLabel(meta_txt)
+            lbl.setStyleSheet(f"color:{st_color}; font-size:11px; font-weight:bold; border:none;")
+            rlay.addWidget(lbl, 1)
+
+            btn_view = QPushButton("👁 View")
+            btn_view.setStyleSheet(
+                "QPushButton { background:#0f172a; color:#38bdf8; border:1px solid #0088ff; border-radius:4px; padding:3px 8px; font-size:10.5px; font-weight:bold; }"
+            )
+            btn_view.clicked.connect(lambda _=False, fp=item["path"]: self._view_downloaded_file(fp))
+            rlay.addWidget(btn_view)
+
+            btn_att = QPushButton("📎 Attach")
+            btn_att.setStyleSheet(
+                "QPushButton { background:#052e16; color:#10b981; border:1px solid #10b981; border-radius:4px; padding:3px 8px; font-size:10.5px; font-weight:bold; }"
+            )
+            btn_att.clicked.connect(lambda _=False, fp=item["path"]: self._arm_attachment_and_trigger(fp))
+            rlay.addWidget(btn_att)
+
+            if item.get("doc_id") and item.get("client_options"):
+                combo = QComboBox()
+                combo.setStyleSheet("background:#01040c; color:#e2e8f0; border:1px solid #334155; padding:2px 6px; font-size:10px;")
+                for opt in item["client_options"]:
+                    combo.addItem(opt["label"], (opt["client_type"], opt["client_id"], opt["label"]))
+                btn_link = QPushButton("🔗 Link")
+                btn_link.setStyleSheet(
+                    "QPushButton { background:#1e1b4b; color:#a5b4fc; border:1px solid #6366f1; border-radius:4px; padding:3px 7px; font-size:10px; font-weight:bold; }"
+                )
+                btn_link.clicked.connect(lambda _=False, i=idx, c=combo: self._relink_download_item(i, c))
+                rlay.addWidget(combo)
+                rlay.addWidget(btn_link)
+
+            self._dl_list_lay.insertWidget(idx, row)
+
+    def _on_storj_sync_completed(self, idx: int, res: dict):
+        if 0 <= idx < len(self._downloads_history):
+            item = self._downloads_history[idx]
+            if res.get("success"):
+                item["doc_id"] = res.get("doc_id")
+                item["client_label"] = res.get("client_label", item.get("client_label"))
+                item["storj_status"] = res.get("storj_status", "SYNCED")
+                item["when_sent_to_storj"] = res.get("when_sent_to_storj", "")
+                self._show_toast(
+                    f"☁️ Storj Synced: {item['fname']} → {item['client_label']} ({item['when_sent_to_storj']})",
+                    "#10b981",
+                    auto_hide_ms=9000,
+                )
+            else:
+                item["storj_status"] = "LOCAL_ONLY"
+                self._show_toast(
+                    f"✓ Saved locally ({item['fname']}) — log into CRM to link client & Storj",
+                    "#f59e0b",
+                    auto_hide_ms=8000,
+                )
+            self._rebuild_downloads_tray()
+
+    def _upload_download_to_storj_async(self, idx: int, file_path: str, source_url: str, when_dl: str):
+        cookie_hdr = self._cookie_header()
+        active_c = self.active_client if isinstance(self.active_client, dict) else {}
+        fields = {
+            "client_type": active_c.get("client_type") or "UNLINKED",
+            "client_id": str(active_c.get("client_id") or ""),
+            "source_url": source_url,
+            "when_downloaded": when_dl,
+            "workstation": socket.gethostname(),
+            "how_method": "IU_BROWSER_PORTAL_DOWNLOAD",
+        }
+
+        def worker():
+            try:
+                res = _post_multipart_with_cookies(
+                    f"{CRM_ORIGIN.rstrip('/')}/api/v1/client-documents/ingest",
+                    fields,
+                    file_path,
+                    cookie_hdr,
+                )
+                if not fields["client_id"]:
+                    try:
+                        sreq = urllib.request.Request(f"{CRM_ORIGIN.rstrip('/')}/api/v1/client-documents/search-clients")
+                        if cookie_hdr:
+                            sreq.add_header("Cookie", cookie_hdr)
+                        with urllib.request.urlopen(sreq, timeout=10) as sresp:
+                            sdata = json.loads(sresp.read().decode("utf-8"))
+                            if sdata.get("success") and 0 <= idx < len(self._downloads_history):
+                                self._downloads_history[idx]["client_options"] = sdata.get("clients", [])
+                    except Exception:
+                        pass
+                self.storjSyncCompleted.emit(idx, res)
+            except Exception as e:
+                self.storjSyncCompleted.emit(idx, {"success": False, "error": str(e)})
+
+        threading.Thread(target=worker, daemon=True).start()
+
     def _handle_download(self, download):
         dl_dir = os.path.expanduser("~/Downloads")
         os.makedirs(dl_dir, exist_ok=True)
-        fname = download.downloadFileName() or "download.bin"
+        fname = download.downloadFileName() or f"download_{int(time.time())}.bin"
         download.setDownloadDirectory(dl_dir)
         download.setDownloadFileName(fname)
+        source_url = download.url().toString()
 
-        self._dl_hide_timer.stop()
-        self._dl_label.setStyleSheet("color:#38bdf8; font-weight:bold; font-size:11.5px; border:none;")
-        self._dl_label.setText(f"⬇ Downloading {fname}...")
-        self.statusBar().show()
+        self._show_toast(f"⬇ Downloading {fname}...", "#38bdf8", auto_hide_ms=0)
 
         def on_progress():
             rec = download.receivedBytes()
@@ -426,21 +968,41 @@ class SovereignBrowser(QMainWindow):
                 pct = int((rec / tot) * 100)
                 self._dl_label.setText(f"⬇ Downloading {fname} ({pct}%)...")
             else:
-                kb = rec // 1024
-                self._dl_label.setText(f"⬇ Downloading {fname} ({kb} KB)...")
+                self._dl_label.setText(f"⬇ Downloading {fname} ({rec // 1024} KB)...")
 
         def on_state(state):
             if state == QWebEngineDownloadRequest.DownloadState.DownloadCompleted:
-                self._dl_label.setStyleSheet("color:#10b981; font-weight:bold; font-size:11.5px; border:none;")
-                self._dl_label.setText(f"✓ Saved {fname} to ~/Downloads")
-                self._dl_hide_timer.start(8000)
+                full_path = os.path.join(dl_dir, fname)
+                sast_tz = datetime.timezone(datetime.timedelta(hours=2))
+                when_dl = datetime.datetime.now(sast_tz).strftime("%Y-%m-%d %H:%M:%S SAST")
+                c_lbl = (
+                    self.active_client.get("client_label")
+                    if isinstance(self.active_client, dict)
+                    else "Unlinked (Click Link)"
+                )
+                entry = {
+                    "fname": fname,
+                    "path": full_path,
+                    "source_url": source_url,
+                    "when": when_dl,
+                    "client_label": c_lbl,
+                    "storj_status": "SYNCING...",
+                    "doc_id": None,
+                    "client_options": [],
+                }
+                self._downloads_history.insert(0, entry)
+                self._rebuild_downloads_tray()
+                self._show_toast(
+                    f"✓ Saved {fname} → Syncing to Storj ({c_lbl})...",
+                    "#10b981",
+                    auto_hide_ms=8000,
+                )
+                self._upload_download_to_storj_async(0, full_path, source_url, when_dl)
             elif state in (
                 QWebEngineDownloadRequest.DownloadState.DownloadCancelled,
                 QWebEngineDownloadRequest.DownloadState.DownloadInterrupted,
             ):
-                self._dl_label.setStyleSheet("color:#f87171; font-weight:bold; font-size:11.5px; border:none;")
-                self._dl_label.setText(f"✕ Download failed: {fname}")
-                self._dl_hide_timer.start(8000)
+                self._show_toast(f"✕ Download failed: {fname}", "#f87171", auto_hide_ms=8000)
 
         download.receivedBytesChanged.connect(on_progress)
         download.stateChanged.connect(on_state)
@@ -457,6 +1019,7 @@ class SovereignBrowser(QMainWindow):
             self.btn_new_search.hide()
             self.tabs.tabBar().hide()
             return
+        self.tabs.setCornerWidget(self._corner_box, Qt.Corner.TopRightCorner)
         if self.current_role in SEARCH_ALLOWED_ROLES:
             self.tabs.setCornerWidget(self.btn_new_search, Qt.Corner.TopRightCorner)
             self.btn_new_search.show()
@@ -523,6 +1086,7 @@ class SovereignBrowser(QMainWindow):
 
     def open_external_tab(self, show_search_bar=False):
         tab = SovereignTab(self.profile, self, is_crm=False, show_search_bar=show_search_bar)
+        tab.view.setZoomFactor(getattr(self, "_auto_zoom", 1.0))
         idx = self.tabs.addTab(tab, "External Portal")
         self.tabs.setCurrentIndex(idx)
         self.tabs.tabBar().show()
@@ -557,6 +1121,8 @@ class SovereignBrowser(QMainWindow):
 
 
 if __name__ == "__main__":
+    if "--disable-blink-features=AutomationControlled" not in " ".join(sys.argv):
+        sys.argv.append("--disable-blink-features=AutomationControlled")
     app = QApplication(sys.argv)
     win = SovereignBrowser()
     sys.exit(app.exec())

@@ -3633,6 +3633,425 @@ def page_wallboard() -> Any:
 def station_onboarding():
     return render_template('onboarding.html')
 
+
+
+# ==============================================================================
+# CLIENT-LINKED DOWNLOADS & REAL-TIME STORJ METADATA VAULT
+# ==============================================================================
+def ensure_client_documents_table() -> None:
+    try:
+        db.session.execute(text("""
+            CREATE TABLE IF NOT EXISTS client_documents (
+                id SERIAL PRIMARY KEY,
+                client_type VARCHAR(32) DEFAULT 'UNLINKED',
+                client_id INTEGER,
+                client_label TEXT DEFAULT 'Unlinked Download',
+                filename TEXT NOT NULL,
+                original_filename TEXT NOT NULL,
+                file_size BIGINT DEFAULT 0,
+                sha256 VARCHAR(64),
+                mime_type VARCHAR(128),
+                local_path TEXT,
+                storj_bucket TEXT DEFAULT 'sj://corepoint-storj-vault',
+                storj_key TEXT,
+                storj_meta_key TEXT,
+                who_username TEXT,
+                who_full_name TEXT,
+                who_role TEXT,
+                who_workstation TEXT,
+                when_downloaded TEXT,
+                how_source_url TEXT,
+                how_portal_host TEXT,
+                how_gateway_label TEXT,
+                how_method TEXT DEFAULT 'IU_BROWSER_PORTAL_DOWNLOAD',
+                what_category TEXT DEFAULT 'GENERAL_DOCUMENT',
+                storj_status VARCHAR(32) DEFAULT 'PENDING',
+                when_sent_to_storj TEXT,
+                metadata_json TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+
+with app.app_context():
+    ensure_client_documents_table()
+
+
+def _classify_document_what(filename: str, portal_host: str, gateway_label: str) -> str:
+    hay = f"{filename} {portal_host} {gateway_label}".lower()
+    if any(k in hay for k in ("nupay", "debicheck", "mandate", "payflow", "pda")):
+        return "DEBICHECK_PDA_MANDATE"
+    if any(k in hay for k in ("datanamix", "pbverify", "xds", "bureau", "credit", "itc")):
+        return "CREDIT_BUREAU_REPORT"
+    if any(k in hay for k in ("idocs", "fica", "kyc", "identity", "passport", "id_book")):
+        return "ID_KYC_VERIFICATION"
+    if any(k in hay for k in ("finwise", "proposal", "17.1", "17.2", "ncr", "dhs", "form")):
+        return "DEBT_REVIEW_PROPOSAL"
+    if any(k in hay for k in ("statement", "bank", "payslip", "salary", "invoice")):
+        return "FINANCIAL_STATEMENT"
+    return "CLIENT_PORTAL_DOCUMENT"
+
+
+def _resolve_client_label_dynamic(client_type: str, client_id: int | None) -> str:
+    if not client_id:
+        return "Unlinked Document"
+    ctype = (client_type or "DEBTOR").upper()
+    table_map = {
+        "DEBTOR": "debtor_accounts",
+        "CLEARWAY": "clearway_cases",
+        "LEAD": "sales_leads",
+    }
+    tbl = table_map.get(ctype, "debtor_accounts")
+    try:
+        row = db.session.execute(
+            text(f"SELECT * FROM {tbl} WHERE id = :cid LIMIT 1"),
+            {"cid": int(client_id)},
+        ).mappings().first()
+        if not row:
+            return f"{ctype} #{client_id}"
+        name_parts = [
+            str(row.get(k)).strip()
+            for k in ("full_name", "client_name", "first_name", "prospect_name", "surname", "last_name", "prospect_surname")
+            if row.get(k)
+        ]
+        # Deduplicate adjacent identical tokens if full_name + first_name both exist
+        seen = []
+        for part in name_parts:
+            if part and part not in seen:
+                seen.append(part)
+        display_name = " ".join(seen) or f"{ctype} #{client_id}"
+        id_num = row.get("id_number") or row.get("sa_id") or row.get("reference") or row.get("account_number") or ""
+        suffix = f" ({id_num})" if id_num else ""
+        return f"#{client_id} · {display_name}{suffix}"
+    except Exception:
+        return f"{ctype} #{client_id}"
+
+
+def _push_doc_and_meta_to_storj(local_file: str, storj_key: str, meta_dict: dict) -> tuple[str, str]:
+    import hashlib, mimetypes, tempfile
+    from urllib.parse import urlparse
+
+    bucket = "sj://corepoint-storj-vault"
+    meta_key = f"{storj_key}.meta.json"
+    env = os.environ.copy()
+    env["HOME"] = "/root"
+    env["PATH"] = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+    sent_ts = get_sast_now().strftime("%Y-%m-%d %H:%M:%S SAST")
+    meta_dict["storj"]["when_sent_to_storj"] = sent_ts
+    meta_dict["storj"]["storj_object_uri"] = f"{bucket}/{storj_key}"
+    meta_dict["storj"]["storj_metadata_uri"] = f"{bucket}/{meta_key}"
+
+    tmp_meta = None
+    try:
+        subprocess.run(
+            ["/usr/local/bin/uplink", "cp", local_file, f"{bucket}/{storj_key}"],
+            env=env,
+            check=True,
+            capture_output=True,
+            timeout=25,
+        )
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as tf:
+            json.dump(meta_dict, tf, indent=2)
+            tmp_meta = tf.name
+        subprocess.run(
+            ["/usr/local/bin/uplink", "cp", tmp_meta, f"{bucket}/{meta_key}"],
+            env=env,
+            check=True,
+            capture_output=True,
+            timeout=20,
+        )
+        return "SYNCED", sent_ts
+    except Exception as e:
+        meta_dict["storj"]["error"] = str(e)[:200]
+        return "FAILED", sent_ts
+    finally:
+        if tmp_meta and os.path.exists(tmp_meta):
+            try:
+                os.remove(tmp_meta)
+            except Exception:
+                pass
+
+
+@app.route("/api/v1/client-documents/search-clients", methods=["GET"])
+def api_client_docs_search_clients() -> Any:
+    user = get_current_user()
+    if not user:
+        return jsonify({"success": False, "error": "Unauthorized"}), 401
+    q = (request.args.get("q") or "").strip().lower()
+    results = []
+    for ctype, tbl in (("DEBTOR", "debtor_accounts"), ("CLEARWAY", "clearway_cases"), ("LEAD", "sales_leads")):
+        try:
+            rows = db.session.execute(text(f"SELECT * FROM {tbl} ORDER BY id DESC LIMIT 120")).mappings().all()
+            for r in rows:
+                cid = r.get("id")
+                blob = " ".join(str(v) for v in r.values() if v is not None).lower()
+                if q and q not in blob and f"#{cid}" not in q:
+                    continue
+                label = _resolve_client_label_dynamic(ctype, cid)
+                results.append({"client_type": ctype, "client_id": cid, "label": label})
+                if len(results) >= 25:
+                    break
+        except Exception:
+            continue
+        if len(results) >= 25:
+            break
+    return jsonify({"success": True, "clients": results})
+
+
+@app.route("/api/v1/client-documents/ingest", methods=["POST"])
+def api_client_docs_ingest() -> Any:
+    import hashlib, mimetypes
+    from urllib.parse import urlparse
+    from werkzeug.utils import secure_filename
+
+    user = get_current_user()
+    if not user:
+        return jsonify({"success": False, "error": "Unauthorized"}), 401
+
+    ensure_client_documents_table()
+    up_file = request.files.get("file")
+    if not up_file or not up_file.filename:
+        return jsonify({"success": False, "error": "file is required"}), 400
+
+    orig_name = up_file.filename
+    safe_name = secure_filename(orig_name) or f"doc_{int(datetime.now().timestamp())}.bin"
+    raw_cid = (request.form.get("client_id") or "").strip()
+    client_id = int(raw_cid) if raw_cid.isdigit() else None
+    client_type = (request.form.get("client_type") or ("DEBTOR" if client_id else "UNLINKED")).strip().upper()
+    source_url = (request.form.get("source_url") or "").strip()
+    portal_host = (urlparse(source_url).hostname or "").lower()
+    gateway_label = (request.form.get("gateway_label") or "").strip()
+    if not gateway_label and portal_host:
+        for gw in get_external_gateways(SystemConfig.get_all_dict()):
+            if portal_host in (gw.get("url") or "").lower():
+                gateway_label = gw.get("label") or gw.get("sidebar_label") or ""
+                break
+    how_method = (request.form.get("how_method") or "IU_BROWSER_PORTAL_DOWNLOAD").strip()
+    workstation = (request.form.get("workstation") or request.headers.get("X-IU-Workstation") or get_real_client_ip()).strip()
+    sast_now = get_sast_now()
+    when_downloaded = (request.form.get("when_downloaded") or sast_now.strftime("%Y-%m-%d %H:%M:%S SAST")).strip()
+
+    client_label = _resolve_client_label_dynamic(client_type, client_id)
+    folder_slug = f"{client_type}_{client_id}" if client_id else "UNLINKED"
+    stamp = sast_now.strftime("%Y%m%d_%H%M%S")
+    stored_fname = f"{stamp}_{safe_name}"
+
+    local_dir = os.path.join("/opt/corepoint_crm/static/media/client_documents", folder_slug)
+    os.makedirs(local_dir, exist_ok=True)
+    local_path = os.path.join(local_dir, stored_fname)
+    up_file.save(local_path)
+
+    file_size = os.path.getsize(local_path)
+    h = hashlib.sha256()
+    with open(local_path, "rb") as f_bin:
+        for chunk in iter(lambda: f_bin.read(65536), b""):
+            h.update(chunk)
+    sha256_hex = h.hexdigest()
+    mime_type = mimetypes.guess_type(orig_name)[0] or "application/octet-stream"
+    what_cat = _classify_document_what(orig_name, portal_host, gateway_label)
+
+    storj_key = f"client-documents/{folder_slug}/{stored_fname}"
+    storj_meta_key = f"{storj_key}.meta.json"
+
+    metadata_payload = {
+        "schema_version": "1.0",
+        "client": {
+            "client_type": client_type,
+            "client_id": client_id,
+            "client_label": client_label,
+        },
+        "who": {
+            "username": user.username,
+            "full_name": user.full_name,
+            "role": user.role,
+            "workstation": workstation,
+        },
+        "when": {
+            "when_downloaded": when_downloaded,
+        },
+        "how": {
+            "method": how_method,
+            "source_url": source_url,
+            "portal_host": portal_host,
+            "gateway_label": gateway_label or portal_host or "Direct Upload",
+        },
+        "what": {
+            "original_filename": orig_name,
+            "stored_filename": stored_fname,
+            "category": what_cat,
+            "file_size_bytes": file_size,
+            "mime_type": mime_type,
+            "sha256": sha256_hex,
+        },
+        "storj": {
+            "bucket": "sj://corepoint-storj-vault",
+            "storj_key": storj_key,
+            "storj_meta_key": storj_meta_key,
+            "when_sent_to_storj": None,
+        },
+    }
+
+    storj_status, when_sent = _push_doc_and_meta_to_storj(local_path, storj_key, metadata_payload)
+
+    res = db.session.execute(
+        text("""
+            INSERT INTO client_documents (
+                client_type, client_id, client_label, filename, original_filename,
+                file_size, sha256, mime_type, local_path, storj_bucket, storj_key, storj_meta_key,
+                who_username, who_full_name, who_role, who_workstation,
+                when_downloaded, how_source_url, how_portal_host, how_gateway_label, how_method,
+                what_category, storj_status, when_sent_to_storj, metadata_json
+            ) VALUES (
+                :client_type, :client_id, :client_label, :filename, :original_filename,
+                :file_size, :sha256, :mime_type, :local_path, :storj_bucket, :storj_key, :storj_meta_key,
+                :who_username, :who_full_name, :who_role, :who_workstation,
+                :when_downloaded, :how_source_url, :how_portal_host, :how_gateway_label, :how_method,
+                :what_category, :storj_status, :when_sent_to_storj, :metadata_json
+            ) RETURNING id
+        """),
+        {
+            "client_type": client_type,
+            "client_id": client_id,
+            "client_label": client_label,
+            "filename": stored_fname,
+            "original_filename": orig_name,
+            "file_size": file_size,
+            "sha256": sha256_hex,
+            "mime_type": mime_type,
+            "local_path": f"/static/media/client_documents/{folder_slug}/{stored_fname}",
+            "storj_bucket": "sj://corepoint-storj-vault",
+            "storj_key": storj_key,
+            "storj_meta_key": storj_meta_key,
+            "who_username": user.username,
+            "who_full_name": user.full_name,
+            "who_role": user.role,
+            "who_workstation": workstation,
+            "when_downloaded": when_downloaded,
+            "how_source_url": source_url,
+            "how_portal_host": portal_host,
+            "how_gateway_label": gateway_label or portal_host or "Direct Upload",
+            "how_method": how_method,
+            "what_category": what_cat,
+            "storj_status": storj_status,
+            "when_sent_to_storj": when_sent,
+            "metadata_json": json.dumps(metadata_payload),
+        },
+    )
+    doc_id = res.scalar()
+    db.session.commit()
+    log_audit(
+        user.id,
+        user.role,
+        "CLIENT_DOC_STORJ_SYNC",
+        details=f"Doc #{doc_id} ({orig_name}) -> {client_label} | Storj={storj_status} at {when_sent}",
+    )
+    return jsonify({
+        "success": True,
+        "doc_id": doc_id,
+        "client_type": client_type,
+        "client_id": client_id,
+        "client_label": client_label,
+        "storj_status": storj_status,
+        "storj_key": storj_key,
+        "when_sent_to_storj": when_sent,
+        "metadata": metadata_payload,
+    })
+
+
+@app.route("/api/v1/client-documents/relink", methods=["POST"])
+def api_client_docs_relink() -> Any:
+    user = get_current_user()
+    if not user:
+        return jsonify({"success": False, "error": "Unauthorized"}), 401
+    data = request.get_json(silent=True) or request.form
+    doc_id = int(data.get("doc_id") or 0)
+    client_id = int(data.get("client_id") or 0)
+    client_type = (data.get("client_type") or "DEBTOR").strip().upper()
+    if not doc_id or not client_id:
+        return jsonify({"success": False, "error": "doc_id and client_id required"}), 400
+
+    row = db.session.execute(
+        text("SELECT * FROM client_documents WHERE id = :id"),
+        {"id": doc_id},
+    ).mappings().first()
+    if not row:
+        return jsonify({"success": False, "error": "Document not found"}), 404
+
+    client_label = _resolve_client_label_dynamic(client_type, client_id)
+    folder_slug = f"{client_type}_{client_id}"
+    new_storj_key = f"client-documents/{folder_slug}/{row['filename']}"
+    new_meta_key = f"{new_storj_key}.meta.json"
+
+    meta = json.loads(row["metadata_json"] or "{}")
+    meta["client"] = {"client_type": client_type, "client_id": client_id, "client_label": client_label}
+    meta.setdefault("audit_relink", []).append({
+        "relinked_by": user.username,
+        "relinked_at": get_sast_now().strftime("%Y-%m-%d %H:%M:%S SAST"),
+    })
+
+    abs_local = "/opt/corepoint_crm" + row["local_path"]
+    storj_status, when_sent = _push_doc_and_meta_to_storj(abs_local, new_storj_key, meta)
+
+    db.session.execute(
+        text("""
+            UPDATE client_documents
+            SET client_type = :ct, client_id = :cid, client_label = :cl,
+                storj_key = :sk, storj_meta_key = :smk,
+                storj_status = :ss, when_sent_to_storj = :ws, metadata_json = :mj
+            WHERE id = :id
+        """),
+        {
+            "ct": client_type,
+            "cid": client_id,
+            "cl": client_label,
+            "sk": new_storj_key,
+            "smk": new_meta_key,
+            "ss": storj_status,
+            "ws": when_sent,
+            "mj": json.dumps(meta),
+            "id": doc_id,
+        },
+    )
+    db.session.commit()
+    return jsonify({
+        "success": True,
+        "doc_id": doc_id,
+        "client_label": client_label,
+        "storj_status": storj_status,
+        "when_sent_to_storj": when_sent,
+    })
+
+
+@app.route("/api/v1/client-documents/list", methods=["GET"])
+def api_client_docs_list() -> Any:
+    user = get_current_user()
+    if not user:
+        return jsonify({"success": False, "error": "Unauthorized"}), 401
+    ensure_client_documents_table()
+    raw_cid = (request.args.get("client_id") or "").strip()
+    ctype = (request.args.get("client_type") or "").strip().upper()
+    if raw_cid.isdigit():
+        if ctype:
+            rows = db.session.execute(
+                text("SELECT * FROM client_documents WHERE client_id = :cid AND client_type = :ct ORDER BY id DESC LIMIT 50"),
+                {"cid": int(raw_cid), "ct": ctype},
+            ).mappings().all()
+        else:
+            rows = db.session.execute(
+                text("SELECT * FROM client_documents WHERE client_id = :cid ORDER BY id DESC LIMIT 50"),
+                {"cid": int(raw_cid)},
+            ).mappings().all()
+    else:
+        rows = db.session.execute(
+            text("SELECT * FROM client_documents ORDER BY id DESC LIMIT 40")
+        ).mappings().all()
+    return jsonify({"success": True, "documents": [dict(r) for r in rows]})
+
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5050, debug=False)
 
