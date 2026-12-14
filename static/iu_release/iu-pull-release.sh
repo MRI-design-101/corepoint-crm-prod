@@ -89,17 +89,22 @@ fi
 
 # 7. Install & Activate Custom IU-OS Sovereign Browser (PyQt5 + QtWebEngine)
 mkdir -p /opt/iu-os
+# Ensure PyQt6 WebEngine is installed for modern portal rendering (NuPay, Outlook, etc.)
+if ! python3 -c "import PyQt6.QtWebEngineWidgets" 2>/dev/null; then
+  DEBIAN_FRONTEND=noninteractive apt-get update -qq &&   DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3-pyqt6 python3-pyqt6.qtwebengine || true
+fi
+
 curl -fsS --max-time 15 "${BASE_URL}/iu_browser.py" -o /opt/iu-os/iu_browser.py || true
 chmod 0755 /opt/iu-os/iu_browser.py 2>/dev/null || true
 
-if ! python3 -c "import PyQt5.QtWebEngineWidgets" 2>/dev/null; then
+if ! python3 -c "import PyQt6.QtWebEngineWidgets" 2>/dev/null; then
   DEBIAN_FRONTEND=noninteractive apt-get update -qq >/dev/null 2>&1 || true
   DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends python3-pyqt5 python3-pyqt5.qtwebengine >/dev/null 2>&1 || true
 fi
 
 # Switch /home/iu_seat/.xinitrc from raw chromium --app to /opt/iu-os/iu_browser.py (only if PyQt5 WebEngine is ready)
 XINIT="/home/iu_seat/.xinitrc"
-if [ -f "$XINIT" ] && [ -x /opt/iu-os/iu_browser.py ] && python3 -c "import PyQt5.QtWebEngineWidgets" 2>/dev/null; then
+if [ -f "$XINIT" ] && [ -x /opt/iu-os/iu_browser.py ] && python3 -c "import PyQt6.QtWebEngineWidgets" 2>/dev/null; then
   if ! grep -q "/opt/iu-os/iu_browser.py" "$XINIT"; then
     python3 - <<'PY_XSWAP'
 from pathlib import Path
@@ -108,7 +113,7 @@ p = Path("/home/iu_seat/.xinitrc")
 c = p.read_text()
 c = re.sub(
     r'chromium --window-position=0,38.*?(?:"\$\{TARGET_URL\}" &|--app="file:///usr/local/share/iu-os/sanctuary_hub\.html")',
-    'QTWEBENGINE_CHROMIUM_FLAGS="--no-sandbox --autoplay-policy=no-user-gesture-required --js-flags=--max-old-space-size=384 --disk-cache-size=33554432 --media-cache-size=16777216 --renderer-process-limit=2" python3 /opt/iu-os/iu_browser.py &',
+    'QTWEBENGINE_CHROMIUM_FLAGS="--no-sandbox --autoplay-policy=no-user-gesture-required --js-flags=--max-old-space-size=384 --disk-cache-size=33554432 --media-cache-size=16777216 --renderer-process-limit=2" python3 /opt/iu-os/iu_browser.py',
     c, flags=re.S
 )
 p.write_text(c)

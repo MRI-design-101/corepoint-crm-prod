@@ -1,21 +1,74 @@
+import time
+import base64
+import subprocess
 #!/usr/bin/env python3
+import fcntl, sys as _sys
+_iu_lock_fd = open("/tmp/iu_browser.lock", "w")
+try:
+    fcntl.flock(_iu_lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    _sys.exit(0)
+
 import os
 import sys
-from PyQt5.QtCore import QUrl, Qt, QTimer
-from PyQt5.QtGui import QKeySequence
-from PyQt5.QtWidgets import (
+from PyQt6.QtCore import QUrl, Qt, QTimer
+from PyQt6.QtGui import QShortcut, QKeySequence
+from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QTabWidget, QWidget, QVBoxLayout,
-    QHBoxLayout, QPushButton, QLineEdit, QShortcut
+    QHBoxLayout, QPushButton, QLineEdit, QLabel
 )
-from PyQt5.QtWebEngineWidgets import (
-    QWebEngineView, QWebEnginePage, QWebEngineProfile, QWebEngineSettings
-)
+from PyQt6.QtWebEngineWidgets import QWebEngineView
+from PyQt6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings, QWebEngineDownloadRequest
 
 CRM_ORIGIN = "https://cps-cws.intellisored.com/"
 CRM_HOST = "cps-cws.intellisored.com"
 SEARCH_ALLOWED_ROLES = {
     "FLOOR_MANAGER", "CRM1", "CRM2", "CRM3", "CRM_FINAL", "DIRECTORS", "ROOT"
 }
+
+
+
+VAULT_PATH = os.path.expanduser("~/.local/share/iu_browser/portal_vault.json")
+_LAST_AUTOSUBMIT = {}
+
+
+def _load_portal_vault() -> dict:
+    try:
+        if os.path.exists(VAULT_PATH):
+            with open(VAULT_PATH, "r", encoding="utf-8") as f:
+                return json.load(f)
+    except Exception:
+        pass
+    return {}
+
+
+def _save_portal_cred(host: str, user: str, pwd: str) -> None:
+    if not host or not user or not pwd or CRM_HOST in host.lower():
+        return
+    os.makedirs(os.path.dirname(VAULT_PATH), exist_ok=True)
+    vault = _load_portal_vault()
+    vault[host.lower()] = {
+        "u": base64.b64encode(user.encode("utf-8")).decode("ascii"),
+        "p": base64.b64encode(pwd.encode("utf-8")).decode("ascii"),
+        "ts": int(time.time()),
+    }
+    tmp = VAULT_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(vault, f)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, VAULT_PATH)
+
+
+def _get_portal_cred(host: str):
+    entry = _load_portal_vault().get((host or "").lower())
+    if not entry:
+        return None, None
+    try:
+        u = base64.b64decode(entry["u"]).decode("utf-8")
+        pw = base64.b64decode(entry["p"]).decode("utf-8")
+        return u, pw
+    except Exception:
+        return None, None
 
 
 class SovereignPage(QWebEnginePage):
@@ -27,13 +80,27 @@ class SovereignPage(QWebEnginePage):
 
     def _on_permission(self, origin, feature):
         if feature in (
-            QWebEnginePage.MediaAudioCapture,
-            QWebEnginePage.MediaAudioVideoCapture,
-            QWebEnginePage.Notifications,
+            QWebEnginePage.Feature.MediaAudioCapture,
+            QWebEnginePage.Feature.MediaAudioVideoCapture,
+            QWebEnginePage.Feature.Notifications,
         ):
-            self.setFeaturePermission(origin, feature, QWebEnginePage.PermissionGrantedByUser)
+            self.setFeaturePermission(origin, feature, QWebEnginePage.PermissionPolicy.PermissionGrantedByUser)
         else:
-            self.setFeaturePermission(origin, feature, QWebEnginePage.PermissionDeniedByUser)
+            self.setFeaturePermission(origin, feature, QWebEnginePage.PermissionPolicy.PermissionDeniedByUser)
+
+    def javaScriptConsoleMessage(self, level, message, lineNumber, sourceID):
+        if isinstance(message, str) and message.startswith("__IU_CRED_SAVE__:"):
+            try:
+                payload = json.loads(message[len("__IU_CRED_SAVE__:"):])
+                _save_portal_cred(
+                    payload.get("host", ""),
+                    payload.get("user", ""),
+                    payload.get("pass", ""),
+                )
+            except Exception:
+                pass
+            return
+        super().javaScriptConsoleMessage(level, message, lineNumber, sourceID)
 
     def createWindow(self, win_type):
         return self.browser_win.open_external_tab(show_search_bar=False)
@@ -91,7 +158,7 @@ class SovereignTab(QWidget):
         self.page = SovereignPage(profile, browser_win, is_crm=is_crm)
         self.view.setPage(self.page)
         if self.is_crm:
-            self.view.setContextMenuPolicy(Qt.NoContextMenu)
+            self.view.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
 
         self.btn_back.clicked.connect(self.view.back)
         self.btn_fwd.clicked.connect(self.view.forward)
@@ -99,8 +166,114 @@ class SovereignTab(QWidget):
 
         if self.show_search_bar:
             self.view.urlChanged.connect(self._sync_url_bar)
+        if not self.is_crm:
+            self.view.loadFinished.connect(self._on_external_load_finished)
 
         layout.addWidget(self.view, 1)
+
+    def _on_external_load_finished(self, ok: bool):
+        if not ok:
+            return
+        host = (self.view.url().host() or "").lower()
+        if not host or CRM_HOST in host:
+            return
+
+        saved_u, saved_p = _get_portal_cred(host)
+        now = time.time()
+        can_submit = False
+        if saved_u and saved_p:
+            last = _LAST_AUTOSUBMIT.get(host, 0.0)
+            if (now - last) > 25.0:
+                can_submit = True
+                _LAST_AUTOSUBMIT[host] = now
+
+        js = f"""
+        (function() {{
+          const HOST = {json.dumps(host)};
+          const SAVED_U = {json.dumps(saved_u or "")};
+          const SAVED_P = {json.dumps(saved_p or "")};
+          const AUTO_SUBMIT = {json.dumps(can_submit)};
+
+          function setNativeValue(el, val) {{
+            if (!el) return;
+            const proto = Object.getPrototypeOf(el);
+            const desc = Object.getOwnPropertyDescriptor(proto, 'value')
+              || Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+            if (desc && desc.set) desc.set.call(el, val);
+            else el.value = val;
+            el.dispatchEvent(new Event('input', {{ bubbles: true }}));
+            el.dispatchEvent(new Event('change', {{ bubbles: true }}));
+          }}
+
+          function findLoginFields() {{
+            const pwd = Array.from(document.querySelectorAll('input[type="password"]'))
+              .find(el => el.offsetParent !== null && !el.disabled);
+            if (!pwd) return {{ user: null, pwd: null, form: null }};
+            const form = pwd.closest('form') || document;
+            const candidates = Array.from(form.querySelectorAll(
+              'input[type="email"], input[type="text"], input[type="tel"], input:not([type])'
+            )).filter(el => el.offsetParent !== null && !el.disabled && el !== pwd);
+            const user = candidates.find(el => /user|email|login|account|id/i.test((el.name || '') + ' ' + (el.id || '') + ' ' + (el.placeholder || '')))
+              || candidates[0] || null;
+            return {{ user, pwd, form: pwd.closest('form') }};
+          }}
+
+          function emitSave(userEl, pwdEl) {{
+            const u = userEl ? (userEl.value || '').trim() : '';
+            const p = pwdEl ? (pwdEl.value || '') : '';
+            if (u && p) {{
+              console.log('__IU_CRED_SAVE__:' + JSON.stringify({{ host: HOST, user: u, pass: p }}));
+            }}
+          }}
+
+          function bindAndFill() {{
+            const {{ user, pwd, form }} = findLoginFields();
+            if (!pwd) return false;
+
+            if (!pwd.dataset.iuBound) {{
+              pwd.dataset.iuBound = '1';
+              if (form) {{
+                form.addEventListener('submit', () => emitSave(user, pwd), true);
+              }}
+              pwd.addEventListener('keydown', (e) => {{
+                if (e.key === 'Enter') emitSave(user, pwd);
+              }}, true);
+              const btns = (form || document).querySelectorAll('button, input[type="submit"]');
+              btns.forEach(b => b.addEventListener('click', () => emitSave(user, pwd), true));
+            }}
+
+            if (SAVED_U && SAVED_P && !pwd.dataset.iuFilled) {{
+              pwd.dataset.iuFilled = '1';
+              if (user && !user.value) setNativeValue(user, SAVED_U);
+              if (!pwd.value) setNativeValue(pwd, SAVED_P);
+
+              if (AUTO_SUBMIT) {{
+                setTimeout(() => {{
+                  const root = form || document;
+                  const submitBtn = root.querySelector('button[type="submit"], input[type="submit"]')
+                    || Array.from(root.querySelectorAll('button')).find(b => /log\s*in|sign\s*in|submit|next|continue/i.test(b.textContent || ''));
+                  if (submitBtn && !submitBtn.disabled) {{
+                    submitBtn.click();
+                  }} else if (form) {{
+                    if (form.requestSubmit) form.requestSubmit();
+                    else form.submit();
+                  }}
+                }}, 700);
+              }}
+            }}
+            return true;
+          }}
+
+          if (!bindAndFill()) {{
+            let tries = 0;
+            const iv = setInterval(() => {{
+              tries++;
+              if (bindAndFill() || tries >= 12) clearInterval(iv);
+            }}, 500);
+          }}
+        }})();
+        """
+        self.page.runJavaScript(js)
 
     def _sync_url_bar(self, qurl: QUrl):
         s = qurl.toString()
@@ -124,21 +297,31 @@ class SovereignBrowser(QMainWindow):
         super().__init__()
         self.setWindowTitle("CorePoint Workspace")
         # Always frameless maximized (fills 100% of screen below taskbar with no titlebar)
-        self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint)
+        self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
         self.setStyleSheet("background:#020612; color:#ffffff;")
         self.current_role = ""
         self.on_login_page = True
 
         self.profile = QWebEngineProfile("iu_sovereign_profile", self)
-        self.profile.setPersistentCookiesPolicy(QWebEngineProfile.AllowPersistentCookies)
-        self.profile.setHttpCacheType(QWebEngineProfile.DiskHttpCache)
+        self.profile.setHttpUserAgent("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+        storage_dir = os.path.expanduser("~/.local/share/iu_browser")
+        cache_dir = os.path.expanduser("~/.cache/iu_browser")
+        os.makedirs(storage_dir, exist_ok=True)
+        os.makedirs(cache_dir, exist_ok=True)
+        self.profile.setPersistentStoragePath(storage_dir)
+        self.profile.setCachePath(cache_dir)
+        self.profile.setPersistentCookiesPolicy(QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies)
+        self.profile.downloadRequested.connect(self._handle_download)
+        self.profile.setHttpCacheType(QWebEngineProfile.HttpCacheType.DiskHttpCache)
         self.profile.setHttpCacheMaximumSize(32 * 1024 * 1024)
         settings = self.profile.settings()
-        settings.setAttribute(QWebEngineSettings.JavascriptEnabled, True)
-        settings.setAttribute(QWebEngineSettings.JavascriptCanOpenWindows, True)
-        settings.setAttribute(QWebEngineSettings.LocalStorageEnabled, True)
-        settings.setAttribute(QWebEngineSettings.PlaybackRequiresUserGesture, False)
-        settings.setAttribute(QWebEngineSettings.FullScreenSupportEnabled, True)
+        settings.setAttribute(QWebEngineSettings.WebAttribute.JavascriptEnabled, True)
+        settings.setAttribute(QWebEngineSettings.WebAttribute.JavascriptCanOpenWindows, True)
+        settings.setAttribute(QWebEngineSettings.WebAttribute.LocalStorageEnabled, True)
+        settings.setAttribute(QWebEngineSettings.WebAttribute.PlaybackRequiresUserGesture, False)
+        settings.setAttribute(QWebEngineSettings.WebAttribute.FullScreenSupportEnabled, True)
+        settings.setAttribute(QWebEngineSettings.WebAttribute.AllowRunningInsecureContent, True)
+        settings.setAttribute(QWebEngineSettings.WebAttribute.JavascriptCanAccessClipboard, True)
 
         self.tabs = QTabWidget()
         self.tabs.setTabsClosable(True)
@@ -160,12 +343,55 @@ class SovereignBrowser(QMainWindow):
         )
         self.btn_new_search.clicked.connect(self.open_search_tab)
         self.btn_new_search.hide()
-        self.tabs.setCornerWidget(self.btn_new_search, Qt.TopRightCorner)
+        self.tabs.setCornerWidget(self.btn_new_search, Qt.Corner.TopRightCorner)
         self.setCentralWidget(self.tabs)
+
+        # Download progress & completion toast bar (hidden until a download starts)
+        self._dl_bar = QWidget()
+        self._dl_bar.setStyleSheet(
+            "background:#020612; border-top:1px solid #0088ff; padding:4px 10px;"
+        )
+        dl_layout = QHBoxLayout(self._dl_bar)
+        dl_layout.setContentsMargins(6, 2, 6, 2)
+        dl_layout.setSpacing(10)
+
+        self._dl_label = QLabel("")
+        self._dl_label.setStyleSheet("color:#38bdf8; font-weight:bold; font-size:11.5px; border:none;")
+        dl_layout.addWidget(self._dl_label, 1)
+
+        self._dl_open_btn = QPushButton("📂 Open Downloads")
+        self._dl_open_btn.setStyleSheet(
+            "QPushButton { background:#052e16; color:#10b981; border:1px solid #10b981; "
+            "border-radius:4px; padding:3px 10px; font-weight:bold; font-size:11px; } "
+            "QPushButton:hover { background:#10b981; color:#000000; }"
+        )
+        self._dl_open_btn.clicked.connect(
+            lambda: subprocess.Popen(["xdg-open", os.path.expanduser("~/Downloads")])
+        )
+        dl_layout.addWidget(self._dl_open_btn)
+
+        self._dl_close_btn = QPushButton("✕")
+        self._dl_close_btn.setStyleSheet(
+            "QPushButton { background:transparent; color:#94a3b8; border:1px solid #334155; "
+            "border-radius:4px; padding:2px 7px; font-weight:bold; font-size:11px; } "
+            "QPushButton:hover { color:#ffffff; border-color:#ef4444; }"
+        )
+        self._dl_close_btn.clicked.connect(lambda: self.statusBar().hide())
+        dl_layout.addWidget(self._dl_close_btn)
+
+        sb = self.statusBar()
+        sb.setSizeGripEnabled(False)
+        sb.setStyleSheet("QStatusBar { background:#020612; border:none; } QStatusBar::item { border:none; }")
+        sb.addPermanentWidget(self._dl_bar, 1)
+        sb.hide()
+
+        self._dl_hide_timer = QTimer(self)
+        self._dl_hide_timer.setSingleShot(True)
+        self._dl_hide_timer.timeout.connect(lambda: self.statusBar().hide())
 
         self.crm_tab = SovereignTab(self.profile, self, is_crm=True, show_search_bar=False)
         self.tabs.addTab(self.crm_tab, "CorePoint Workspace")
-        self.tabs.tabBar().setTabButton(0, self.tabs.tabBar().RightSide, None)
+        self.tabs.tabBar().setTabButton(0, self.tabs.tabBar().ButtonPosition.RightSide, None)
         self.tabs.tabBar().hide()  # Hidden on landing/login screen
 
         self.crm_tab.view.urlChanged.connect(self._on_crm_url_changed)
@@ -181,6 +407,45 @@ class SovereignBrowser(QMainWindow):
 
         self.showMaximized()
 
+    def _handle_download(self, download):
+        dl_dir = os.path.expanduser("~/Downloads")
+        os.makedirs(dl_dir, exist_ok=True)
+        fname = download.downloadFileName() or "download.bin"
+        download.setDownloadDirectory(dl_dir)
+        download.setDownloadFileName(fname)
+
+        self._dl_hide_timer.stop()
+        self._dl_label.setStyleSheet("color:#38bdf8; font-weight:bold; font-size:11.5px; border:none;")
+        self._dl_label.setText(f"⬇ Downloading {fname}...")
+        self.statusBar().show()
+
+        def on_progress():
+            rec = download.receivedBytes()
+            tot = download.totalBytes()
+            if tot > 0:
+                pct = int((rec / tot) * 100)
+                self._dl_label.setText(f"⬇ Downloading {fname} ({pct}%)...")
+            else:
+                kb = rec // 1024
+                self._dl_label.setText(f"⬇ Downloading {fname} ({kb} KB)...")
+
+        def on_state(state):
+            if state == QWebEngineDownloadRequest.DownloadState.DownloadCompleted:
+                self._dl_label.setStyleSheet("color:#10b981; font-weight:bold; font-size:11.5px; border:none;")
+                self._dl_label.setText(f"✓ Saved {fname} to ~/Downloads")
+                self._dl_hide_timer.start(8000)
+            elif state in (
+                QWebEngineDownloadRequest.DownloadState.DownloadCancelled,
+                QWebEngineDownloadRequest.DownloadState.DownloadInterrupted,
+            ):
+                self._dl_label.setStyleSheet("color:#f87171; font-weight:bold; font-size:11.5px; border:none;")
+                self._dl_label.setText(f"✕ Download failed: {fname}")
+                self._dl_hide_timer.start(8000)
+
+        download.receivedBytesChanged.connect(on_progress)
+        download.stateChanged.connect(on_state)
+        download.accept()
+
     def _on_crm_url_changed(self, qurl: QUrl):
         path = qurl.path().lower()
         self.on_login_page = ("/login" in path) or ("sanctuary_splash" in path)
@@ -188,16 +453,16 @@ class SovereignBrowser(QMainWindow):
 
     def _sync_chrome_visibility(self):
         if self.on_login_page or not self.current_role:
-            self.tabs.setCornerWidget(None, Qt.TopRightCorner)
+            self.tabs.setCornerWidget(None, Qt.Corner.TopRightCorner)
             self.btn_new_search.hide()
             self.tabs.tabBar().hide()
             return
         if self.current_role in SEARCH_ALLOWED_ROLES:
-            self.tabs.setCornerWidget(self.btn_new_search, Qt.TopRightCorner)
+            self.tabs.setCornerWidget(self.btn_new_search, Qt.Corner.TopRightCorner)
             self.btn_new_search.show()
             self.tabs.tabBar().show()
         else:
-            self.tabs.setCornerWidget(None, Qt.TopRightCorner)
+            self.tabs.setCornerWidget(None, Qt.Corner.TopRightCorner)
             self.btn_new_search.hide()
             if self.tabs.count() > 1:
                 self.tabs.tabBar().show()
@@ -294,4 +559,4 @@ class SovereignBrowser(QMainWindow):
 if __name__ == "__main__":
     app = QApplication(sys.argv)
     win = SovereignBrowser()
-    sys.exit(app.exec_())
+    sys.exit(app.exec())

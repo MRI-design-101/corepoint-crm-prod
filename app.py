@@ -225,26 +225,22 @@ def resolve_effective_style(user, cfg: dict) -> dict:
         defaults[gw["key"]] = "1"
     if not user:
         return defaults
+    # 1. Campaign-level layer (CPS / CWS)
+    camp = user.entity_scope if getattr(user, "entity_scope", None) in {"CPS", "CWS"} else session.get("active_entity", "CPS")
+    camp_raw = cfg.get(f"style_campaign_{camp}")
+    if camp_raw:
+        try:
+            defaults.update(json.loads(camp_raw))
+        except Exception:
+            pass
+    # 2. Role-level layer
     role_raw = cfg.get(f"style_role_{user.role}")
     if role_raw:
         try:
             defaults.update(json.loads(role_raw))
         except Exception:
             pass
-    user_raw = cfg.get(f"style_user_{user.username}")
-    if user_raw:
-        try:
-            defaults.update(json.loads(user_raw))
-        except Exception:
-            pass
-    return defaults
-
-    role_raw = cfg.get(f"style_role_{user.role}")
-    if role_raw:
-        try:
-            defaults.update(json.loads(role_raw))
-        except Exception:
-            pass
+    # 3. Individual operator layer
     user_raw = cfg.get(f"style_user_{user.username}")
     if user_raw:
         try:
@@ -3955,6 +3951,20 @@ def api_root_role_user_style() -> Any:
         payload_dict[k] = "1" if str(data.get(k, "1")) == "1" else "0"
 
     pref_val = json.dumps(payload_dict)
+    selected_users = data.get("selected_users") if isinstance(data, dict) else None
+    if scope.upper() == "CAMPAIGN" and isinstance(selected_users, list) and len(selected_users) > 0:
+        applied = []
+        for uname in selected_users:
+            uname = str(uname).strip()
+            if not uname:
+                continue
+            u_key = f"style_user_{uname}"
+            SystemConfig.set_val(u_key, pref_val)
+            applied.append(uname)
+        db.session.commit()
+        log_audit(get_current_user().id, "ROOT", "UPDATE_STYLE_PREF", details=f"Root applied campaign {target} style & gateways to {len(applied)} operator(s): {', '.join(applied)}")
+        return jsonify({"success": True, "message": f"Settings & Gateways applied to {len(applied)} selected operator(s) in {target}!"})
+
     SystemConfig.set_val(pref_key, pref_val)
     if scope.upper() == "ROLE":
         gw_updates = {k: v for k, v in payload_dict.items() if k.startswith("gw_")}

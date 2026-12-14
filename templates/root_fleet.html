@@ -418,6 +418,10 @@
         <input type="radio" name="customScope" value="USER" onchange="rootSwitchScope('USER')" style="width:auto; margin:0;" />
         <strong style="color:var(--iu-bronze);">BY INDIVIDUAL OPERATOR</strong>
       </label>
+      <label style="display:flex; align-items:center; gap:6px; color:#fff; font-size:12px; cursor:pointer; margin:0;">
+        <input type="radio" name="customScope" value="CAMPAIGN" onchange="rootSwitchScope('CAMPAIGN')" style="width:auto; margin:0;" />
+        <strong style="color:#38bdf8;">BY CAMPAIGN</strong>
+      </label>
     </div>
 
     <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px;">
@@ -441,12 +445,49 @@
 
       <!-- User Target Selector -->
       <div id="scopeGroupUser" style="display:none;">
-        <label style="color:#10b981; font-weight:800; font-size:11px;">Target Operator User *</label>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;"><label style="color:#10b981; font-weight:800; font-size:11px; margin:0;">Target Operator User *</label><input type="text" id="iuUserQuickSearch" oninput="iuFilterUserDropdown(this.value)" placeholder="🔍 Filter operator..." style="width:135px; padding:2px 7px; font-size:10px; background:#01040c; color:#fff; border:1px solid rgba(16,185,129,0.45); border-radius:4px;" /></div>
         <select id="customUserTarget" style="width:100%; background:#020612; color:#fff; border:1px solid rgba(16,185,129,0.4); border-radius:6px; padding:8px; font-weight:800;">
           {% for u in all_users %}
             <option value="{{ u.username }}">{{ u.full_name }} (@{{ u.username }} &middot; {{ u.role }})</option>
           {% endfor %}
         </select>
+      </div>
+
+      <!-- Campaign Target Selector + Individual Operator Picker -->
+      <div id="scopeGroupCampaign" style="display:none; grid-column:1 / -1;">
+        <div style="display:grid; grid-template-columns:minmax(220px, 320px) 1fr; gap:12px; align-items:start;">
+          <div>
+            <label style="color:#38bdf8; font-weight:800; font-size:11px;">Target Campaign *</label>
+            <select id="customCampaignTarget" onchange="iuRenderCampaignUsers()" style="width:100%; background:#020612; color:#fff; border:1px solid rgba(56,189,248,0.45); border-radius:6px; padding:8px; font-weight:800;">
+              <option value="CPS">CorePoint Solutions (CPS &middot; Debt Review)</option>
+              <option value="CWS">ClearWay Solutions (CWS &middot; ClearWay)</option>
+            </select>
+            <div id="iuCampaignUserSummary" style="margin-top:6px; font-size:10px; font-weight:800; color:#94a3b8;">
+              0 selected &rarr; saves Campaign Default
+            </div>
+          </div>
+
+          <div style="background:#01040c; border:1px solid rgba(56,189,248,0.35); border-radius:7px; padding:8px 10px;">
+            <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px; margin-bottom:7px;">
+              <span style="font-size:10px; font-weight:900; color:#38bdf8; letter-spacing:0.5px;">SELECT OPERATORS IN CAMPAIGN (OPTIONAL)</span>
+              <div style="display:flex; align-items:center; gap:5px;">
+                <input type="text" id="iuCampUserSearch" oninput="iuRenderCampaignUsers()" placeholder="🔍 Filter..." style="width:120px; padding:2px 7px; font-size:10px; background:#020612; color:#fff; border:1px solid rgba(56,189,248,0.4); border-radius:4px;" />
+                <button type="button" onclick="iuToggleAllCampaignUsers(true)" style="padding:2px 7px; font-size:9.5px; font-weight:900; border-radius:4px; cursor:pointer; background:rgba(16,185,129,0.16); color:#10b981; border:1px solid #10b981;">ALL</button>
+                <button type="button" onclick="iuToggleAllCampaignUsers(false)" style="padding:2px 7px; font-size:9.5px; font-weight:900; border-radius:4px; cursor:pointer; background:rgba(239,68,68,0.16); color:#f87171; border:1px solid #ef4444;">NONE</button>
+              </div>
+            </div>
+            <div id="iuCampaignUsersList" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:5px; max-height:145px; overflow-y:auto; padding-right:4px;">
+              {% for u in all_users %}
+              <label class="iu-camp-user-item" data-entity="{{ (u.entity_scope or 'CPS')|upper }}" data-search="{{ (u.full_name ~ ' ' ~ u.username ~ ' ' ~ u.role)|lower }}" style="display:flex; align-items:center; gap:6px; padding:4px 7px; background:#020612; border:1px solid rgba(56,189,248,0.22); border-radius:5px; cursor:pointer; margin:0; font-size:10.5px; color:#e2e8f0;">
+                <input type="checkbox" class="iu-camp-user-cb" value="{{ u.username }}" onchange="iuUpdateCampaignUserSummary()" style="width:auto; margin:0; accent-color:#38bdf8;" />
+                <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1;" title="{{ u.full_name }} (@{{ u.username }} · {{ u.role }})">
+                  <strong>{{ u.full_name }}</strong> <span style="color:#64748b; font-size:9.5px;">({{ u.role }})</span>
+                </span>
+              </label>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
       </div>
 
       <!-- Font Selector -->
@@ -494,6 +535,31 @@
           <span id="iuGatewayCountSummary" style="font-size:10.5px; font-weight:800; color:#94a3b8;"></span>
         </div>
 
+        <!-- SMART GATEWAY FILTER & BULK ACTION BAR -->
+        <div id="iuGwFilterBar" style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px; padding:8px 10px; background:#01040c; border:1px solid rgba(0,136,255,0.3); border-radius:7px;">
+          <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px; flex:1; min-width:240px;">
+            <input type="text" id="iuGwSearchInput" oninput="iuFilterGatewayMatrix()" placeholder="🔍 Search gateways or URLs..." style="width:200px; padding:5px 9px; font-size:11px; background:#020612; color:#fff; border:1px solid rgba(0,136,255,0.45); border-radius:5px;" />
+            <div style="display:inline-flex; gap:4px; align-items:center;">
+              <button type="button" class="iu-gw-state-pill" data-state="ALL" onclick="iuSetGwStateFilter('ALL')" style="padding:4px 8px; font-size:9.5px; font-weight:900; border-radius:4px; cursor:pointer; background:#0088ff; color:#000; border:1px solid #0088ff;">ALL</button>
+              <button type="button" class="iu-gw-state-pill" data-state="ON" onclick="iuSetGwStateFilter('ON')" style="padding:4px 8px; font-size:9.5px; font-weight:900; border-radius:4px; cursor:pointer; background:#020612; color:#10b981; border:1px solid rgba(16,185,129,0.45);">ON</button>
+              <button type="button" class="iu-gw-state-pill" data-state="OFF" onclick="iuSetGwStateFilter('OFF')" style="padding:4px 8px; font-size:9.5px; font-weight:900; border-radius:4px; cursor:pointer; background:#020612; color:#f87171; border:1px solid rgba(239,68,68,0.45);">OFF</button>
+            </div>
+            <div style="display:inline-flex; flex-wrap:wrap; gap:4px; align-items:center; border-left:1px solid rgba(148,163,184,0.25); padding-left:6px;">
+              <button type="button" class="iu-gw-cat-pill" data-cat="ALL" onclick="iuSetGwCatFilter('ALL')" style="padding:4px 8px; font-size:9.5px; font-weight:800; border-radius:4px; cursor:pointer; background:rgba(56,189,248,0.22); color:#38bdf8; border:1px solid #38bdf8;">ALL CATS</button>
+              <button type="button" class="iu-gw-cat-pill" data-cat="COMMS" onclick="iuSetGwCatFilter('COMMS')" style="padding:4px 8px; font-size:9.5px; font-weight:800; border-radius:4px; cursor:pointer; background:#020612; color:#94a3b8; border:1px solid #1e293b;">COMMS</button>
+              <button type="button" class="iu-gw-cat-pill" data-cat="BUREAU" onclick="iuSetGwCatFilter('BUREAU')" style="padding:4px 8px; font-size:9.5px; font-weight:800; border-radius:4px; cursor:pointer; background:#020612; color:#94a3b8; border:1px solid #1e293b;">BUREAU &amp; KYC</button>
+              <button type="button" class="iu-gw-cat-pill" data-cat="FINANCE" onclick="iuSetGwCatFilter('FINANCE')" style="padding:4px 8px; font-size:9.5px; font-weight:800; border-radius:4px; cursor:pointer; background:#020612; color:#94a3b8; border:1px solid #1e293b;">FINANCE &amp; PDA</button>
+              <button type="button" class="iu-gw-cat-pill" data-cat="OPS" onclick="iuSetGwCatFilter('OPS')" style="padding:4px 8px; font-size:9.5px; font-weight:800; border-radius:4px; cursor:pointer; background:#020612; color:#94a3b8; border:1px solid #1e293b;">OPS &amp; VAULT</button>
+            </div>
+          </div>
+          <div style="display:flex; align-items:center; gap:5px;">
+            <span id="iuGwFilterCount" style="font-size:10px; font-weight:800; color:#64748b; margin-right:4px;"></span>
+            <button type="button" onclick="iuBulkToggleVisible(true)" title="Enable all currently visible gateways" style="padding:4px 8px; font-size:9.5px; font-weight:900; border-radius:4px; cursor:pointer; background:rgba(16,185,129,0.16); color:#10b981; border:1px solid #10b981;">⚡ ALL ON</button>
+            <button type="button" onclick="iuBulkToggleVisible(false)" title="Disable all currently visible gateways" style="padding:4px 8px; font-size:9.5px; font-weight:900; border-radius:4px; cursor:pointer; background:rgba(239,68,68,0.16); color:#f87171; border:1px solid #ef4444;">🛑 ALL OFF</button>
+            <button type="button" onclick="iuBulkToggleVisible('INVERT')" title="Invert ON/OFF for visible gateways" style="padding:4px 8px; font-size:9.5px; font-weight:900; border-radius:4px; cursor:pointer; background:rgba(56,189,248,0.14); color:#38bdf8; border:1px solid #38bdf8;">⇄ INVERT</button>
+          </div>
+        </div>
+
         <div id="iuGatewayMatrixGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(275px, 1fr)); gap:10px;">
           {% for gw in external_gateways %}
           <div class="iu-gw-row" data-gw-row="{{ gw.key }}" data-gw-label="{{ gw.label }}" data-gw-url="{{ gw.url }}" style="display:flex; justify-content:space-between; align-items:center; gap:6px; padding:7px 9px; border-radius:6px; border:1px solid rgba(16,185,129,0.35); background:rgba(16,185,129,0.06);">
@@ -521,39 +587,6 @@
       </button>
     </div>
   </div>
-</div>
-
-<!-- SECTION 3B: SELF-SERVICE EXTERNAL PORTAL URLS & GOVERNANCE (MOVED FROM DIRECTORS TO ROOT_IU) -->
-<div class="iu-root-card" style="border-color:var(--iu-bronze);">
-  <div class="iu-root-card-title">
-    <span>🌐 Self-Service External Portal URLs &amp; Governance (MSA Sec 2.2 &middot; Root-Controlled)</span>
-    <span class="badge" style="background:#000; border:1px solid #10b981; color:#10b981;">Fleet Chromium Allowlist Synced</span>
-  </div>
-  <form method="POST" action="{{ url_for('directors_update_config') }}">
-    <div style="margin-bottom:10px;">
-      <label style="color:var(--iu-bronze); font-size:10.5px; font-weight:800;">Daily Floor Motivation Banner</label>
-      <input type="text" name="motivation_message" value="{{ config.get('motivation_message', '') }}" style="background:#01040c; color:#fff; border:1px solid rgba(194,120,71,0.4);" />
-    </div>
-    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:10px; margin-bottom:12px;">
-      <div><label style="font-size:10px; color:#94a3b8;">WhatsApp Web URL</label><input type="text" name="whatsapp_url" value="{{ config.get('whatsapp_url', 'https://web.whatsapp.com') }}" style="background:#01040c; color:#fff; border:1px solid rgba(0,136,255,0.35);" /></div>
-      <div><label style="font-size:10px; color:#94a3b8;">Datanamix URL</label><input type="text" name="datanamix_url" value="{{ config.get('datanamix_url', 'https://datanamix.co.za/') }}" style="background:#01040c; color:#fff; border:1px solid rgba(0,136,255,0.35);" /></div>
-      <div><label style="font-size:10px; color:#94a3b8;">iDOCS URL</label><input type="text" name="idocs_url" value="{{ config.get('idocs_url', 'https://www.idocs.co.za/') }}" style="background:#01040c; color:#fff; border:1px solid rgba(0,136,255,0.35);" /></div>
-      <div><label style="font-size:10px; color:#94a3b8;">Finwise URL</label><input type="text" name="finwise_url" value="{{ config.get('finwise_url', 'https://app.finwise.co.za/') }}" style="background:#01040c; color:#fff; border:1px solid rgba(0,136,255,0.35);" /></div>
-      <div><label style="font-size:10px; color:#94a3b8;">Outlook Web URL</label><input type="text" name="outlook_url" value="{{ config.get('outlook_url', 'https://outlook.office.com/') }}" style="background:#01040c; color:#fff; border:1px solid rgba(0,136,255,0.35);" /></div>
-      <div><label style="font-size:10px; color:#94a3b8;">SMS Portal URL</label><input type="text" name="sms_portal_url" value="{{ config.get('sms_portal_url', 'https://portal.smsportal.com/') }}" style="background:#01040c; color:#fff; border:1px solid rgba(0,136,255,0.35);" /></div>
-      <div><label style="font-size:10px; color:#38bdf8; font-weight:800;">WinSMS URL</label><input type="text" name="winsms_url" value="{{ config.get('winsms_url', 'https://winsms.mobi/login.htm') }}" style="background:#01040c; color:#fff; border:1px solid #38bdf8;" /></div>
-      <div><label style="font-size:10px; color:#10b981; font-weight:800;">Sage Payroll URL</label><input type="text" name="sage_url" value="{{ config.get('sage_url', 'https://app.payroll.sageone.co.za/#/login/') }}" style="background:#01040c; color:#fff; border:1px solid #10b981;" /></div>
-      <div><label style="font-size:10px; color:#94a3b8;">DHS Portal URL</label><input type="text" name="dhs_url" value="{{ config.get('dhs_url', 'https://dhs.hyphen.co.za/') }}" style="background:#01040c; color:#fff; border:1px solid rgba(0,136,255,0.35);" /></div>
-      <div><label style="font-size:10px; color:#94a3b8;">PBVerify URL</label><input type="text" name="pbverify_url" value="{{ config.get('pbverify_url', 'https://www.pbverify.co.za/') }}" style="background:#01040c; color:#fff; border:1px solid rgba(0,136,255,0.35);" /></div>
-      <div><label style="font-size:10px; color:#94a3b8;">NuPay PDA URL</label><input type="text" name="nupay_url" value="{{ config.get('nupay_url', 'https://www.nupay.co.za/') }}" style="background:#01040c; color:#fff; border:1px solid rgba(0,136,255,0.35);" /></div>
-      <div><label style="font-size:10px; color:#94a3b8;">Pay-Flo URL</label><input type="text" name="payflo_url" value="{{ config.get('payflo_url', 'https://www.payflow.co.za/') }}" style="background:#01040c; color:#fff; border:1px solid rgba(0,136,255,0.35);" /></div>
-      <div><label style="font-size:10px; color:#94a3b8;">Airtime Billing URL</label><input type="text" name="airtime_url" value="{{ config.get('airtime_url', 'https://www.onemobile.co.za/') }}" style="background:#01040c; color:#fff; border:1px solid rgba(0,136,255,0.35);" /></div>
-      <div><label style="font-size:10px; color:#94a3b8;">Storj S3 Vault URL</label><input type="text" name="storj_url" value="{{ config.get('storj_url', 'https://us1.storj.io/') }}" style="background:#01040c; color:#fff; border:1px solid rgba(0,136,255,0.35);" /></div>
-    </div>
-    <button type="submit" class="btn" style="width:100%; background:linear-gradient(90deg, #0052cc 0%, #0088ff 55%, #00c8ff 100%); color:#fff; font-weight:900; padding:10px; border:1px solid #0088ff; cursor:pointer;">
-      💾 SAVE EXTERNAL PORTAL URLS &amp; SYNC FLEET ALLOWLIST
-    </button>
-  </form>
 </div>
 
 <!-- SECTION 4: INTERACTIVE SOVEREIGN ROOT TERMINAL & DIRECT CLI PROMPTS -->
@@ -781,9 +814,144 @@
 </div>
 
 <script>
+  
+  window._iuGwStateFilter = "ALL";
+  window._iuGwCatFilter = "ALL";
+
+  function iuClassifyGateway(row) {
+    const txt = ((row.getAttribute("data-gw-row") || "") + " " + (row.getAttribute("data-gw-label") || "") + " " + (row.getAttribute("data-gw-url") || "")).toLowerCase();
+    if (/whatsapp|outlook|mail|sms|winsms|airtime|mobile|dialer/.test(txt)) return "COMMS";
+    if (/datanamix|pbverify|idocs|i-docs|dhs|ncr|xds|bureau|verify/.test(txt)) return "BUREAU";
+    if (/finwise|nupay|payflow|pay-flo|creditor|sage|payroll|accounting|pda/.test(txt)) return "FINANCE";
+    return "OPS";
+  }
+
+  function iuSetGwStateFilter(state) {
+    window._iuGwStateFilter = state;
+    document.querySelectorAll(".iu-gw-state-pill").forEach(btn => {
+      const active = btn.getAttribute("data-state") === state;
+      if (state === "ALL" && active) { btn.style.background = "#0088ff"; btn.style.color = "#000"; }
+      else if (btn.getAttribute("data-state") === "ON") { btn.style.background = active ? "#10b981" : "#020612"; btn.style.color = active ? "#000" : "#10b981"; }
+      else if (btn.getAttribute("data-state") === "OFF") { btn.style.background = active ? "#ef4444" : "#020612"; btn.style.color = active ? "#fff" : "#f87171"; }
+      else { btn.style.background = "#020612"; btn.style.color = "#38bdf8"; }
+    });
+    iuFilterGatewayMatrix();
+  }
+
+  function iuSetGwCatFilter(cat) {
+    window._iuGwCatFilter = cat;
+    document.querySelectorAll(".iu-gw-cat-pill").forEach(btn => {
+      const active = btn.getAttribute("data-cat") === cat;
+      btn.style.background = active ? "rgba(56,189,248,0.22)" : "#020612";
+      btn.style.color = active ? "#38bdf8" : "#94a3b8";
+      btn.style.borderColor = active ? "#38bdf8" : "#1e293b";
+    });
+    iuFilterGatewayMatrix();
+  }
+
+  function iuFilterGatewayMatrix() {
+    const q = (document.getElementById("iuGwSearchInput")?.value || "").trim().toLowerCase();
+    const state = window._iuGwStateFilter || "ALL";
+    const cat = window._iuGwCatFilter || "ALL";
+    const rows = document.querySelectorAll("#iuGatewayMatrixGrid .iu-gw-row");
+    let shown = 0;
+    rows.forEach(row => {
+      const label = (row.getAttribute("data-gw-label") || "").toLowerCase();
+      const url = (row.getAttribute("data-gw-url") || "").toLowerCase();
+      const key = (row.getAttribute("data-gw-row") || "").toLowerCase();
+      const cb = row.querySelector('input[type="checkbox"]');
+      const isOn = cb ? cb.checked : false;
+      const rowCat = iuClassifyGateway(row);
+
+      const matchQ = !q || label.includes(q) || url.includes(q) || key.includes(q);
+      const matchState = (state === "ALL") || (state === "ON" && isOn) || (state === "OFF" && !isOn);
+      const matchCat = (cat === "ALL") || (rowCat === cat);
+
+      const visible = matchQ && matchState && matchCat;
+      row.style.display = visible ? "flex" : "none";
+      if (visible) shown++;
+    });
+    const cnt = document.getElementById("iuGwFilterCount");
+    if (cnt) cnt.textContent = `SHOWING ${shown}/${rows.length}`;
+  }
+
+  function iuBulkToggleVisible(mode) {
+    document.querySelectorAll("#iuGatewayMatrixGrid .iu-gw-row").forEach(row => {
+      if (row.style.display === "none") return;
+      const cb = row.querySelector('input[type="checkbox"]');
+      if (!cb) return;
+      cb.checked = (mode === "INVERT") ? !cb.checked : Boolean(mode);
+    });
+    if (typeof iuSyncGatewayCustomizerUI === "function") iuSyncGatewayCustomizerUI();
+    iuFilterGatewayMatrix();
+  }
+
+  function iuFilterUserDropdown(q) {
+    const sel = document.getElementById("customUserTarget");
+    if (!sel) return;
+    const term = (q || "").trim().toLowerCase();
+    let firstMatch = null;
+    Array.from(sel.options).forEach(opt => {
+      const match = !term || opt.text.toLowerCase().includes(term) || opt.value.toLowerCase().includes(term);
+      opt.hidden = !match;
+      if (match && !firstMatch) firstMatch = opt;
+    });
+    if (firstMatch && sel.selectedOptions[0]?.hidden) {
+      sel.value = firstMatch.value;
+      sel.dispatchEvent(new Event("change"));
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => setTimeout(iuFilterGatewayMatrix, 250));
+
+  
+  function iuRenderCampaignUsers() {
+    const camp = (document.getElementById("customCampaignTarget")?.value || "CPS").toUpperCase();
+    const q = (document.getElementById("iuCampUserSearch")?.value || "").trim().toLowerCase();
+    document.querySelectorAll("#iuCampaignUsersList .iu-camp-user-item").forEach(item => {
+      const ent = (item.getAttribute("data-entity") || "CPS").toUpperCase();
+      const hay = item.getAttribute("data-search") || "";
+      const inCamp = (ent === camp || ent === "ALL");
+      const matchQ = !q || hay.includes(q);
+      const show = inCamp && matchQ;
+      item.style.display = show ? "flex" : "none";
+      if (!inCamp) {
+        const cb = item.querySelector(".iu-camp-user-cb");
+        if (cb) cb.checked = false;
+      }
+    });
+    iuUpdateCampaignUserSummary();
+  }
+
+  function iuToggleAllCampaignUsers(state) {
+    document.querySelectorAll("#iuCampaignUsersList .iu-camp-user-item").forEach(item => {
+      if (item.style.display === "none") return;
+      const cb = item.querySelector(".iu-camp-user-cb");
+      if (cb) cb.checked = Boolean(state);
+    });
+    iuUpdateCampaignUserSummary();
+  }
+
+  function iuUpdateCampaignUserSummary() {
+    const checked = Array.from(document.querySelectorAll("#iuCampaignUsersList .iu-camp-user-cb:checked"));
+    const el = document.getElementById("iuCampaignUserSummary");
+    if (!el) return;
+    if (checked.length === 0) {
+      el.style.color = "#94a3b8";
+      el.innerHTML = "0 selected &rarr; saves Campaign Default";
+    } else {
+      el.style.color = "#10b981";
+      el.innerHTML = `${checked.length} operator(s) selected &rarr; applies ONLY to selected`;
+    }
+  }
+
   function rootSwitchScope(scope) {
     document.getElementById("scopeGroupRole").style.display = (scope === "ROLE") ? "block" : "none";
     document.getElementById("scopeGroupUser").style.display = (scope === "USER") ? "block" : "none";
+    const cg = document.getElementById("scopeGroupCampaign");
+    if (cg) cg.style.display = (scope === "CAMPAIGN") ? "block" : "none";
+    if (scope === "CAMPAIGN") iuRenderCampaignUsers();
+    if (typeof rootLoadStylePref === "function") rootLoadStylePref();
   }
 
   async function rootToggleConfig(key, isChecked) {
@@ -842,15 +1010,19 @@
 
       async function rootSaveStylePref() {
       const scope = document.querySelector('input[name="customScope"]:checked').value;
-      const target = (scope === "ROLE") ? document.getElementById("customRoleTarget").value : document.getElementById("customUserTarget").value;
+      const target = (scope === "ROLE") ? document.getElementById("customRoleTarget").value : (scope === "CAMPAIGN" ? document.getElementById("customCampaignTarget").value : document.getElementById("customUserTarget").value);
       const font = document.getElementById("customFont").value;
       const color = document.getElementById("customColorHex").value;
 
+      const selected_users = (scope === "CAMPAIGN")
+        ? Array.from(document.querySelectorAll("#iuCampaignUsersList .iu-camp-user-cb:checked")).map(cb => cb.value)
+        : [];
       const payload = {
         scope: scope,
         target: target,
         font: font,
         color: color,
+        selected_users: selected_users,
       };
       document.querySelectorAll('.iu-gw-row').forEach(row => {
         const k = row.getAttribute('data-gw-row');

@@ -1293,13 +1293,25 @@
     window.iuGatewayWindows = {};
 
     window.iuOpenGatewayTab = function(url, name) {
-      if (window.iuGatewayWindows[name] && !window.iuGatewayWindows[name].closed) {
-        window.iuGatewayWindows[name].focus();
-      } else {
-        window.iuGatewayWindows[name] = window.open(url, "iu_win_" + name);
+      if (!url || url === "#" || url === "javascript:void(0)") return false;
+      try {
+        const existing = window.iuGatewayWindows[name];
+        if (existing && !existing.closed) {
+          existing.focus();
+          setTimeout(iuUpdateActiveTabsBar, 400);
+          return false;
+        }
+        const win = window.open(url, "iu_win_" + name);
+        if (!win) {
+          // Popup blocked: allow native <a href target> navigation to proceed
+          return true;
+        }
+        window.iuGatewayWindows[name] = win;
+        setTimeout(iuUpdateActiveTabsBar, 400);
+        return false;
+      } catch (e) {
+        return true;
       }
-      setTimeout(iuUpdateActiveTabsBar, 400);
-      return false;
     };
 
     function iuUpdateActiveTabsBar() {
