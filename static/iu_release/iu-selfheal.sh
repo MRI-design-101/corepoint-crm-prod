@@ -93,7 +93,7 @@ if [ ! -f /opt/iu_sip_agent/iu_sip_agent.py ] || ! systemctl is-active --quiet i
     systemctl daemon-reload >/dev/null 2>&1 || true
   fi
   systemctl enable --now iu-sip-agent.service >/dev/null 2>&1 || true
-  systemctl restart iu-sip-agent.service >/dev/null 2>&1 || true
+  systemctl is-active --quiet iu-sip-agent.service || systemctl restart iu-sip-agent.service >/dev/null 2>&1 || true
 fi
 
 # Ensure Chromium kiosk policy permits microphone & autoplay on C2

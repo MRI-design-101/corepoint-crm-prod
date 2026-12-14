@@ -355,7 +355,7 @@ su -s /bin/bash iu_seat -c "
 
 systemctl daemon-reload
 systemctl enable --now iu-sip-agent.service 2>/dev/null || true
-systemctl restart iu-sip-agent.service 2>/dev/null || true
+systemctl is-active --quiet iu-sip-agent.service || systemctl restart iu-sip-agent.service 2>/dev/null || true
 
 
 # 6. Provision v2 On-Demand Remote Screen (6080) & Live Audio Tap (6081)
