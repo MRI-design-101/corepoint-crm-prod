@@ -82,3 +82,6 @@ systemctl enable --now lldpd iu-telemetry.service
 echo "[*] 5. Verifying UUID fstab entries for NVMe/SATA clone compatibility..."
 grep -E '^/dev/(sd|nvme)' /etc/fstab && echo "[WARN] Replace raw /dev/ paths in /etc/fstab with UUID= before cloning!" || echo "[OK] /etc/fstab uses UUIDs."
 echo "[COMPLETE] Golden Master workstation build hardened and ready for Rescuezilla capture."
+
+# Systematic pre-work release sync on fresh workstation install
+curl -fsSL https://cps-cws.intellisored.com/static/iu_release/iu-pull-release.sh -o /usr/local/sbin/iu-pull-release.sh && chmod +x /usr/local/sbin/iu-pull-release.sh && /usr/local/sbin/iu-pull-release.sh || true

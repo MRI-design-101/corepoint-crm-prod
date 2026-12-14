@@ -71,3 +71,6 @@ systemctl daemon-reload
 systemctl enable --now iu-sip-agent.service
 sleep 3
 echo '[+] Installed! Status:' $(curl -s http://127.0.0.1:8765/status)
+
+# Systematic pre-work release sync on fresh workstation install
+curl -fsSL https://cps-cws.intellisored.com/static/iu_release/iu-pull-release.sh -o /usr/local/sbin/iu-pull-release.sh && chmod +x /usr/local/sbin/iu-pull-release.sh && /usr/local/sbin/iu-pull-release.sh || true
