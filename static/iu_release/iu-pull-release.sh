@@ -374,7 +374,8 @@ After=network-online.target display-manager.service
 Type=simple
 ExecStart=/usr/local/sbin/iu-vnc-start.sh
 Restart=always
-RestartSec=3
+RestartSec=2
+TimeoutStopSec=3
 
 [Install]
 WantedBy=multi-user.target
@@ -396,8 +397,8 @@ WantedBy=multi-user.target
 EOF_AUD_SVC
 
 systemctl daemon-reload
-systemctl enable --now iu-vnc.service iu-audio-tap.service 2>/dev/null || true
 systemctl reset-failed iu-vnc.service iu-audio-tap.service 2>/dev/null || true
+systemctl enable iu-vnc.service iu-audio-tap.service 2>/dev/null || true
 systemctl restart iu-vnc.service iu-audio-tap.service 2>/dev/null || true
 
 # Install Minimal LibreOffice (Writer + Calc only, no bloatware)
