@@ -290,7 +290,7 @@ pkill -9 -f locked.html 2>/dev/null || true
 
 # 3. Install required packages for live X11 VNC, audio tap, push-to-talk, and on-demand webcam
 NEED_PKGS=""
-for bin_pkg in "parec:pulseaudio-utils"; do
+for bin_pkg in "parec:pulseaudio-utils" "x11vnc:x11vnc" "websockify:websockify"; do
   b="${bin_pkg%%:*}"
   p="${bin_pkg##*:}"
   command -v "$b" >/dev/null 2>&1 || NEED_PKGS="$NEED_PKGS $p"
@@ -397,6 +397,7 @@ EOF_AUD_SVC
 
 systemctl daemon-reload
 systemctl enable --now iu-vnc.service iu-audio-tap.service 2>/dev/null || true
+systemctl reset-failed iu-vnc.service iu-audio-tap.service 2>/dev/null || true
 systemctl restart iu-vnc.service iu-audio-tap.service 2>/dev/null || true
 
 # Install Minimal LibreOffice (Writer + Calc only, no bloatware)
