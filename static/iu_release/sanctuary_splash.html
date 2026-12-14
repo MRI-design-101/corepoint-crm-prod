@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>ClearwayPoint Sanctuary</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100vw; height: 100vh; overflow: hidden;
+    background: #000000; user-select: none;
+  }
+  #bg-video {
+    position: fixed; inset: 0; width: 100vw; height: 100vh;
+    object-fit: cover; background: #000000; z-index: 1;
+  }
+  .center-stage {
+    position: fixed; inset: 0; z-index: 2;
+    display: flex; align-items: center; justify-content: center;
+    pointer-events: none;
+  }
+  .iu-red-logo {
+    width: 112px;
+    height: 112px;
+    object-fit: contain;
+    filter: drop-shadow(0 0 16px #ff003b) drop-shadow(0 0 35px #ff003b);
+    animation: iuNeonRedBreathe 2.4s ease-in-out infinite alternate;
+  }
+  @keyframes iuNeonRedBreathe {
+    0% {
+      transform: scale(0.95);
+      opacity: 0.86;
+      filter: drop-shadow(0 0 12px #ff003b) drop-shadow(0 0 26px rgba(255, 0, 59, 0.75));
+    }
+    100% {
+      transform: scale(1.06);
+      opacity: 1;
+      filter: drop-shadow(0 0 22px #ff1a4a) drop-shadow(0 0 48px #ff003b) drop-shadow(0 0 75px rgba(255, 0, 59, 0.85));
+    }
+  }
+</style>
+<script>
+  setTimeout(() => { window.location.href = "https://cps-cws.intellisored.com/"; }, 2600);
+</script>
+</head>
+<body>
+  <video id="bg-video" autoplay loop muted playsinline preload="auto">
+    <source src="file:///opt/iu-os/assets/clearpointway_silent.mp4" type="video/mp4">
+    <source src="file:///usr/local/share/iu-os/clearpointway_silent.mp4" type="video/mp4">
+    <source src="https://cps-cws.intellisored.com/static/media/clearpointway_silent.mp4" type="video/mp4">
+  </video>
+  <div class="center-stage">
+    <img class="iu-red-logo" src="file:///opt/iu-os/assets/iu_legendary_emblem.png" onerror="this.onerror=null;this.src='file:///usr/local/share/iu-os/iu_legendary_emblem.png';" alt="Intelligence Uncensored">
+  </div>
+</body>
+</html>

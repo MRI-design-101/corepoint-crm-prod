@@ -1,0 +1,15 @@
+[Unit]
+Description=IU-OS Sovereign Baresip Softphone & Audio Bridge (127.0.0.1:8765)
+After=network-online.target tailscaled.service sound.target
+Wants=network-online.target tailscaled.service
+
+[Service]
+Type=simple
+User=root
+ExecStartPre=-/usr/bin/fuser -k 8765/tcp
+ExecStart=/usr/bin/python3 /opt/iu_sip_agent/iu_sip_agent.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

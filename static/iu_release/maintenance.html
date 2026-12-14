@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>SYSTEM MAINTENANCE &middot; Intelligence Uncensored</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100vw; height: 100vh; overflow: hidden;
+      background: #000000 !important; color: #f8fafc;
+      font-family: 'Orbitron', 'Segoe UI', sans-serif; user-select: none;
+    }
+    #bg-video {
+      position: fixed; inset: 0; width: 100vw; height: 100vh;
+      object-fit: cover; background: #000000; z-index: 1;
+    }
+    .iu-subtle-infusion {
+      position: fixed; inset: 0; z-index: 2; pointer-events: none;
+      background:
+        radial-gradient(circle at top left, rgba(255, 26, 74, 0.16) 0%, transparent 26%),
+        radial-gradient(circle at top right, rgba(255, 26, 74, 0.16) 0%, transparent 26%),
+        radial-gradient(circle at bottom left, rgba(255, 26, 74, 0.16) 0%, transparent 26%),
+        radial-gradient(circle at bottom right, rgba(255, 26, 74, 0.16) 0%, transparent 26%),
+        radial-gradient(circle at center, rgba(0, 0, 0, 0.18) 0%, rgba(0, 0, 0, 0.58) 100%);
+      box-shadow: inset 0 0 70px rgba(255, 26, 74, 0.18);
+    }
+    .corner-logo {
+      position: fixed; width: 58px; height: 58px; object-fit: contain;
+      z-index: 4; opacity: 0.88; pointer-events: none;
+      filter: drop-shadow(0 0 12px rgba(255, 26, 74, 0.65)) drop-shadow(0 0 22px rgba(56, 189, 248, 0.35));
+      animation: cornerPulse 3.2s ease-in-out infinite alternate;
+    }
+    .corner-tl { top: 22px; left: 22px; }
+    .corner-tr { top: 22px; right: 22px; }
+    .corner-bl { bottom: 22px; left: 22px; }
+    .corner-br { bottom: 22px; right: 22px; }
+    @keyframes cornerPulse {
+      0% { opacity: 0.78; transform: scale(0.97); }
+      100% { opacity: 0.96; transform: scale(1.03); }
+    }
+    .lock-overlay {
+      position: fixed; inset: 0; z-index: 3;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; padding: 24px; pointer-events: none;
+    }
+    h1 {
+      color: #ff1e42; font-size: clamp(24px, 3.2vw, 38px); font-weight: 900;
+      letter-spacing: 7px; text-transform: uppercase;
+      animation: neonRedBreathe 2.2s ease-in-out infinite alternate;
+    }
+    @keyframes neonRedBreathe {
+      0% {
+        color: #ff1a4a; transform: scale(0.985);
+        text-shadow: 0 0 8px rgba(255, 26, 74, 0.85), 0 0 20px rgba(255, 0, 51, 0.7), 0 0 40px rgba(255, 0, 51, 0.45), 0 2px 6px #000000;
+      }
+      100% {
+        color: #ff4d6d; transform: scale(1.02);
+        text-shadow: 0 0 12px #ff1a4a, 0 0 28px #ff003b, 0 0 55px rgba(255, 0, 59, 0.9), 0 0 85px rgba(255, 26, 74, 0.65), 0 2px 8px #000000;
+      }
+    }
+  </style>
+</head>
+<body>
+  <video id="bg-video" autoplay loop muted playsinline preload="auto">
+    <source src="file:///opt/iu-os/assets/clearpointway_silent.mp4" type="video/mp4">
+    <source src="https://cps-cws.intellisored.com/static/media/clearpointway_silent.mp4" type="video/mp4">
+  </video>
+  <div class="iu-subtle-infusion"></div>
+  <img src="file:///opt/iu-os/assets/iu_legendary_emblem.png" onerror="this.onerror=null;this.src='https://cps-cws.intellisored.com/static/img/iu_legendary_emblem.png';" class="corner-logo corner-tl" />
+  <img src="file:///opt/iu-os/assets/iu_legendary_emblem.png" onerror="this.onerror=null;this.src='https://cps-cws.intellisored.com/static/img/iu_legendary_emblem.png';" class="corner-logo corner-tr" />
+  <img src="file:///opt/iu-os/assets/iu_legendary_emblem.png" onerror="this.onerror=null;this.src='https://cps-cws.intellisored.com/static/img/iu_legendary_emblem.png';" class="corner-logo corner-bl" />
+  <img src="file:///opt/iu-os/assets/iu_legendary_emblem.png" onerror="this.onerror=null;this.src='https://cps-cws.intellisored.com/static/img/iu_legendary_emblem.png';" class="corner-logo corner-br" />
+  <div class="lock-overlay"><h1>SYSTEM MAINTENANCE</h1></div>
+</body>
+</html>

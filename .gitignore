@@ -7,3 +7,4 @@ crm_env/
 __pycache__/
 *.pyc
 *.log
+*.bak_*
