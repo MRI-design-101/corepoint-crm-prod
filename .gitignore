@@ -8,3 +8,5 @@ __pycache__/
 *.pyc
 *.log
 *.bak_*
+desk_rustdesk_map.json
+harvest_desk_rustdesk.py
