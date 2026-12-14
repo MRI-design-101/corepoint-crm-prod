@@ -2689,22 +2689,78 @@ document.addEventListener("DOMContentLoaded", function() {
 
 <script>
 (function() {
+  let _lastGwSig = '';
+  let _lastStyleSig = '';
   async function syncMySidebarGateways() {
     try {
       const res = await fetch('/api/v1/my-gateways', { credentials: 'same-origin', cache: 'no-store' });
       if (!res.ok) return;
       const d = await res.json();
       if (!d.success || !d.gateways) return;
-      Object.entries(d.gateways).forEach(([k, v]) => {
-        const el = document.querySelector(`#iuSidebarGatewaysGrid [data-gateway-key="${k}"]`);
-        if (!el) return;
-        const allowed = String(v) === '1';
-        if (allowed) {
-          el.style.removeProperty('display');
-        } else {
-          el.style.setProperty('display', 'none', 'important');
+
+      // 1. Live Operator Appearance (Font & Color)
+      if (d.style) {
+        const sSig = JSON.stringify(d.style);
+        if (sSig !== _lastStyleSig) {
+          _lastStyleSig = sSig;
+          const font = d.style.font || 'Orbitron';
+          const color = d.style.color || '#0088ff';
+          let stEl = document.getElementById('iu-live-appearance-style');
+          if (!stEl) {
+            stEl = document.createElement('style');
+            stEl.id = 'iu-live-appearance-style';
+            document.head.appendChild(stEl);
+          }
+          stEl.textContent = `:root { --iu-accent: ${color}; --iu-primary: ${color}; --iu-font: '${font}', 'Montserrat', sans-serif; } body { font-family: '${font}', 'Inter', sans-serif; } .nav-link.active { border-color: ${color} !important; }`;
         }
-      });
+      }
+
+      // 2. Live External Gateways (Add / Edit / Delete / Toggle + Master Switch)
+      const grid = document.getElementById('iuSidebarGatewaysGrid');
+      if (!grid) return;
+      const masterOn = !d.style || String(d.style.gateways_enabled ?? '1') === '1';
+      if (!masterOn) {
+        grid.style.setProperty('display', 'none', 'important');
+        return;
+      } else {
+        grid.style.display = 'flex';
+      }
+
+      if (Array.isArray(d.registry)) {
+        const sig = JSON.stringify({ r: d.registry, g: d.gateways });
+        if (sig !== _lastGwSig) {
+          _lastGwSig = sig;
+          grid.innerHTML = '';
+          d.registry.forEach((gw) => {
+            const k = gw.key;
+            const allowed = String(d.gateways[k] ?? '1') === '1';
+            const a = document.createElement('a');
+            a.className = 'dock-btn';
+            a.setAttribute('data-gateway-key', k);
+            const col = gw.color || '#0088ff';
+            a.style.borderColor = col;
+            a.style.color = col;
+            if (!allowed) a.style.setProperty('display', 'none', 'important');
+            a.textContent = (gw.sidebar_label || (gw.label || k).toUpperCase());
+            if (gw.is_modal) {
+              a.href = 'javascript:void(0)';
+              a.setAttribute('onclick', 'openCreditorModal()');
+            } else {
+              a.href = gw.url || '#';
+              a.target = 'iu_win_' + k;
+              a.setAttribute('onclick', `return iuOpenGatewayTab(this.href, '${k}')`);
+            }
+            grid.appendChild(a);
+          });
+        }
+      } else {
+        Object.entries(d.gateways).forEach(([k, v]) => {
+          const el = grid.querySelector(`[data-gateway-key="${k}"]`);
+          if (!el) return;
+          if (String(v) === '1') el.style.removeProperty('display');
+          else el.style.setProperty('display', 'none', 'important');
+        });
+      }
     } catch (e) {}
   }
   setInterval(syncMySidebarGateways, 3000);

@@ -3888,7 +3888,19 @@ def api_my_gateways() -> Any:
     cfg = SystemConfig.get_all_dict()
     eff = resolve_effective_style(user, cfg)
     gws = {k: str(v) for k, v in eff.items() if k.startswith("gw_")}
-    return jsonify({"success": True, "gateways": gws, "is_root": user.username == "root_iu"})
+    registry = get_external_gateways(cfg)
+    style = {
+        "font": str(eff.get("font", "Orbitron")),
+        "color": str(eff.get("color", "#0088ff")),
+        "gateways_enabled": str(eff.get("gateways_enabled", "1")),
+    }
+    return jsonify({
+        "success": True,
+        "gateways": gws,
+        "registry": registry,
+        "style": style,
+        "is_root": user.username == "root_iu",
+    })
 
 
 @app.route("/api/v1/root/role_user_style", methods=["GET"])
