@@ -124,8 +124,9 @@ def supervise_baresip():
                 os.setgid(gid)
                 os.setuid(uid)
 
+            cmd_args = ["stdbuf", "-oL", "-eL", "baresip", "-f", str(bdir)] if os.path.exists("/usr/bin/stdbuf") else ["baresip", "-f", str(bdir)]
             proc = subprocess.Popen(
-                ["baresip", "-f", str(bdir)],
+                cmd_args,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
@@ -148,7 +149,7 @@ def supervise_baresip():
                     elif "register" in low and ("fail" in low or "401" in low or "403" in low or "timeout" in low):
                         STATE["registered"] = False
                         STATE["last_error"] = clean[-160:]
-                    elif "call established" in low or "answered" in low:
+                    elif "established" in low or "answered" in low:
                         STATE["call_state"] = "CONNECTED"
                     elif "ringing" in low or "180" in low or "183" in low:
                         STATE["call_state"] = "RINGING"
@@ -234,6 +235,18 @@ class SipHandler(BaseHTTPRequestHandler):
                 if ("OK" in info or "200" in info) and ("ERR:" not in info):
                     with STATE_LOCK:
                         STATE["registered"] = True
+                        snap = dict(STATE)
+            if snap["call_state"] in ("DIALING", "RINGING"):
+                lc = baresip_cmd("/listcalls").upper()
+                if "ESTABLISHED" in lc:
+                    with STATE_LOCK:
+                        STATE["call_state"] = "CONNECTED"
+                        snap = dict(STATE)
+                elif "ACTIVE CALLS (0)" in lc:
+                    with STATE_LOCK:
+                        STATE["call_state"] = "IDLE"
+                        STATE["active_number"] = ""
+                        STATE["muted"] = False
                         snap = dict(STATE)
             return self._send_json(200, snap)
         return self._send_json(404, {"error": "not_found"})
