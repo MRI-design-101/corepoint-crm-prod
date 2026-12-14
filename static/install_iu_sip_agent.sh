@@ -4,7 +4,7 @@ echo '[*] Installing IU-SIP Native Softphone Agent...'
 
 export DEBIAN_FRONTEND=noninteractive
 if ! command -v baresip >/dev/null 2>&1; then
-  apt-get update -qq && apt-get install -y -qq baresip python3
+  apt-get update -qq && apt-get install -y -qq baresip baresip-core pulseaudio-utils python3
 fi
 
 mkdir -p /opt/iu_sip_agent /home/iu_seat/.iu_sip_agent/baresip
@@ -13,9 +13,9 @@ cat << 'CONF' > /home/iu_seat/.iu_sip_agent/baresip/config
 poll_method             epoll
 sip_listen              0.0.0.0:0
 sip_trans_bsize         128
-audio_player            alsa,default
-audio_source            alsa,default
-audio_alert             alsa,default
+audio_player            pulse
+audio_source            pulse
+audio_alert             pulse
 ausrc_srate             8000
 auplay_srate            8000
 ausrc_channels          1
@@ -27,7 +27,7 @@ auenc_format            s16
 audec_format            s16
 module_path             /usr/lib/baresip/modules
 module                  g711.so
-module                  alsa.so
+module                  pulse.so
 module                  account.so
 module                  ctrl_tcp.so
 module                  menu.so
