@@ -409,3 +409,6 @@ fi
 
 echo "$REMOTE_VER" > "$LOCAL_VER_FILE"
 rm -f /var/lib/iu-os/PENDING_UPDATE
+
+# Record applied release version for A-BEAST fleet converger
+mkdir -p /var/lib/iu-os && [ -n "${REMOTE_VER:-}" ] && printf "%s\n" "$REMOTE_VER" > /var/lib/iu-os/release_version || true
