@@ -152,7 +152,7 @@ def supervise_baresip():
                         STATE["call_state"] = "CONNECTED"
                     elif "ringing" in low or "180" in low or "183" in low:
                         STATE["call_state"] = "RINGING"
-                    elif "call closed" in low or "terminated" in low or "bye" in low or "rejected" in low:
+                    elif "call closed" in low or "session closed" in low or "terminated" in low or "bye" in low or "rejected" in low:
                         STATE["call_state"] = "IDLE"
                         STATE["active_number"] = ""
                         STATE["muted"] = False
@@ -230,7 +230,7 @@ class SipHandler(BaseHTTPRequestHandler):
             with STATE_LOCK:
                 snap = dict(STATE)
             if not snap["registered"]:
-                info = baresip_cmd("reginfo")
+                info = baresip_cmd("/reginfo")
                 if ("OK" in info or "200" in info) and ("ERR:" not in info):
                     with STATE_LOCK:
                         STATE["registered"] = True
@@ -254,9 +254,9 @@ class SipHandler(BaseHTTPRequestHandler):
             if not num:
                 return self._send_json(400, {"error": "number required"})
             # Ensure clean slate before dialing
-            baresip_cmd("hangup")
+            baresip_cmd("/hangup")
             time.sleep(0.1)
-            out = baresip_cmd(f"dial sip:{num}@{SIP_DOMAIN}")
+            out = baresip_cmd(f"/dial sip:{num}@{SIP_DOMAIN}")
             with STATE_LOCK:
                 STATE["call_state"] = "DIALING"
                 STATE["active_number"] = num
@@ -264,14 +264,14 @@ class SipHandler(BaseHTTPRequestHandler):
             return self._send_json(200, {"ok": True, "number": num, "resp": out})
 
         if self.path.startswith("/mute"):
-            baresip_cmd("mute")
+            baresip_cmd("m")
             with STATE_LOCK:
                 STATE["muted"] = not STATE["muted"]
                 m = STATE["muted"]
             return self._send_json(200, {"ok": True, "muted": m})
 
         if self.path.startswith("/hangup"):
-            out = baresip_cmd("hangup")
+            out = baresip_cmd("/hangup")
             with STATE_LOCK:
                 STATE["call_state"] = "IDLE"
                 STATE["active_number"] = ""
