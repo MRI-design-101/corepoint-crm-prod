@@ -37,6 +37,7 @@ def get_seat_env():
     env["LOGNAME"] = "iu_seat"
     env["XDG_RUNTIME_DIR"] = f"/run/user/{uid}"
     env["PULSE_RUNTIME_PATH"] = f"/run/user/{uid}/pulse"
+    env["PULSE_SERVER"] = f"unix:/run/user/{uid}/pulse/native"
     return uid, gid, home, env
 
 
@@ -57,9 +58,9 @@ def ensure_baresip_config():
         "poll_method\t\tepoll\n"
         "sip_listen\t\t0.0.0.0:0\n"
         "sip_trans_bsize\t\t128\n"
-        "audio_player\t\tpulse,default\n"
-        "audio_source\t\tpulse,default\n"
-        "audio_alert\t\tpulse,default\n"
+        "audio_player\t\tpulse\n"
+        "audio_source\t\tpulse\n"
+        "audio_alert\t\tpulse\n"
         "audio_srate\t\t8000-48000\n"
         "audio_channels\t\t1-2\n"
         "ausrc_srate\t\t8000\n"
