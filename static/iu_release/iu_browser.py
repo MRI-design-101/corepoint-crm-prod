@@ -253,6 +253,15 @@ class SovereignTab(QWidget):
         for b in (self.btn_back, self.btn_fwd, self.btn_reload):
             b.setStyleSheet(btn_style)
             tb_layout.addWidget(b)
+        if not self.is_crm:
+            self.btn_save_pdf = QPushButton("💾 Save PDF")
+            self.btn_save_pdf.setStyleSheet(
+                "QPushButton { background:#052e16; color:#10b981; border:1px solid #10b981; "
+                "border-radius:4px; padding:4px 9px; font-weight:bold; font-size:11px; } "
+                "QPushButton:hover { background:#10b981; color:#000000; }"
+            )
+            self.btn_save_pdf.clicked.connect(lambda: self.browser_win._export_tab_to_pdf(self))
+            tb_layout.addWidget(self.btn_save_pdf)
 
         self.url_bar = QLineEdit()
         self.url_bar.setPlaceholderText("Search Google or enter website address...")
@@ -436,7 +445,14 @@ class SovereignBrowser(QMainWindow):
         self.profile.setPersistentStoragePath(storage_dir)
         self.profile.setCachePath(cache_dir)
         self.profile.setPersistentCookiesPolicy(QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies)
+        self._active_downloads = []
         self.profile.downloadRequested.connect(self._handle_download)
+        try:
+            def_prof = QWebEngineProfile.defaultProfile()
+            if def_prof and def_prof is not self.profile:
+                def_prof.downloadRequested.connect(self._handle_download)
+        except Exception:
+            pass
         self._crm_cookies = {}
         self.profile.cookieStore().cookieAdded.connect(self._on_cookie_added)
         self.profile.cookieStore().cookieRemoved.connect(self._on_cookie_removed)
@@ -448,6 +464,13 @@ class SovereignBrowser(QMainWindow):
         settings.setAttribute(QWebEngineSettings.WebAttribute.LocalStorageEnabled, True)
         settings.setAttribute(QWebEngineSettings.WebAttribute.PlaybackRequiresUserGesture, False)
         settings.setAttribute(QWebEngineSettings.WebAttribute.FullScreenSupportEnabled, True)
+        pdf_attr = getattr(QWebEngineSettings.WebAttribute, "PdfViewerEnabled", None)
+        if pdf_attr is not None:
+            settings.setAttribute(pdf_attr, False)
+            try:
+                QWebEngineProfile.defaultProfile().settings().setAttribute(pdf_attr, False)
+            except Exception:
+                pass
         settings.setAttribute(QWebEngineSettings.WebAttribute.AllowRunningInsecureContent, True)
         settings.setAttribute(QWebEngineSettings.WebAttribute.JavascriptCanAccessClipboard, True)
 
@@ -951,13 +974,79 @@ class SovereignBrowser(QMainWindow):
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _handle_download(self, download):
+    def _export_tab_to_pdf(self, tab):
         dl_dir = os.path.expanduser("~/Downloads")
         os.makedirs(dl_dir, exist_ok=True)
-        fname = download.downloadFileName() or f"download_{int(time.time())}.bin"
+        host = (tab.view.url().host() or "portal").replace(".", "_")
+        sast_tz = datetime.timezone(datetime.timedelta(hours=2))
+        now_sast = datetime.datetime.now(sast_tz)
+        fname = f"{host}_{now_sast.strftime('%Y%m%d_%H%M%S')}.pdf"
+        full_path = os.path.join(dl_dir, fname)
+        source_url = tab.view.url().toString()
+        when_dl = now_sast.strftime("%Y-%m-%d %H:%M:%S SAST")
+        self._show_toast(f"⬇ Exporting {fname}...", "#38bdf8", auto_hide_ms=0)
+
+        def _on_pdf_saved(_path):
+            if not os.path.exists(full_path):
+                self._show_toast(f"✕ Failed to export {fname}", "#f87171", auto_hide_ms=8000)
+                return
+            c_lbl = (
+                self.active_client.get("client_label")
+                if isinstance(self.active_client, dict)
+                else "Unlinked (Click Link)"
+            )
+            entry = {
+                "fname": fname,
+                "path": full_path,
+                "source_url": source_url,
+                "when": when_dl,
+                "client_label": c_lbl,
+                "storj_status": "SYNCING...",
+                "doc_id": None,
+                "client_options": [],
+            }
+            self._downloads_history.insert(0, entry)
+            self._rebuild_downloads_tray()
+            self._show_toast(f"✓ Saved {fname} → Syncing to Storj ({c_lbl})...", "#10b981", auto_hide_ms=8000)
+            self._upload_download_to_storj_async(0, full_path, source_url, when_dl)
+
+        try:
+            tab.page.pdfPrintingFinished.disconnect()
+        except Exception:
+            pass
+        tab.page.pdfPrintingFinished.connect(lambda p, ok: _on_pdf_saved(p) if ok else None)
+        tab.page.printToPdf(full_path)
+
+    def _handle_download(self, download):
+        self._active_downloads.append(download)
+        dl_dir = os.path.expanduser("~/Downloads")
+        os.makedirs(dl_dir, exist_ok=True)
+
+        raw_name = (download.downloadFileName() or "").strip()
+        mime = (download.mimeType() or "").lower()
+        ext_map = {
+            "application/pdf": ".pdf",
+            "text/csv": ".csv",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
+            "application/vnd.ms-excel": ".xls",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+        }
+        if not raw_name or raw_name == "download":
+            raw_name = f"finwise_doc_{int(time.time())}"
+        if "." not in os.path.basename(raw_name) and mime in ext_map:
+            raw_name += ext_map[mime]
+
+        fname = os.path.basename(raw_name)
         download.setDownloadDirectory(dl_dir)
         download.setDownloadFileName(fname)
         source_url = download.url().toString()
+
+        # Close blank popup tabs spawned solely to trigger a blob:/attachment download
+        cur_idx = self.tabs.currentIndex()
+        if cur_idx > 0:
+            cur_tab = self.tabs.widget(cur_idx)
+            if hasattr(cur_tab, "view") and cur_tab.view.url().toString() in ("", "about:blank"):
+                QTimer.singleShot(1200, lambda i=cur_idx: self._close_tab(i) if i < self.tabs.count() else None)
 
         self._show_toast(f"⬇ Downloading {fname}...", "#38bdf8", auto_hide_ms=0)
 
@@ -972,6 +1061,8 @@ class SovereignBrowser(QMainWindow):
 
         def on_state(state):
             if state == QWebEngineDownloadRequest.DownloadState.DownloadCompleted:
+                if download in self._active_downloads:
+                    self._active_downloads.remove(download)
                 full_path = os.path.join(dl_dir, fname)
                 sast_tz = datetime.timezone(datetime.timedelta(hours=2))
                 when_dl = datetime.datetime.now(sast_tz).strftime("%Y-%m-%d %H:%M:%S SAST")
@@ -1002,6 +1093,8 @@ class SovereignBrowser(QMainWindow):
                 QWebEngineDownloadRequest.DownloadState.DownloadCancelled,
                 QWebEngineDownloadRequest.DownloadState.DownloadInterrupted,
             ):
+                if download in self._active_downloads:
+                    self._active_downloads.remove(download)
                 self._show_toast(f"✕ Download failed: {fname}", "#f87171", auto_hide_ms=8000)
 
         download.receivedBytesChanged.connect(on_progress)
