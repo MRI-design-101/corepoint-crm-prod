@@ -1,0 +1,193 @@
+{% if current_user is defined and current_user and current_user.username == 'root_iu' and request.path.startswith('/root') %}
+<style>
+  #iu-root-vault-dock {
+    position: fixed; right: 20px; bottom: 20px; z-index: 99999;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    display: flex; flex-direction: column; align-items: flex-end; gap: 10px;
+  }
+  .iu-live-card {
+    display: none; width: 395px; max-width: calc(100vw - 40px);
+    background: #0b1120; color: #e2e8f0;
+    border: 1px solid #38bdf8; border-radius: 12px; padding: 16px;
+    box-shadow: 0 18px 45px rgba(0, 0, 0, 0.65), 0 0 18px rgba(56, 189, 248, 0.22);
+  }
+  #iu-ot-modal { border-color: #f59e0b; box-shadow: 0 18px 45px rgba(0, 0, 0, 0.65), 0 0 18px rgba(245, 158, 11, 0.25); }
+  .iu-vm-head {
+    display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid #1e293b; padding-bottom: 8px; margin-bottom: 10px;
+  }
+  .iu-vm-title { color: #38bdf8; font-weight: 800; font-size: 13px; letter-spacing: 0.05em; text-transform: uppercase; }
+  .iu-ot-title { color: #fbbf24; font-weight: 800; font-size: 13px; letter-spacing: 0.05em; text-transform: uppercase; }
+  .iu-vm-count { background: #dc2626; color: #fff; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+  .iu-vm-grid { display: grid; grid-template-columns: 94px 1fr; gap: 5px 8px; font-size: 12.5px; margin-bottom: 14px; }
+  .iu-vm-k { color: #94a3b8; font-weight: 600; }
+  .iu-vm-v { color: #f8fafc; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-word; }
+  .iu-vm-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .iu-vm-btn {
+    flex: 1; border: none; border-radius: 7px; padding: 8px 9px;
+    font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  .iu-vm-approve { background: #16a34a; color: #ffffff; }
+  .iu-vm-approve-alt { background: #0284c7; color: #ffffff; }
+  .iu-vm-deny { background: #dc2626; color: #ffffff; }
+  #iu-gate-pill {
+    display: flex; align-items: center; gap: 10px;
+    background: #0f172a; color: #e2e8f0; border: 1px solid #334155;
+    border-radius: 999px; padding: 7px 12px 7px 14px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); font-size: 12px; font-weight: 700;
+  }
+  #iu-gate-dot { width: 9px; height: 9px; border-radius: 50%; background: #f59e0b; box-shadow: 0 0 8px #f59e0b; }
+  #iu-gate-toggle-btn {
+    background: #1e293b; color: #38bdf8; border: 1px solid #38bdf8;
+    border-radius: 999px; padding: 4px 10px; font-size: 11px; font-weight: 700; cursor: pointer;
+  }
+</style>
+
+<div id="iu-root-vault-dock">
+  <div id="iu-ot-modal" class="iu-live-card" role="dialog" aria-live="assertive">
+    <div class="iu-vm-head">
+      <span class="iu-ot-title">⏰ Overtime Access Request</span>
+      <span id="iu-ot-queue-badge" class="iu-vm-count">1 Pending</span>
+    </div>
+    <div id="iu-ot-body" class="iu-vm-grid"></div>
+    <div class="iu-vm-actions">
+      <button type="button" class="iu-vm-btn iu-vm-approve" onclick="iuDecideOvertime('APPROVED', 30)">✓ 30m</button>
+      <button type="button" class="iu-vm-btn iu-vm-approve" onclick="iuDecideOvertime('APPROVED', 60)">✓ 1h</button>
+      <button type="button" class="iu-vm-btn iu-vm-approve-alt" onclick="iuDecideOvertime('APPROVED', 180)">✓ 3h</button>
+      <button type="button" class="iu-vm-btn iu-vm-deny" onclick="iuDecideOvertime('DENIED', 0)">✕ Deny</button>
+    </div>
+  </div>
+
+  <div id="iu-vault-modal" class="iu-live-card" role="dialog" aria-live="assertive">
+    <div class="iu-vm-head">
+      <span class="iu-vm-title">🔐 IU Vault Approval Required</span>
+      <span id="iu-vm-queue-badge" class="iu-vm-count">1 Pending</span>
+    </div>
+    <div id="iu-vm-body" class="iu-vm-grid"></div>
+    <div class="iu-vm-actions">
+      <button type="button" class="iu-vm-btn iu-vm-approve" onclick="iuDecideVault('APPROVED')">✓ Approve (30m)</button>
+      <button type="button" class="iu-vm-btn iu-vm-deny" onclick="iuDecideVault('DENIED')">✕ Deny</button>
+    </div>
+  </div>
+
+  <div id="iu-gate-pill">
+    <span id="iu-gate-dot"></span>
+    <span id="iu-gate-label">VAULT GATE: LOADING...</span>
+    <button id="iu-gate-toggle-btn" type="button" onclick="iuToggleVaultGate()">SWITCH</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  let activeVaultId = null, lastVaultAlert = null;
+  let activeOtId = null, lastOtAlert = null;
+  let gateRequireApproval = true;
+
+  function csrfHeaders() {
+    const h = {'Content-Type': 'application/json'};
+    const m = document.querySelector('meta[name="csrf-token"]');
+    if (m && m.content) h['X-CSRFToken'] = m.content;
+    return h;
+  }
+  function esc(s) {
+    return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+  function beep(freq) {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = freq || 880; g.gain.setValueAtTime(0.06, ctx.currentTime);
+      o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.16);
+    } catch (_) {}
+  }
+  function renderGatePill(enabled) {
+    gateRequireApproval = !!enabled;
+    const dot = document.getElementById('iu-gate-dot');
+    const lbl = document.getElementById('iu-gate-label');
+    const btn = document.getElementById('iu-gate-toggle-btn');
+    dot.style.background = gateRequireApproval ? '#f59e0b' : '#10b981';
+    dot.style.boxShadow = gateRequireApproval ? '0 0 8px #f59e0b' : '0 0 8px #10b981';
+    lbl.textContent = gateRequireApproval ? 'VAULT GATE: MANUAL (ON)' : 'VAULT GATE: AUTO-STREAM (OFF)';
+    btn.textContent = gateRequireApproval ? 'SET AUTO' : 'LOCK MANUAL';
+  }
+  async function fetchGateState() {
+    try {
+      const r = await fetch('/api/v1/root/vault/gate', {credentials: 'same-origin'});
+      if (r.ok) renderGatePill((await r.json()).require_approval);
+    } catch (_) {}
+  }
+  window.iuToggleVaultGate = async function () {
+    const btn = document.getElementById('iu-gate-toggle-btn');
+    btn.disabled = true;
+    try {
+      const r = await fetch('/api/v1/root/vault/gate', {
+        method: 'POST', credentials: 'same-origin', headers: csrfHeaders(),
+        body: JSON.stringify({require_approval: !gateRequireApproval})
+      });
+      if (r.ok) renderGatePill((await r.json()).require_approval);
+    } finally { btn.disabled = false; }
+  };
+  async function pollQueues() {
+    if (document.hidden) return;
+    try {
+      const [vr, otr] = await Promise.all([
+        fetch('/api/v1/root/vault/pending', {credentials: 'same-origin'}),
+        fetch('/api/v1/root/fleet/overtime_pending', {credentials: 'same-origin'})
+      ]);
+      if (vr.ok) {
+        const rows = await vr.json();
+        const modal = document.getElementById('iu-vault-modal');
+        if (Array.isArray(rows) && rows.length > 0) {
+          const req = rows[0];
+          activeVaultId = req.id;
+          document.getElementById('iu-vm-queue-badge').textContent = rows.length + ' Pending';
+          document.getElementById('iu-vm-body').innerHTML =
+            '<span class="iu-vm-k">Request ID</span><span class="iu-vm-v">#' + esc(req.id) + '</span>' +
+            '<span class="iu-vm-k">Workstation</span><span class="iu-vm-v">' + esc(req.workstation) + '</span>' +
+            '<span class="iu-vm-k">Agent</span><span class="iu-vm-v">' + esc(req.agent_username) + '</span>' +
+            '<span class="iu-vm-k">Document</span><span class="iu-vm-v">' + esc(req.masked_label) + '</span>' +
+            '<span class="iu-vm-k">Action</span><span class="iu-vm-v">' + esc(req.action_type) + '</span>';
+          modal.style.display = 'block';
+          if (lastVaultAlert !== req.id) { lastVaultAlert = req.id; beep(880); }
+        } else { activeVaultId = null; modal.style.display = 'none'; }
+      }
+      if (otr.ok) {
+        const rows = await otr.json();
+        const modal = document.getElementById('iu-ot-modal');
+        if (Array.isArray(rows) && rows.length > 0) {
+          const req = rows[0];
+          activeOtId = req.id;
+          document.getElementById('iu-ot-queue-badge').textContent = rows.length + ' Pending';
+          document.getElementById('iu-ot-body').innerHTML =
+            '<span class="iu-vm-k">Request ID</span><span class="iu-vm-v">#' + esc(req.id) + '</span>' +
+            '<span class="iu-vm-k">Workstation</span><span class="iu-vm-v">' + esc(req.workstation) + '</span>' +
+            '<span class="iu-vm-k">User</span><span class="iu-vm-v">' + esc(req.agent_username) + '</span>' +
+            '<span class="iu-vm-k">Reason</span><span class="iu-vm-v">' + esc(req.reason) + '</span>';
+          modal.style.display = 'block';
+          if (lastOtAlert !== req.id) { lastOtAlert = req.id; beep(660); }
+        } else { activeOtId = null; modal.style.display = 'none'; }
+      }
+    } catch (_) {}
+  }
+  window.iuDecideVault = async function (decision) {
+    if (!activeVaultId) return;
+    await fetch('/api/v1/root/vault/decide', {
+      method: 'POST', credentials: 'same-origin', headers: csrfHeaders(),
+      body: JSON.stringify({request_id: activeVaultId, decision: decision, decided_by: 'root_iu'})
+    });
+    pollQueues();
+  };
+  window.iuDecideOvertime = async function (decision, minutes) {
+    if (!activeOtId) return;
+    await fetch('/api/v1/root/fleet/overtime_decide', {
+      method: 'POST', credentials: 'same-origin', headers: csrfHeaders(),
+      body: JSON.stringify({request_id: activeOtId, decision: decision, minutes: minutes, decided_by: 'root_iu'})
+    });
+    pollQueues();
+  };
+  fetchGateState(); pollQueues();
+  setInterval(pollQueues, 3000);
+  setInterval(fetchGateState, 15000);
+})();
+</script>
+{% endif %}

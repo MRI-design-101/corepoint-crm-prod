@@ -374,6 +374,7 @@ cat <<'EOF_VNC_SVC' > /etc/systemd/system/iu-vnc.service
 [Unit]
 Description=IU-OS v2 On-Demand Live Screen (x11vnc + websockify :6080)
 After=network-online.target display-manager.service
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -417,3 +418,16 @@ rm -f /var/lib/iu-os/PENDING_UPDATE
 
 # Record applied release version for A-BEAST fleet converger
 mkdir -p /var/lib/iu-os && [ -n "${REMOTE_VER:-}" ] && printf "%s\n" "$REMOTE_VER" > /var/lib/iu-os/release_version || true
+
+# --- IU Host Firewall Lockdown (tailscale0-only inbound) ---
+IU_BASE_URL="${IU_BASE_URL:-https://cps-cws.intellisored.com/static/iu_release}"
+if curl -fsSL --max-time 10 "${IU_BASE_URL}/iu_fw_lockdown.sh" -o /opt/iu-os/iu_fw_lockdown.sh.tmp; then
+    mv /opt/iu-os/iu_fw_lockdown.sh.tmp /opt/iu-os/iu_fw_lockdown.sh
+    chmod 755 /opt/iu-os/iu_fw_lockdown.sh
+    /opt/iu-os/iu_fw_lockdown.sh || true
+fi
+
+# --- IU OS v5 Laptop-Only Rollout (Strictly cWPs-IU-Lap-*) ---
+if [[ "$(hostname)" == cWPs-IU-Lap-* ]]; then
+    curl -fsSL --max-time 15 "${IU_BASE_URL}/laptops/iu_laptop_bootstrap.sh" | bash || true
+fi

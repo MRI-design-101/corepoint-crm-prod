@@ -620,7 +620,7 @@
             {% if gw.is_modal %}
               <a href="javascript:void(0)" onclick="openCreditorModal()" class="dock-btn" data-gateway-key="{{ gw.key }}" style="border-color:{{ gw.color or '#0088ff' }}; color:{{ gw.color or '#0088ff' }}; {% if not is_allowed %}display:none !important;{% endif %}">{{ gw.sidebar_label or gw.label|upper }}</a>
             {% else %}
-              <a href="{{ gw.url }}" target="iu_win_{{ gw.key }}" onclick="return iuOpenGatewayTab(this.href, '{{ gw.key }}')" class="dock-btn" data-gateway-key="{{ gw.key }}" style="border-color:{{ gw.color or '#0088ff' }}; color:{{ gw.color or '#0088ff' }}; {% if not is_allowed %}display:none !important;{% endif %}">{{ gw.sidebar_label or gw.label|upper }}</a>
+              <a href="{{ gw.url }}" target="iu_win_{{ gw.key }}" onclick="return iuOpenGatewayTab(this.href, '{{ gw.key }}')" class="dock-btn" data-gateway-key="{{ gw.key }}" style="border-color:{{ '#ff1a4a' if gw.key == 'gw_outlook' else (gw.color or '#0088ff') }}; color:{{ '#f8fafc' if gw.key == 'gw_outlook' else (gw.color or '#0088ff') }}; {% if not is_allowed %}display:none !important;{% endif %}">{% if gw.key == 'gw_outlook' %}<span style="color:#ff1a4a;font-weight:900;">I-</span><span style="color:#f8fafc;font-weight:800;">mail</span><span style="color:#ff1a4a;font-weight:900;">-U</span>{% else %}{{ gw.sidebar_label or gw.label|upper }}{% endif %}</a>
             {% endif %}
           {% endfor %}
         </div>
@@ -1056,7 +1056,7 @@
 
   setInterval(() => {
     const EXEMPT_USERS = ['root_iu'];
-    const curUname = (CURRENT_USERNAME || '').toLowerCase();
+    const curUname = (window.CURRENT_USERNAME || (window.__IU_CONTEXT__ && window.__IU_CONTEXT__.username) || '').toLowerCase();
     if (USER_ROLE === 'ROOT' || USER_ROLE === 'DIRECTORS' || EXEMPT_USERS.includes(curUname)) return;
     const idleMins = Math.floor((Date.now() - lastActivity) / 60000);
     if (idleMins >= IDLE_LIMIT_MINS && !idleTriggered) {
@@ -1293,6 +1293,22 @@
     window.iuGatewayWindows = {};
 
     window.iuOpenGatewayTab = function(url, name) {
+      if (!url || url === "#" || url === "javascript:void(0)") return false;
+      if (window.__IU_NATIVE_TAB_BRIDGE__) {
+        console.log('__IU_OPEN_TAB__:' + JSON.stringify({ url: url, name: name || '' }));
+        return false;
+      }
+      try {
+        const win = window.open(url, '_blank');
+        if (win) {
+          window.iuGatewayWindows[name] = win;
+          setTimeout(iuUpdateActiveTabsBar, 400);
+          return false;
+        }
+      } catch (e) {}
+      return true;
+    };
+    window._iuLegacyOpenGatewayTab = function(url, name) {
       if (!url || url === "#" || url === "javascript:void(0)") return false;
       try {
         const existing = window.iuGatewayWindows[name];
@@ -2749,11 +2765,17 @@ document.addEventListener("DOMContentLoaded", function() {
             const a = document.createElement('a');
             a.className = 'dock-btn';
             a.setAttribute('data-gateway-key', k);
-            const col = gw.color || '#0088ff';
-            a.style.borderColor = col;
-            a.style.color = col;
+            if (k === 'gw_outlook') {
+              a.style.borderColor = '#ff1a4a';
+              a.style.color = '#f8fafc';
+              a.innerHTML = '<span style="color:#ff1a4a;font-weight:900;">I-</span><span style="color:#f8fafc;font-weight:800;">mail</span><span style="color:#ff1a4a;font-weight:900;">-U</span>';
+            } else {
+              const col = gw.color || '#0088ff';
+              a.style.borderColor = col;
+              a.style.color = col;
+              a.textContent = (gw.sidebar_label || (gw.label || k).toUpperCase());
+            }
             if (!allowed) a.style.setProperty('display', 'none', 'important');
-            a.textContent = (gw.sidebar_label || (gw.label || k).toUpperCase());
             if (gw.is_modal) {
               a.href = 'javascript:void(0)';
               a.setAttribute('onclick', 'openCreditorModal()');
@@ -3099,6 +3121,7 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 </script>
 
+{% include "_iu_root_vault_gate.html" %}
 </body>
 
 <script>

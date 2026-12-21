@@ -41,6 +41,12 @@ if os.path.exists(_env_file):
                 os.environ.setdefault(_k.strip(), _v.strip().strip("\"\x27"))
 
 app = Flask(__name__)
+from iu_window_gate import iu_window_bp
+app.register_blueprint(iu_window_bp)
+
+from iu_vault_wopi import iu_vault_bp
+app.register_blueprint(iu_vault_bp)
+
 app.jinja_env.globals["getattr"] = getattr
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "ec6a40c209a5e0c8b4af5efca6fe9630950e09b15364e9dcd03430cf54f4c983")
 app.config["SECRET_KEY"] = app.secret_key
@@ -158,7 +164,7 @@ DEFAULT_EXTERNAL_GATEWAYS = [
     {"key": "gw_idocs", "label": "iDocs ID Verification", "sidebar_label": "iDOCS VERIFICATION", "url": "https://www.idocs.co.za/", "cfg_key": "idocs_url", "color": "#0088ff", "is_modal": False},
     {"key": "gw_finwise", "label": "Finwise Proposals Portal", "sidebar_label": "FINWISE PORTAL", "url": "https://app.finwise.co.za/", "cfg_key": "finwise_url", "color": "#0088ff", "is_modal": False},
     {"key": "gw_creditors", "label": "Creditors Direct Gateway", "sidebar_label": "CREDITORS DIRECT", "url": "javascript:void(0)", "cfg_key": "", "color": "#0088ff", "is_modal": True},
-    {"key": "gw_outlook", "label": "MS Outlook / Webmail", "sidebar_label": "MS OUTLOOK / WEBMAIL", "url": "https://outlook.office.com/", "cfg_key": "outlook_url", "color": "#0088ff", "is_modal": False},
+    {"key": "gw_outlook", "label": "I-mail-U", "sidebar_label": "I-mail-U", "url": "/mail-launch", "cfg_key": "", "color": "#0088ff", "is_modal": False},
     {"key": "gw_onemobile", "label": "One Mobile Airtime Portal", "sidebar_label": "ONE MOBILE AIRTIME", "url": "https://www.onemobile.co.za/", "cfg_key": "airtime_url", "color": "#0088ff", "is_modal": False},
     {"key": "gw_nupay", "label": "NuPay PDA Debicheck", "sidebar_label": "NUPAY PDA DEBICHECK", "url": "https://www.nupay.co.za/", "cfg_key": "nupay_url", "color": "#0088ff", "is_modal": False},
     {"key": "gw_payflow", "label": "Payflow PDA Mediation", "sidebar_label": "PAYFLOW MEDIATION", "url": "https://www.payflow.co.za/", "cfg_key": "payflo_url", "color": "#0088ff", "is_modal": False},
@@ -382,7 +388,7 @@ def enforce_session_and_lock() -> Any:
                 u.is_active = False
                 db.session.commit()
             abort(404)
-    open_routes = {"login", "force_password_change", "static", "ingest_telemetry", "locked_screen", "health_check", "api_maintenance_state", "api_password_reset_request", "station_onboarding", "onboarding"}
+    open_routes = {"login", "force_password_change", "static", "ingest_telemetry", "locked_screen", "health_check", "api_maintenance_state", "api_password_reset_request", "station_onboarding", "onboarding", "iu_vault_bp.api_vault_upload", "iu_vault_bp.api_vault_stubs", "iu_vault_bp.api_vault_request", "iu_vault_bp.api_vault_status", "iu_vault_bp.wopi_check_file_info", "iu_vault_bp.wopi_file_contents", "iu_vault_bp.vault_studio_view", "iu_window_bp.api_fleet_window_status", "iu_window_bp.api_fleet_overtime_request", "api_allowed_urls_json"}
     if not request.endpoint or request.endpoint in open_routes:
         return None
 
@@ -3175,6 +3181,7 @@ def build_msa_allowed_urls(cfg: dict[str, str]) -> list[str]:
         "*.intellisored.com",
         "http://127.0.0.1:8765",
         "file:///opt/iu-os/*",
+        "*.whatsapp.net",
     ]
     for k in MSA_PORTAL_KEYS:
         raw = (cfg.get(k) or "").strip()
@@ -4050,6 +4057,20 @@ def api_client_docs_list() -> Any:
             text("SELECT * FROM client_documents ORDER BY id DESC LIMIT 40")
         ).mappings().all()
     return jsonify({"success": True, "documents": [dict(r) for r in rows]})
+
+
+
+# --- IU_MAIL_VAULT_ROUTES ---
+from iu_mail_vault import register_mail_routes as _iu_register_mail_routes
+_iu_register_mail_routes(
+    app,
+    db,
+    SystemConfig,
+    User,
+    get_current_user,
+    resolve_effective_style,
+    log_audit,
+)
 
 
 if __name__ == "__main__":

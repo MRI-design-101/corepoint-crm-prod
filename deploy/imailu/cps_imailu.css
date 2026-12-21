@@ -1,0 +1,58 @@
+:root {
+  --cps-bg: #020612;
+  --cps-panel: #071022;
+  --cps-panel-2: #0b1730;
+  --cps-border: rgba(255, 26, 74, 0.28);
+  --cps-accent: #ff1a4a;
+  --cps-text: #f8fafc;
+  --cps-muted: #94a3b8;
+}
+
+html, body, #rl-app, .b-content, .b-toolbar, .b-folders, .b-list, .b-view,
+.g-ui-user-select-none, .thm-message-list-top-toolbar, .thm-message-list-bottom-toolbar {
+  background-color: var(--cps-bg) !important;
+  color: var(--cps-text) !important;
+}
+
+#rl-left, .b-folders, .b-message-list-wrapper, .b-message-view-wrapper,
+.b-settings-content, .modal-content, .dropdown-menu {
+  background-color: var(--cps-panel) !important;
+  border-color: var(--cps-border) !important;
+  color: var(--cps-text) !important;
+}
+
+.b-folders .b-folders-list .e-item:hover,
+.messageList .messageListItem:hover {
+  background-color: var(--cps-panel-2) !important;
+}
+
+.b-folders .b-folders-list .e-item.selected,
+.messageList .messageListItem.selected {
+  background: rgba(255, 26, 74, 0.14) !important;
+  border-left: 3px solid var(--cps-accent) !important;
+}
+
+.messageList .messageListItem.unseen .subjectParent,
+.messageList .messageListItem.unseen .senderParent {
+  color: #ffffff !important;
+  font-weight: 800 !important;
+}
+
+.btn-primary, .buttonCompose, button.btn-primary {
+  background: linear-gradient(135deg, #ff1a4a 0%, #c81038 100%) !important;
+  border-color: #ff1a4a !important;
+  color: #fff !important;
+  font-weight: 700 !important;
+}
+
+.b-folders .badge, .unread-count, .e-item .count {
+  background-color: var(--cps-accent) !important;
+  color: #ffffff !important;
+  border-radius: 999px !important;
+}
+
+a { color: #ff4d73; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: var(--cps-bg); }
+::-webkit-scrollbar-thumb { background: rgba(255, 26, 74, 0.4); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: var(--cps-accent); }

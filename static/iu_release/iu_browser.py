@@ -190,6 +190,18 @@ class SovereignPage(QWebEnginePage):
             self.setFeaturePermission(origin, feature, QWebEnginePage.PermissionPolicy.PermissionDeniedByUser)
 
     def javaScriptConsoleMessage(self, level, message, lineNumber, sourceID):
+        if self.is_crm and isinstance(message, str) and message.startswith("__IU_OPEN_TAB__:"):
+            try:
+                payload = json.loads(message[len("__IU_OPEN_TAB__:"):])
+                target_url = (payload.get("url") or "").strip()
+                if target_url.startswith(("http://", "https://")):
+                    QTimer.singleShot(
+                        0,
+                        lambda u=target_url: self.browser_win.open_external_tab(url=u, show_search_bar=False),
+                    )
+            except Exception:
+                pass
+            return
         if isinstance(message, str) and message.startswith("__IU_CRED_SAVE__:"):
             try:
                 payload = json.loads(message[len("__IU_CRED_SAVE__:"):])
@@ -262,6 +274,27 @@ class SovereignTab(QWidget):
             )
             self.btn_save_pdf.clicked.connect(lambda: self.browser_win._export_tab_to_pdf(self))
             tb_layout.addWidget(self.btn_save_pdf)
+            self.btn_popout = QPushButton("↗ Screen")
+            self.btn_popout.setStyleSheet(
+                "QPushButton { background:#0f172a; color:#38bdf8; border:1px solid #0088ff; "
+                "border-radius:4px; padding:3px 8px; font-weight:bold; font-size:10.5px; } "
+                "QPushButton:hover { background:#0088ff; color:#000000; }"
+            )
+            self.btn_popout.clicked.connect(lambda: self.browser_win._toggle_tab_popout(self))
+            tb_layout.addWidget(self.btn_popout)
+            self.btn_chrome = QPushButton("🌐 Chrome")
+            self.btn_chrome.setToolTip("Open this portal in Google Chrome 159 (auto-updated) on the target monitor")
+            self.btn_chrome.setStyleSheet(
+                "QPushButton { background:#1e1b4b; color:#c4b5fd; border:1px solid #8b5cf6; "
+                "border-radius:4px; padding:3px 8px; font-weight:bold; font-size:10.5px; } "
+                "QPushButton:hover { background:#8b5cf6; color:#000000; }"
+            )
+            self.btn_chrome.clicked.connect(lambda: self.browser_win._open_tab_in_chrome(self))
+            self.btn_chrome.setVisible(
+                os.path.isfile("/usr/bin/google-chrome-stable")
+                and os.access("/usr/bin/google-chrome-stable", os.X_OK)
+            )
+            tb_layout.addWidget(self.btn_chrome)
 
         self.url_bar = QLineEdit()
         self.url_bar.setPlaceholderText("Search Google or enter website address...")
@@ -295,8 +328,9 @@ class SovereignTab(QWidget):
 
         def _on_any_load(_ok):
             self.view.setZoomFactor(getattr(self.browser_win, "_auto_zoom", 1.0))
+            bridge_js = "window.__IU_NATIVE_TAB_BRIDGE__ = true;" if self.is_crm else ""
             self.page.runJavaScript(
-                "Object.defineProperty(navigator, 'webdriver', {get: () => undefined});"
+                "Object.defineProperty(navigator, 'webdriver', {get: () => undefined});" + bridge_js
             )
 
         self.view.loadFinished.connect(_on_any_load)
@@ -383,6 +417,16 @@ class SovereignTab(QWidget):
               if (AUTO_SUBMIT) {{
                 setTimeout(() => {{
                   const root = form || document;
+                  root.querySelectorAll('input[type="checkbox"]').forEach(cb => {{
+                    const meta = ((cb.id || '') + ' ' + (cb.name || '')).toLowerCase();
+                    const req = cb.required || cb.getAttribute('data-val-range-min') === 'True' || /terms|accept|agree/i.test(meta);
+                    if (req && !cb.checked && !cb.disabled) {{
+                      cb.checked = true;
+                      cb.dispatchEvent(new Event('input', {{ bubbles: true }}));
+                      cb.dispatchEvent(new Event('change', {{ bubbles: true }}));
+                    }}
+                  }});
+
                   const submitBtn = root.querySelector('button[type="submit"], input[type="submit"]')
                     || Array.from(root.querySelectorAll('button')).find(b => /log\\s*in|sign\\s*in|submit|next|continue/i.test(b.textContent || ''));
                   if (submitBtn && !submitBtn.disabled) submitBtn.click();
@@ -424,6 +468,121 @@ class SovereignTab(QWidget):
         self.view.setUrl(target)
 
 
+from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtGui import QGuiApplication
+from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+
+
+class PopoutTabWindow(QWidget):
+    """Frameless companion window hosting a live reparented SovereignTab on an external monitor."""
+
+    def __init__(self, browser_win, tab_widget, screen):
+        super().__init__(None)
+        self.browser_win = browser_win
+        self.tab_widget = tab_widget
+        self.target_screen = screen
+        self._skip_close_hook = False
+
+        self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setStyleSheet("PopoutTabWindow { background:#020612; border:1px solid #1e3a5f; }")
+
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        hdr = QFrame()
+        hdr.setFixedHeight(30)
+        hdr.setStyleSheet("QFrame { background:#071022; border-bottom:1px solid #0ea5e9; }")
+        hlay = QHBoxLayout(hdr)
+        hlay.setContentsMargins(10, 2, 6, 2)
+        hlay.setSpacing(6)
+
+        self.lbl_screen = QLabel("")
+        self.lbl_screen.setStyleSheet(
+            "background:#0c4a6e; color:#e0f2fe; border:1px solid #38bdf8; "
+            "border-radius:3px; padding:1px 6px; font-size:10px; font-weight:bold;"
+        )
+        hlay.addWidget(self.lbl_screen)
+
+        self.lbl_title = QLabel("Portal")
+        self.lbl_title.setStyleSheet(
+            "color:#f1f5f9; font-size:11px; font-weight:bold; border:none; background:transparent;"
+        )
+        hlay.addWidget(self.lbl_title, 1)
+
+        self.btn_next_scr = QPushButton("↗ Next")
+        self.btn_next_scr.setStyleSheet(
+            "QPushButton { background:#0f172a; color:#38bdf8; border:1px solid #0088ff; "
+            "border-radius:3px; padding:2px 8px; font-size:10px; font-weight:bold; } "
+            "QPushButton:hover { background:#0088ff; color:#000000; }"
+        )
+        self.btn_next_scr.clicked.connect(lambda: self.browser_win._cycle_tab_screen(self.tab_widget))
+        hlay.addWidget(self.btn_next_scr)
+
+        self.btn_dock = QPushButton("↙ Dock")
+        self.btn_dock.setStyleSheet(
+            "QPushButton { background:#052e16; color:#34d399; border:1px solid #10b981; "
+            "border-radius:3px; padding:2px 8px; font-size:10px; font-weight:bold; } "
+            "QPushButton:hover { background:#10b981; color:#000000; }"
+        )
+        self.btn_dock.clicked.connect(lambda: self.browser_win._dock_tab(self.tab_widget))
+        hlay.addWidget(self.btn_dock)
+
+        self.btn_close = QPushButton("✕")
+        self.btn_close.setFixedWidth(26)
+        self.btn_close.setStyleSheet(
+            "QPushButton { background:#450a0a; color:#fca5a5; border:1px solid #ef4444; "
+            "border-radius:3px; padding:2px 4px; font-size:10px; font-weight:bold; } "
+            "QPushButton:hover { background:#ef4444; color:#000000; }"
+        )
+        self.btn_close.clicked.connect(lambda: self.browser_win._close_popout_tab(self.tab_widget))
+        hlay.addWidget(self.btn_close)
+
+        outer.addWidget(hdr)
+
+        self.body_lay = QVBoxLayout()
+        self.body_lay.setContentsMargins(0, 0, 0, 0)
+        self.body_lay.setSpacing(0)
+        outer.addLayout(self.body_lay, 1)
+
+    def snap_to_screen(self, screen, disp_num, has_other_ext):
+        self.target_screen = screen
+        geo = screen.availableGeometry()
+        out_name = screen.name() or f"Display-{disp_num}"
+        self.lbl_screen.setText(f"MON {disp_num} · {out_name}")
+        self.btn_next_scr.setVisible(has_other_ext)
+        self.setGeometry(geo)
+        if not self.isVisible():
+            self.show()
+        if self.windowHandle() is not None:
+            self.windowHandle().setScreen(screen)
+        self.setGeometry(geo)
+        self.raise_()
+        zoom = self.browser_win._compute_zoom_for_geometry(geo.width(), geo.height())
+        if hasattr(self.tab_widget, "view"):
+            self.tab_widget.view.setZoomFactor(zoom)
+            self.tab_widget.view.update()
+        QTimer.singleShot(80, lambda s=screen: self._reapply_geo(s))
+
+    def _reapply_geo(self, screen):
+        if self._skip_close_hook or not self.isVisible():
+            return
+        if screen not in QGuiApplication.screens():
+            return
+        geo = screen.availableGeometry()
+        if self.windowHandle() is not None:
+            self.windowHandle().setScreen(screen)
+        self.setGeometry(geo)
+
+    def closeEvent(self, event):
+        if self._skip_close_hook:
+            super().closeEvent(event)
+            return
+        event.ignore()
+        self.browser_win._dock_tab(self.tab_widget)
+
+
 class SovereignBrowser(QMainWindow):
     storjSyncCompleted = pyqtSignal(int, dict)
 
@@ -437,7 +596,7 @@ class SovereignBrowser(QMainWindow):
         self.on_login_page = True
 
         self.profile = QWebEngineProfile("iu_sovereign_profile", self)
-        self.profile.setHttpUserAgent("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+        self.profile.setHttpUserAgent("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36")
         storage_dir = os.path.expanduser("~/.local/share/iu_browser")
         cache_dir = os.path.expanduser("~/.cache/iu_browser")
         os.makedirs(storage_dir, exist_ok=True)
@@ -464,11 +623,18 @@ class SovereignBrowser(QMainWindow):
         settings.setAttribute(QWebEngineSettings.WebAttribute.LocalStorageEnabled, True)
         settings.setAttribute(QWebEngineSettings.WebAttribute.PlaybackRequiresUserGesture, False)
         settings.setAttribute(QWebEngineSettings.WebAttribute.FullScreenSupportEnabled, True)
+        plugins_attr = getattr(QWebEngineSettings.WebAttribute, "PluginsEnabled", None)
+        if plugins_attr is not None:
+            settings.setAttribute(plugins_attr, True)
+            try:
+                QWebEngineProfile.defaultProfile().settings().setAttribute(plugins_attr, True)
+            except Exception:
+                pass
         pdf_attr = getattr(QWebEngineSettings.WebAttribute, "PdfViewerEnabled", None)
         if pdf_attr is not None:
-            settings.setAttribute(pdf_attr, False)
+            settings.setAttribute(pdf_attr, True)
             try:
-                QWebEngineProfile.defaultProfile().settings().setAttribute(pdf_attr, False)
+                QWebEngineProfile.defaultProfile().settings().setAttribute(pdf_attr, True)
             except Exception:
                 pass
         settings.setAttribute(QWebEngineSettings.WebAttribute.AllowRunningInsecureContent, True)
@@ -627,6 +793,9 @@ class SovereignBrowser(QMainWindow):
         self._dl_hide_timer.timeout.connect(lambda: self.statusBar().hide())
 
         self._screen_idx = 0
+        self._popouts = {}
+        self._popout_titles = {}
+        self._hooked_screens = set()
         self._auto_zoom = 1.0
         app = QGuiApplication.instance()
         if app:
@@ -676,6 +845,356 @@ class SovereignBrowser(QMainWindow):
             if hasattr(w, "view"):
                 w.view.setZoomFactor(self._auto_zoom)
 
+    def _ordered_screens(self):
+        screens = list(QGuiApplication.screens())
+        if not screens:
+            return []
+        primary = QGuiApplication.primaryScreen() or screens[0]
+        others = [s for s in screens if s != primary]
+        others.sort(key=lambda s: (s.geometry().x(), s.geometry().y(), s.name()))
+        ordered = [primary] + others
+        for s in ordered:
+            sid = id(s)
+            if sid not in self._hooked_screens:
+                self._hooked_screens.add(sid)
+                try:
+                    s.availableGeometryChanged.connect(
+                        lambda _g: QTimer.singleShot(200, self._sync_all_screens)
+                    )
+                except Exception:
+                    pass
+        return ordered
+
+    def _pick_free_ext_screen(self, ext_screens):
+        occupied = {w.target_screen for w in self._popouts.values()}
+        for s in ext_screens:
+            if s not in occupied:
+                return s
+        return ext_screens[0]
+
+    def _refresh_popout_buttons(self):
+        screens = self._ordered_screens()
+        multi = len(screens) > 1
+        ext_screens = screens[1:]
+        for i in range(1, self.tabs.count()):
+            w = self.tabs.widget(i)
+            btn = getattr(w, "btn_popout", None)
+            if btn is not None:
+                btn.setVisible(multi)
+                if multi:
+                    target = self._pick_free_ext_screen(ext_screens)
+                    t_num = screens.index(target) + 1
+                    t_name = target.name() or f"Mon {t_num}"
+                    btn.setText(f"↗ {t_name}")
+                    btn.setToolTip(f"Pop this live tab out onto Monitor {t_num} ({t_name})")
+        for w, win in list(self._popouts.items()):
+            btn = getattr(w, "btn_popout", None)
+            if btn is None:
+                continue
+            if not multi:
+                btn.setVisible(False)
+                continue
+            btn.setVisible(True)
+            cur_scr = win.target_screen
+            if cur_scr in ext_screens and len(ext_screens) > 1:
+                cur_pos = ext_screens.index(cur_scr)
+                nxt_cycle = ext_screens[(cur_pos + 1) % len(ext_screens)]
+                win.btn_next_scr.setText(f"↗ {nxt_cycle.name() or 'Next'}")
+                if cur_pos < len(ext_screens) - 1:
+                    nxt = ext_screens[cur_pos + 1]
+                    n_num = screens.index(nxt) + 1
+                    btn.setText(f"↗ {nxt.name() or f'Mon {n_num}'}")
+                    btn.setToolTip(f"Move this live tab to Monitor {n_num} ({nxt.name()})")
+                else:
+                    btn.setText("↙ Dock")
+                    btn.setToolTip("Return this live tab to the primary laptop screen")
+            else:
+                btn.setText("↙ Dock")
+                btn.setToolTip("Return this live tab to the primary laptop screen")
+
+    def _popout_tab_to_screen(self, tab_widget, target_screen):
+        screens = self._ordered_screens()
+        if target_screen not in screens or len(screens) <= 1:
+            return
+        ext_screens = screens[1:]
+        disp_num = screens.index(target_screen) + 1
+
+        if tab_widget in self._popouts:
+            self._popouts[tab_widget].snap_to_screen(target_screen, disp_num, len(ext_screens) > 1)
+            self._refresh_popout_buttons()
+            return
+
+        idx = self.tabs.indexOf(tab_widget)
+        if idx <= 0:
+            return
+        title = self.tabs.tabText(idx) or "Portal"
+        self._popout_titles[tab_widget] = title
+        self.tabs.removeTab(idx)
+
+        win = PopoutTabWindow(self, tab_widget, target_screen)
+        win.lbl_title.setText(title)
+        win.setWindowTitle(title)
+        tab_widget.setParent(win)
+        win.body_lay.addWidget(tab_widget, 1)
+        tab_widget.show()
+        if hasattr(tab_widget, "view"):
+            tab_widget.view.show()
+        self._popouts[tab_widget] = win
+        win.snap_to_screen(target_screen, disp_num, len(ext_screens) > 1)
+        self._sync_chrome_visibility()
+        self._refresh_popout_buttons()
+
+    def _dock_tab(self, tab_widget):
+        win = self._popouts.pop(tab_widget, None)
+        title = self._popout_titles.pop(tab_widget, "Portal")
+        if win is not None:
+            win._skip_close_hook = True
+            win.body_lay.removeWidget(tab_widget)
+        if self.tabs.indexOf(tab_widget) == -1:
+            idx = self.tabs.addTab(tab_widget, title)
+            self.tabs.setCurrentIndex(idx)
+            tab_widget.show()
+            if hasattr(tab_widget, "view"):
+                tab_widget.view.setZoomFactor(getattr(self, "_auto_zoom", 1.0))
+                tab_widget.view.show()
+                tab_widget.view.update()
+        if win is not None:
+            win.close()
+            win.deleteLater()
+        self.tabs.tabBar().show()
+        self._sync_chrome_visibility()
+        self._refresh_popout_buttons()
+
+    def _toggle_tab_popout(self, tab_widget):
+        screens = self._ordered_screens()
+        ext_screens = screens[1:]
+        if not ext_screens:
+            return
+        if tab_widget in self._popouts:
+            cur_scr = self._popouts[tab_widget].target_screen
+            if cur_scr in ext_screens:
+                cur_pos = ext_screens.index(cur_scr)
+                if cur_pos < len(ext_screens) - 1:
+                    self._popout_tab_to_screen(tab_widget, ext_screens[cur_pos + 1])
+                    return
+            self._dock_tab(tab_widget)
+        else:
+            self._popout_tab_to_screen(tab_widget, self._pick_free_ext_screen(ext_screens))
+
+    def _cycle_tab_screen(self, tab_widget):
+        screens = self._ordered_screens()
+        ext_screens = screens[1:]
+        if len(ext_screens) < 2 or tab_widget not in self._popouts:
+            return
+        cur_scr = self._popouts[tab_widget].target_screen
+        cur_pos = ext_screens.index(cur_scr) if cur_scr in ext_screens else -1
+        nxt = ext_screens[(cur_pos + 1) % len(ext_screens)]
+        self._popout_tab_to_screen(tab_widget, nxt)
+
+    def _close_popout_tab(self, tab_widget):
+        win = self._popouts.pop(tab_widget, None)
+        self._popout_titles.pop(tab_widget, None)
+        if win is not None:
+            win._skip_close_hook = True
+            win.body_lay.removeWidget(tab_widget)
+            tab_widget.setParent(None)
+            win.close()
+            win.deleteLater()
+        if hasattr(tab_widget, "view"):
+            try:
+                tab_widget.view.stop()
+            except Exception:
+                pass
+        if hasattr(tab_widget, "page"):
+            try:
+                tab_widget.page.deleteLater()
+            except Exception:
+                pass
+        tab_widget.deleteLater()
+        self._sync_chrome_visibility()
+        self._refresh_popout_buttons()
+
+    def _close_all_popouts(self):
+        for w in list(self._popouts.keys()):
+            self._close_popout_tab(w)
+
+    def _load_chrome_handoff_hosts(self):
+        conf = "/etc/iu-os/chrome_handoff_hosts.conf"
+        try:
+            st = os.stat(conf)
+        except OSError:
+            return ()
+        cache = getattr(self, "_chrome_hosts_cache", None)
+        if cache and cache[0] == st.st_mtime:
+            return cache[1]
+        hosts = []
+        try:
+            with open(conf, encoding="utf-8") as f:
+                for ln in f:
+                    ln = ln.split("#", 1)[0].strip().lower().lstrip(".")
+                    if ln:
+                        hosts.append(ln)
+        except OSError:
+            return ()
+        res = tuple(hosts)
+        self._chrome_hosts_cache = (st.st_mtime, res)
+        return res
+
+    def _maybe_auto_handoff_chrome(self, tab_widget, qurl):
+        if self.on_login_page or getattr(tab_widget, "is_crm", False) or getattr(tab_widget, "_chrome_handed_off", False):
+            return
+        if qurl.scheme().lower() not in ("http", "https"):
+            return
+        host = qurl.host().lower()
+        if not host:
+            return
+        for pat in self._load_chrome_handoff_hosts():
+            if host == pat or host.endswith("." + pat):
+                self._open_tab_in_chrome(tab_widget, explicit_url=qurl)
+                return
+
+    def _open_tab_in_chrome(self, tab_widget, explicit_url=None):
+        if getattr(tab_widget, "is_crm", False) or getattr(tab_widget, "_chrome_handed_off", False):
+            return
+        chrome_bin = "/usr/bin/google-chrome-stable"
+        if not (os.path.isfile(chrome_bin) and os.access(chrome_bin, os.X_OK)):
+            return
+        qurl = explicit_url if explicit_url is not None else tab_widget.view.url()
+        if qurl.scheme().lower() not in ("http", "https") or not qurl.host():
+            return
+        screens = self._ordered_screens()
+        if not screens:
+            return
+        if tab_widget in self._popouts:
+            target_scr = self._popouts[tab_widget].target_screen
+        elif len(screens) > 1:
+            target_scr = self._pick_free_ext_screen(screens[1:])
+        else:
+            target_scr = screens[0]
+        geo = target_scr.availableGeometry()
+        profile_dir = os.path.expanduser("~/.local/share/iu_chrome_ext")
+        os.makedirs(profile_dir, exist_ok=True)
+
+        before_wids = set()
+        try:
+            out = subprocess.check_output(["wmctrl", "-l"], text=True, timeout=2)
+            for ln in out.splitlines():
+                parts = ln.split()
+                if parts:
+                    before_wids.add(parts[0].lower())
+        except Exception:
+            pass
+
+        env = {k: v for k, v in os.environ.items() if not k.startswith("QTWEBENGINE_")}
+        cmd = [
+            chrome_bin,
+            f"--user-data-dir={profile_dir}",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--disable-session-crashed-bubble",
+            "--password-store=basic",
+            f"--window-position={geo.x()},{geo.y()}",
+            f"--window-size={geo.width()},{geo.height()}",
+            f"--app={qurl.toString()}",
+        ]
+        try:
+            subprocess.Popen(
+                cmd,
+                env=env,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+        except Exception as e:
+            sys.stderr.write(f"[iu_browser] Chrome handoff failed: {e}\n")
+            return
+
+        tab_widget._chrome_handed_off = True
+        x, y, w, h = geo.x(), geo.y(), geo.width(), geo.height()
+
+        def _place():
+            deadline = time.time() + 10.0
+            while time.time() < deadline:
+                time.sleep(0.25)
+                try:
+                    out = subprocess.check_output(["wmctrl", "-lx"], text=True, timeout=2)
+                except Exception:
+                    continue
+                for ln in out.splitlines():
+                    parts = ln.split()
+                    if len(parts) < 3:
+                        continue
+                    wid = parts[0]
+                    if wid.lower() in before_wids:
+                        continue
+                    if "google-chrome" in parts[2].lower() or "chrome" in parts[2].lower():
+                        subprocess.run(
+                            ["wmctrl", "-i", "-r", wid, "-b", "remove,maximized_vert,maximized_horz"],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2,
+                        )
+                        subprocess.run(
+                            ["wmctrl", "-i", "-r", wid, "-e", f"0,{x},{y},{w},{h}"],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2,
+                        )
+                        time.sleep(0.15)
+                        try:
+                            subprocess.run(
+                                ["wmctrl", "-i", "-r", wid, "-b", "add,maximized_vert,maximized_horz"],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2,
+                            )
+                            # Re-assert after Chrome finishes mapping/restoring bounds (prevents y=12 behind tint2)
+                            for _delay in (0.5, 0.8):
+                                time.sleep(_delay)
+                                subprocess.run(
+                                    ["wmctrl", "-i", "-r", wid, "-b", "add,maximized_vert,maximized_horz"],
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2,
+                                )
+                        except Exception:
+                            pass
+                        return
+
+        threading.Thread(target=_place, daemon=True).start()
+
+        def _cleanup_qt_tab():
+            if tab_widget in self._popouts:
+                self._close_popout_tab(tab_widget)
+            else:
+                idx = self.tabs.indexOf(tab_widget)
+                if idx > 0:
+                    self._close_tab(idx)
+
+        QTimer.singleShot(150, _cleanup_qt_tab)
+
+    def _close_all_chrome_ext(self):
+        import signal
+        marker = f"--user-data-dir={os.path.expanduser('~/.local/share/iu_chrome_ext')}".encode("utf-8")
+        my_pid = os.getpid()
+        for entry in os.listdir("/proc"):
+            if not entry.isdigit():
+                continue
+            pid = int(entry)
+            if pid == my_pid:
+                continue
+            try:
+                with open(f"/proc/{pid}/cmdline", "rb") as f:
+                    raw = f.read()
+                if marker in raw and b"--type=" not in raw:
+                    os.kill(pid, signal.SIGTERM)
+            except (FileNotFoundError, PermissionError, ProcessLookupError):
+                continue
+
+    def _sync_all_screens(self):
+        self._fit_to_active_screen()
+        screens = self._ordered_screens()
+        ext_screens = screens[1:]
+        for w, win in list(self._popouts.items()):
+            if win.target_screen not in screens or len(screens) <= 1:
+                self._dock_tab(w)
+            else:
+                disp_num = screens.index(win.target_screen) + 1
+                win.snap_to_screen(win.target_screen, disp_num, len(ext_screens) > 1)
+        self._refresh_popout_buttons()
+
     def _fit_to_active_screen(self):
         sim = os.environ.get("IU_SIMULATE_RES", "").strip()
         if sim and "x" in sim:
@@ -689,10 +1208,13 @@ class SovereignBrowser(QMainWindow):
             self._apply_zoom_to_all_tabs()
             return
 
-        screens = QGuiApplication.screens()
+        screens = self._ordered_screens()
         if not screens:
             return
         self.btn_switch_screen.setVisible(len(screens) > 1)
+        self.btn_switch_screen.setToolTip(
+            "Move entire browser window to next screen (use ↗ button inside a tab to move just that tab)"
+        )
         if self._screen_idx >= len(screens):
             self._screen_idx = 0
         scr = screens[self._screen_idx]
@@ -702,15 +1224,16 @@ class SovereignBrowser(QMainWindow):
         self.setGeometry(geo)
         self._auto_zoom = self._compute_zoom_for_geometry(geo.width(), geo.height())
         self._apply_zoom_to_all_tabs()
+        self._refresh_popout_buttons()
 
     def _cycle_screen(self):
-        screens = QGuiApplication.screens()
+        screens = self._ordered_screens()
         if len(screens) > 1:
             self._screen_idx = (self._screen_idx + 1) % len(screens)
             self._fit_to_active_screen()
 
     def _on_screens_changed(self, *_args):
-        QTimer.singleShot(250, self._fit_to_active_screen)
+        QTimer.singleShot(250, self._sync_all_screens)
 
     def _on_cookie_added(self, cookie):
         try:
@@ -1141,6 +1664,8 @@ class SovereignBrowser(QMainWindow):
             if "/locked" not in cur:
                 for i in range(self.tabs.count() - 1, 0, -1):
                     self._close_tab(i)
+                self._close_all_popouts()
+                self._close_all_chrome_ext()
                 self.tabs.tabBar().hide()
                 self.btn_new_search.hide()
                 self.crm_tab.view.setUrl(QUrl(CRM_ORIGIN.rstrip("/") + "/locked"))
@@ -1175,15 +1700,22 @@ class SovereignBrowser(QMainWindow):
                 w = self.tabs.widget(i)
                 if getattr(w, "show_search_bar", False):
                     self._close_tab(i)
+            for w in list(self._popouts.keys()):
+                if getattr(w, "show_search_bar", False):
+                    self._close_popout_tab(w)
         self._sync_chrome_visibility()
 
-    def open_external_tab(self, show_search_bar=False):
+    def open_external_tab(self, url=None, show_search_bar=False):
         tab = SovereignTab(self.profile, self, is_crm=False, show_search_bar=show_search_bar)
         tab.view.setZoomFactor(getattr(self, "_auto_zoom", 1.0))
         idx = self.tabs.addTab(tab, "External Portal")
         self.tabs.setCurrentIndex(idx)
         self.tabs.tabBar().show()
+        self._refresh_popout_buttons()
         tab.view.titleChanged.connect(lambda t, w=tab: self._update_tab_title(w, t))
+        tab.view.urlChanged.connect(lambda u, w=tab: self._maybe_auto_handoff_chrome(w, u))
+        if url:
+            tab.view.setUrl(QUrl(url) if isinstance(url, str) else url)
         return tab.page
 
     def open_search_tab(self):
@@ -1193,14 +1725,26 @@ class SovereignBrowser(QMainWindow):
         idx = self.tabs.addTab(tab, "Web Search")
         self.tabs.setCurrentIndex(idx)
         self.tabs.tabBar().show()
+        self._refresh_popout_buttons()
         tab.view.titleChanged.connect(lambda t, w=tab: self._update_tab_title(w, t))
         tab.view.setUrl(QUrl("https://www.google.com"))
         tab.url_bar.setFocus()
 
+    def closeEvent(self, event):
+        self._close_all_popouts()
+        self._close_all_chrome_ext()
+        super().closeEvent(event)
+
     def _update_tab_title(self, tab_widget, title):
+        clean = (title or "Portal").replace(CRM_HOST, "CorePoint")[:24]
+        if tab_widget in self._popouts:
+            self._popout_titles[tab_widget] = clean
+            win = self._popouts[tab_widget]
+            win.lbl_title.setText(clean)
+            win.setWindowTitle(clean)
+            return
         idx = self.tabs.indexOf(tab_widget)
         if idx > 0:
-            clean = (title or "Portal").replace(CRM_HOST, "CorePoint")[:24]
             self.tabs.setTabText(idx, clean)
 
     def _close_tab(self, idx):

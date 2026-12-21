@@ -566,7 +566,7 @@
             <div style="display:flex; align-items:center; gap:6px; min-width:0; flex:1;">
               <span class="iu-gw-allowed-pill" style="display:inline-block; padding:1.5px 6px; border-radius:4px; font-size:9px; font-weight:900; letter-spacing:0.5px; background:rgba(16,185,129,0.22); color:#10b981; border:1px solid #10b981; flex-shrink:0;">ON</span>
               <div style="min-width:0; flex:1;">
-                <div class="iu-gw-label-text" style="font-size:11.5px; font-weight:700; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="{{ gw.label }}">{{ gw.label }}</div>
+                <div class="iu-gw-label-text" style="font-size:11.5px; font-weight:700; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="{{ gw.label }}">{% if gw.key == 'gw_outlook' %}<span style="color:#ff1a4a;font-weight:900;">I-</span><span style="color:#f8fafc;">mail</span><span style="color:#ff1a4a;font-weight:900;">-U</span>{% else %}{{ gw.label }}{% endif %}</div>
                 <div class="iu-gw-url-text" style="font-size:9.5px; color:#64748b; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="{{ gw.url }}">{{ gw.url }}</div>
               </div>
             </div>
@@ -577,6 +577,84 @@
             </div>
           </div>
           {% endfor %}
+        </div>
+
+        <!-- i - mail - u: PER-ROLE / PER-USER MAILBOX MATRIX & FERNET VAULT -->
+        <div id="iuMailMatrixSection" style="margin-top:14px; padding-top:14px; border-top:1px dashed rgba(0,136,255,0.4);">
+          <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
+            <div>
+              <div style="font-family:'Orbitron', sans-serif; font-size:11px; font-weight:900; color:#38bdf8; letter-spacing:0.7px;">
+                ✉ <span style="color:#ff1a4a;font-weight:900;">I-</span><span style="color:#f8fafc;">mail</span><span style="color:#ff1a4a;font-weight:900;">-U</span> &middot; PER-ROLE / PER-USER MAILBOX ASSIGNMENT (<span id="iuMailTargetLabel">ROLE</span>)
+              </div>
+              <div id="iuMailInheritNote" style="font-size:10px; color:#94a3b8; margin-top:2px;">Loading mailbox registry...</div>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; align-items:center; gap:5px;">
+              <label id="iuMailOverrideWrap" style="display:none; align-items:center; gap:4px; font-size:10px; color:#fbbf24; font-weight:800; padding:3px 7px; border:1px solid rgba(245,158,11,0.4); border-radius:4px; cursor:pointer; margin:0;">
+                <input type="checkbox" id="iuMailOverrideCb" style="width:auto; margin:0; accent-color:#fbbf24;" onchange="iuMailToggleOverride()" />
+                Custom User Override
+              </label>
+              <button type="button" onclick="iuMailBulkSelect('CPS')" style="padding:4px 8px; font-size:9.5px; font-weight:900; border-radius:4px; cursor:pointer; background:rgba(0,136,255,0.16); color:#38bdf8; border:1px solid #0088ff;">ALL CPS</button>
+              <button type="button" onclick="iuMailBulkSelect('CWS')" style="padding:4px 8px; font-size:9.5px; font-weight:900; border-radius:4px; cursor:pointer; background:rgba(16,185,129,0.16); color:#10b981; border:1px solid #10b981;">ALL CWS</button>
+              <button type="button" onclick="iuMailBulkSelect('NONE')" style="padding:4px 8px; font-size:9.5px; font-weight:900; border-radius:4px; cursor:pointer; background:rgba(239,68,68,0.16); color:#f87171; border:1px solid #ef4444;">CLEAR</button>
+              <button type="button" onclick="iuMailSaveTarget()" style="padding:5px 11px; font-size:10px; font-weight:900; border-radius:5px; cursor:pointer; background:#0088ff; color:#000; border:none;">💾 SAVE MAILBOXES</button>
+            </div>
+          </div>
+
+          <div id="iuMailHealthStrip" style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:10px; font-size:10px;"></div>
+
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:10px;">
+            <div style="background:#01040c; border:1px solid rgba(0,136,255,0.32); border-radius:7px; padding:9px;">
+              <div style="font-size:10px; font-weight:900; color:#38bdf8; letter-spacing:0.5px; margin-bottom:6px;">@corepointsa.co.za (CPS)</div>
+              <div id="iuMailAssignCPS" style="display:flex; flex-direction:column; gap:4px; max-height:280px; overflow-y:auto;"></div>
+            </div>
+            <div style="background:#01040c; border:1px solid rgba(16,185,129,0.32); border-radius:7px; padding:9px;">
+              <div style="font-size:10px; font-weight:900; color:#10b981; letter-spacing:0.5px; margin-bottom:6px;">@clearwaysa.co.za (CWS)</div>
+              <div id="iuMailAssignCWS" style="display:flex; flex-direction:column; gap:4px; max-height:280px; overflow-y:auto;"></div>
+            </div>
+          </div>
+          <div id="iuMailAssignFeedback" style="font-size:11px; font-weight:800; margin-top:6px; display:none;"></div>
+
+          <div style="font-size:10px; color:#64748b; margin-top:6px;">
+            Note: Active CWS logins are <strong style="color:#cbd5e1;">leethan.admin.cw01</strong>, <strong style="color:#cbd5e1;">fadia.admin.cw03</strong>, and <strong style="color:#cbd5e1;">taryn.admin.cw02</strong> (older duplicates <code>leethan_cws</code> / <code>tarryn_cws</code> remain unmapped unless assigned above).
+          </div>
+
+          <!-- COLLAPSIBLE CREDENTIAL VAULT & SIGNATURES -->
+          <details id="iuMailVaultDetails" style="margin-top:10px; background:#01040c; border:1px solid rgba(194,120,71,0.35); border-radius:7px; padding:8px 10px;">
+            <summary style="cursor:pointer; font-size:10.5px; font-weight:900; color:var(--iu-bronze); letter-spacing:0.5px;">
+              🔐 MAILBOX CREDENTIAL VAULT, SINGLE-IMAP TEST &amp; SIGNATURES (cp75.domains.co.za &middot; 993/465)
+            </summary>
+
+            <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin:10px 0 8px; padding:7px 9px; background:#020612; border:1px solid rgba(148,163,184,0.2); border-radius:6px;">
+              <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+                <input type="text" id="iuMbAddEmail" placeholder="name@corepointsa.co.za" style="width:205px; padding:4px 7px; font-size:11px; background:#01040c; color:#fff; border:1px solid rgba(0,136,255,0.4); border-radius:4px;" />
+                <input type="text" id="iuMbAddName" placeholder="Display Name" style="width:140px; padding:4px 7px; font-size:11px; background:#01040c; color:#fff; border:1px solid rgba(0,136,255,0.4); border-radius:4px;" />
+                <input type="password" id="iuMbAddPw" placeholder="Password (optional)" autocomplete="new-password" style="width:145px; padding:4px 7px; font-size:11px; background:#01040c; color:#fff; border:1px solid rgba(245,158,11,0.4); border-radius:4px;" />
+                <label style="display:inline-flex; align-items:center; gap:4px; font-size:10px; color:#94a3b8; margin:0; cursor:pointer;"><input type="checkbox" id="iuMbAddShared" style="width:auto; margin:0;" />Shared</label>
+                <button type="button" onclick="iuMailAddMailbox()" style="padding:4px 9px; font-size:10px; font-weight:900; border-radius:4px; cursor:pointer; background:#10b981; color:#000; border:none;">➕ ADD MAILBOX</button>
+              </div>
+              <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; font-size:10px; color:#cbd5e1;">
+                <label style="display:inline-flex; align-items:center; gap:4px; margin:0; cursor:pointer;"><input type="checkbox" id="iuMailPolAllowlist" style="width:auto; margin:0;" onchange="iuMailSavePolicy()" />Enforce Allowlist</label>
+                <label style="display:inline-flex; align-items:center; gap:4px; margin:0; cursor:pointer;"><input type="checkbox" id="iuMailPolBlockManual" style="width:auto; margin:0;" onchange="iuMailSavePolicy()" />Block Manual Login</label>
+              </div>
+            </div>
+
+            <div id="iuMailVaultList" style="display:flex; flex-direction:column; gap:5px; max-height:360px; overflow-y:auto;"></div>
+          </details>
+
+          <!-- SIGNATURE EDITOR MODAL -->
+          <div id="iuMailSigModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.78); z-index:9999; align-items:center; justify-content:center;">
+            <div style="width:min(560px, 94vw); background:#071022; border:1px solid #0088ff; border-radius:10px; padding:18px; box-shadow:0 0 30px rgba(0,136,255,0.28);">
+              <div style="font-size:12px; font-weight:900; color:#38bdf8; margin-bottom:10px;">Signature &amp; Display Name — <span id="iuSigEmailLbl"></span></div>
+              <label style="font-size:10.5px; color:#94a3b8; font-weight:700;">Display Name</label>
+              <input type="text" id="iuSigDisplayName" style="width:100%; margin:3px 0 10px; padding:6px 9px; font-size:12px; background:#01040c; color:#fff; border:1px solid rgba(0,136,255,0.45); border-radius:5px;" />
+              <label style="font-size:10.5px; color:#94a3b8; font-weight:700;">HTML Signature (optional)</label>
+              <textarea id="iuSigHtml" rows="7" placeholder="<div><strong>Name</strong><br>Tel: +27 ...</div>" style="width:100%; margin:3px 0 12px; padding:7px 9px; font-size:11.5px; font-family:monospace; background:#01040c; color:#e2e8f0; border:1px solid rgba(0,136,255,0.45); border-radius:5px;"></textarea>
+              <div style="display:flex; justify-content:flex-end; gap:8px;">
+                <button type="button" onclick="document.getElementById('iuMailSigModal').style.display='none'" style="padding:6px 12px; font-size:11px; border-radius:5px; cursor:pointer; background:#0f172a; color:#cbd5e1; border:1px solid #334155;">Cancel</button>
+                <button type="button" onclick="iuMailSaveSig()" style="padding:6px 14px; font-size:11px; font-weight:900; border-radius:5px; cursor:pointer; background:#10b981; color:#000; border:none;">💾 Save Signature</button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -1686,6 +1764,323 @@
   } else {
     initGatewayCustomizer();
   }
+})();
+</script>
+
+
+<script>
+(function() {
+  let _iuMailState = { mailboxes: [], target: {}, policy: {}, health: {} };
+  let _iuSigEditingEmail = '';
+
+  function iuEsc(s) {
+    return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  }
+
+  function iuMailCurrentScopeTarget() {
+    const scope = (document.querySelector('input[name="customScope"]:checked')?.value || 'ROLE').toUpperCase();
+    let target = '';
+    if (scope === 'ROLE') target = document.getElementById('customRoleTarget')?.value || '';
+    else if (scope === 'USER') target = document.getElementById('customUserTarget')?.value || '';
+    else target = document.getElementById('customCampaignTarget')?.value || '';
+    return { scope, target };
+  }
+
+  function iuMailBadgeHtml(st) {
+    const map = {
+      'OK': ['#10b981', 'rgba(16,185,129,0.18)'],
+      'AUTH_FAIL': ['#f87171', 'rgba(239,68,68,0.18)'],
+      'CONN_ERR': ['#f87171', 'rgba(239,68,68,0.18)'],
+      'PENDING': ['#38bdf8', 'rgba(56,189,248,0.16)'],
+      'UNSET': ['#fbbf24', 'rgba(245,158,11,0.16)']
+    };
+    const c = map[st] || ['#94a3b8', 'rgba(148,163,184,0.15)'];
+    return `<span style="padding:1px 5px;border-radius:4px;font-size:8.5px;font-weight:900;color:${c[0]};background:${c[1]};border:1px solid ${c[0]};">${iuEsc(st || 'UNSET')}</span>`;
+  }
+
+  function iuMailFeedback(msg, ok) {
+    const el = document.getElementById('iuMailAssignFeedback');
+    if (!el) return;
+    el.textContent = msg;
+    el.style.color = ok ? '#10b981' : '#f87171';
+    el.style.display = 'block';
+    clearTimeout(el._t);
+    el._t = setTimeout(() => { el.style.display = 'none'; }, 5500);
+  }
+
+  function iuMailRender() {
+    const { scope, target } = iuMailCurrentScopeTarget();
+    const tInfo = _iuMailState.target || {};
+    const mbs = _iuMailState.mailboxes || [];
+    const lbl = document.getElementById('iuMailTargetLabel');
+    if (lbl) lbl.textContent = `${scope}: ${target || '-'}`;
+
+    const owWrap = document.getElementById('iuMailOverrideWrap');
+    const owCb = document.getElementById('iuMailOverrideCb');
+    if (owWrap && owCb) {
+      owWrap.style.display = (scope === 'USER') ? 'inline-flex' : 'none';
+      owCb.checked = !!tInfo.override;
+    }
+
+    const activeSet = new Set((scope === 'USER' && !tInfo.override) ? (tInfo.inherited_mailboxes || []) : (tInfo.mailboxes || []));
+    const activePrim = (scope === 'USER' && !tInfo.override) ? (tInfo.inherited_primary || '') : (tInfo.primary || '');
+
+    const noteEl = document.getElementById('iuMailInheritNote');
+    if (noteEl) {
+      if (scope === 'USER' && !tInfo.override) {
+        noteEl.textContent = tInfo.inherited_from && tInfo.inherited_from !== 'NONE'
+          ? `Inheriting ${activeSet.size} mailbox(es) from ${tInfo.inherited_from} (check any box to create a custom user override)`
+          : 'No mailboxes assigned or inherited yet.';
+      } else {
+        noteEl.textContent = `${activeSet.size} mailbox(es) assigned to ${scope}:${target}` + (activePrim ? ` · Primary: ${activePrim}` : '');
+      }
+    }
+
+    const h = _iuMailState.health || {};
+    const hs = document.getElementById('iuMailHealthStrip');
+    if (hs) {
+      const chip = (txt, ok) => `<span style="padding:2px 7px;border-radius:4px;font-weight:800;border:1px solid ${ok ? '#10b981' : '#f59e0b'};color:${ok ? '#10b981' : '#fbbf24'};background:${ok ? 'rgba(16,185,129,0.12)' : 'rgba(245,158,11,0.12)'};">${iuEsc(txt)}</span>`;
+      const readyPw = mbs.filter(x => x.has_password).length;
+      hs.innerHTML =
+        chip(`Vault Key: ${h.vault_key_present ? 'OK' : 'MISSING'}`, !!h.vault_key_present) +
+        chip(`Bridge IPC: ${h.bridge_dir_writable ? 'OK' : 'CHECK'}`, !!h.bridge_dir_writable) +
+        chip(`SnappyMail Plugin: ${h.plugin_installed ? 'ACTIVE' : 'PENDING STEP 2'}`, !!h.plugin_installed) +
+        chip(`Passwords Saved: ${readyPw}/${mbs.length}`, readyPw === mbs.length && mbs.length > 0);
+    }
+
+    const pol = _iuMailState.policy || {};
+    const pA = document.getElementById('iuMailPolAllowlist');
+    const pB = document.getElementById('iuMailPolBlockManual');
+    if (pA) pA.checked = pol.enforce_allowlist !== false;
+    if (pB) pB.checked = pol.block_manual_login !== false;
+
+    const renderAssignCol = (brand, elId) => {
+      const box = document.getElementById(elId);
+      if (!box) return;
+      const list = mbs.filter(m => m.brand === brand);
+      box.innerHTML = list.map(m => {
+        const chk = activeSet.has(m.email) ? 'checked' : '';
+        const pchk = (activePrim === m.email) ? 'checked' : '';
+        const shared = m.is_shared ? `<span style="font-size:8px;padding:1px 4px;border-radius:3px;background:rgba(148,163,184,0.18);color:#cbd5e1;">SHARED</span>` : '';
+        return `<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 6px;border-radius:5px;background:#020612;border:1px solid ${chk ? 'rgba(56,189,248,0.45)' : 'rgba(30,41,59,0.85)'};">
+          <label style="display:flex;align-items:center;gap:6px;min-width:0;flex:1;margin:0;cursor:pointer;font-size:10.5px;color:#e2e8f0;">
+            <input type="checkbox" class="iu-mb-cb" data-mb-brand="${iuEsc(brand)}" data-mb-email="${iuEsc(m.email)}" ${chk} onchange="iuMailOnCheck(this)" style="width:auto;margin:0;accent-color:#38bdf8;" />
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${iuEsc(m.display_name)}">${iuEsc(m.email)}</span>
+            ${shared}
+          </label>
+          <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
+            ${iuMailBadgeHtml(m.last_probe_status)}
+            <label title="Primary mailbox" style="display:inline-flex;align-items:center;gap:2px;font-size:9px;color:#94a3b8;margin:0;cursor:pointer;">
+              <input type="radio" name="iuMbPrimary" value="${iuEsc(m.email)}" ${pchk} style="width:auto;margin:0;accent-color:#fbbf24;" />1st
+            </label>
+          </div>
+        </div>`;
+      }).join('') || '<div style="font-size:10px;color:#64748b;">No mailboxes in this domain.</div>';
+    };
+    renderAssignCol('CPS', 'iuMailAssignCPS');
+    renderAssignCol('CWS', 'iuMailAssignCWS');
+
+    const vList = document.getElementById('iuMailVaultList');
+    if (vList) {
+      vList.innerHTML = mbs.map(m => {
+        const bCol = m.brand === 'CPS' ? '#38bdf8' : '#10b981';
+        const pwPh = m.has_password ? '•••••• (saved — enter to rotate)' : 'Enter mailbox password';
+        const idSafe = encodeURIComponent(m.email);
+        const asgTxt = (m.assigned_to || []).length ? `${m.assigned_to.length} assigned` : 'unassigned';
+        return `<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;padding:5px 7px;background:#020612;border:1px solid rgba(30,41,59,0.95);border-radius:5px;">
+          <div style="min-width:225px;flex:1;">
+            <div style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:800;color:#e2e8f0;">
+              <span style="font-size:8.5px;padding:1px 5px;border-radius:3px;color:${bCol};border:1px solid ${bCol};">${iuEsc(m.brand)}</span>
+              <span>${iuEsc(m.email)}</span>
+              ${iuMailBadgeHtml(m.last_probe_status)}
+            </div>
+            <div style="font-size:9.5px;color:#64748b;margin-top:2px;">${iuEsc(m.display_name)} &middot; ${iuEsc(asgTxt)} &middot; ${iuEsc(m.last_probe_msg || '')} ${m.last_probe_at ? '(' + iuEsc(m.last_probe_at) + ')' : ''}</div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:4px;">
+            <input type="password" autocomplete="new-password" id="iuPwInput_${idSafe}" placeholder="${iuEsc(pwPh)}" style="width:190px;padding:3px 6px;font-size:10.5px;background:#01040c;color:#fff;border:1px solid rgba(245,158,11,0.35);border-radius:4px;" />
+            <button type="button" onclick="iuMailSetPw('${iuEsc(m.email)}')" style="padding:3px 7px;font-size:9.5px;font-weight:900;border-radius:4px;cursor:pointer;background:#f59e0b;color:#000;border:none;">Set PW</button>
+            <button type="button" onclick="iuMailTestImap('${iuEsc(m.email)}', this)" style="padding:3px 7px;font-size:9.5px;font-weight:900;border-radius:4px;cursor:pointer;background:#0f172a;color:#38bdf8;border:1px solid #0088ff;">Test IMAP</button>
+            <button type="button" onclick="iuMailOpenSig('${iuEsc(m.email)}')" style="padding:3px 7px;font-size:9.5px;font-weight:800;border-radius:4px;cursor:pointer;background:#0f172a;color:#cbd5e1;border:1px solid #334155;">Sig</button>
+            <button type="button" onclick="iuMailDeleteMailbox('${iuEsc(m.email)}')" style="padding:3px 6px;font-size:9.5px;border-radius:4px;cursor:pointer;background:#1f070c;color:#f87171;border:1px solid rgba(239,68,68,0.4);">🗑</button>
+          </div>
+        </div>`;
+      }).join('');
+    }
+  }
+
+  window.iuMailLoadState = async function() {
+    const { scope, target } = iuMailCurrentScopeTarget();
+    try {
+      const res = await fetch(`/api/v1/root/mail/state?scope=${encodeURIComponent(scope)}&target=${encodeURIComponent(target)}`, { credentials: 'same-origin', cache: 'no-store' });
+      if (!res.ok) return;
+      const d = await res.json();
+      if (!d.success) return;
+      _iuMailState = { mailboxes: d.mailboxes || [], target: d.target_assignment || {}, policy: d.policy || {}, health: d.health || {} };
+      iuMailRender();
+    } catch (e) { console.warn('iuMailLoadState error:', e); }
+  };
+
+  window.iuMailOnCheck = function(cb) {
+    const ow = document.getElementById('iuMailOverrideCb');
+    if (ow && document.getElementById('iuMailOverrideWrap')?.style.display !== 'none') {
+      ow.checked = true;
+    }
+    const selPrim = document.querySelector('input[name="iuMbPrimary"]:checked');
+    if (cb.checked && !selPrim) {
+      const r = cb.closest('div')?.querySelector('input[name="iuMbPrimary"]');
+      if (r) r.checked = true;
+    }
+  };
+
+  window.iuMailToggleOverride = function() {
+    if (!document.getElementById('iuMailOverrideCb')?.checked) {
+      _iuMailState.target.override = false;
+      iuMailRender();
+    } else {
+      _iuMailState.target.override = true;
+    }
+  };
+
+  window.iuMailBulkSelect = function(mode) {
+    const ow = document.getElementById('iuMailOverrideCb');
+    if (ow && document.getElementById('iuMailOverrideWrap')?.style.display !== 'none') ow.checked = true;
+    document.querySelectorAll('.iu-mb-cb').forEach(cb => {
+      if (mode === 'NONE') cb.checked = false;
+      else if (cb.getAttribute('data-mb-brand') === mode) cb.checked = true;
+    });
+  };
+
+  window.iuMailSaveTarget = async function() {
+    const { scope, target } = iuMailCurrentScopeTarget();
+    const override = (scope !== 'USER') ? true : !!document.getElementById('iuMailOverrideCb')?.checked;
+    const mailboxes = Array.from(document.querySelectorAll('.iu-mb-cb:checked')).map(cb => cb.getAttribute('data-mb-email'));
+    const primary = document.querySelector('input[name="iuMbPrimary"]:checked')?.value || (mailboxes[0] || '');
+    const res = await fetch('/api/v1/root/mail/assign', {
+      method: 'POST', credentials: 'same-origin', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ scope, target, override, mailboxes, primary })
+    });
+    const d = await res.json();
+    iuMailFeedback(d.message || d.error || 'Done', !!d.success);
+    if (d.success) window.iuMailLoadState();
+  };
+
+  window.iuMailSetPw = async function(email) {
+    const inp = document.getElementById('iuPwInput_' + encodeURIComponent(email));
+    const pw = (inp?.value || '');
+    if (!pw) { alert('Enter a password first.'); return; }
+    const res = await fetch('/api/v1/root/mail/mailbox/set-password', {
+      method: 'POST', credentials: 'same-origin', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ email, password: pw })
+    });
+    const d = await res.json();
+    if (inp) inp.value = '';
+    iuMailFeedback(d.message || d.error || 'Done', !!d.success);
+    if (d.success) window.iuMailLoadState();
+  };
+
+  window.iuMailTestImap = async function(email, btn) {
+    const oldTxt = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = '...'; }
+    try {
+      const res = await fetch('/api/v1/root/mail/mailbox/test-imap', {
+        method: 'POST', credentials: 'same-origin', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ email })
+      });
+      const d = await res.json();
+      const extra = (d.folders && d.folders.length) ? ` Folders: ${d.folders.slice(0, 6).join(', ')}` : '';
+      iuMailFeedback(`${email}: ${d.message || d.error || d.status}${extra}`, !!d.success);
+      window.iuMailLoadState();
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = oldTxt || 'Test IMAP'; }
+    }
+  };
+
+  window.iuMailAddMailbox = async function() {
+    const email = (document.getElementById('iuMbAddEmail')?.value || '').trim();
+    const display_name = (document.getElementById('iuMbAddName')?.value || '').trim();
+    const password = document.getElementById('iuMbAddPw')?.value || '';
+    const is_shared = !!document.getElementById('iuMbAddShared')?.checked;
+    if (!email) { alert('Enter an email address.'); return; }
+    const res = await fetch('/api/v1/root/mail/mailbox/manage', {
+      method: 'POST', credentials: 'same-origin', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ action: 'add', email, display_name, password, is_shared })
+    });
+    const d = await res.json();
+    iuMailFeedback(d.message || d.error || 'Done', !!d.success);
+    if (d.success) {
+      ['iuMbAddEmail','iuMbAddName','iuMbAddPw'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+      window.iuMailLoadState();
+    }
+  };
+
+  window.iuMailDeleteMailbox = async function(email) {
+    if (!confirm(`Remove ${email} from the vault and all user assignments?`)) return;
+    const res = await fetch('/api/v1/root/mail/mailbox/manage', {
+      method: 'POST', credentials: 'same-origin', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ action: 'delete', email })
+    });
+    const d = await res.json();
+    iuMailFeedback(d.message || d.error || 'Done', !!d.success);
+    if (d.success) window.iuMailLoadState();
+  };
+
+  window.iuMailOpenSig = function(email) {
+    const m = (_iuMailState.mailboxes || []).find(x => x.email === email);
+    if (!m) return;
+    _iuSigEditingEmail = email;
+    document.getElementById('iuSigEmailLbl').textContent = email;
+    document.getElementById('iuSigDisplayName').value = m.display_name || '';
+    document.getElementById('iuSigHtml').value = m.signature_html || '';
+    document.getElementById('iuMailSigModal').style.display = 'flex';
+  };
+
+  window.iuMailSaveSig = async function() {
+    if (!_iuSigEditingEmail) return;
+    const res = await fetch('/api/v1/root/mail/mailbox/manage', {
+      method: 'POST', credentials: 'same-origin', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        action: 'update_meta',
+        email: _iuSigEditingEmail,
+        display_name: document.getElementById('iuSigDisplayName').value,
+        signature_html: document.getElementById('iuSigHtml').value
+      })
+    });
+    const d = await res.json();
+    document.getElementById('iuMailSigModal').style.display = 'none';
+    iuMailFeedback(d.message || d.error || 'Done', !!d.success);
+    if (d.success) window.iuMailLoadState();
+  };
+
+  window.iuMailSavePolicy = async function() {
+    const res = await fetch('/api/v1/root/mail/policy', {
+      method: 'POST', credentials: 'same-origin', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        enforce_allowlist: !!document.getElementById('iuMailPolAllowlist')?.checked,
+        block_manual_login: !!document.getElementById('iuMailPolBlockManual')?.checked
+      })
+    });
+    const d = await res.json();
+    iuMailFeedback(d.message || d.error || 'Policy saved', !!d.success);
+  };
+
+  function bindMailMatrix() {
+    ['customRoleTarget','customUserTarget','customCampaignTarget'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el && !el.dataset.iuMailBound) {
+        el.dataset.iuMailBound = '1';
+        el.addEventListener('change', window.iuMailLoadState);
+      }
+    });
+    document.querySelectorAll('input[name="customScope"]').forEach(r => {
+      if (!r.dataset.iuMailBound) {
+        r.dataset.iuMailBound = '1';
+        r.addEventListener('change', () => setTimeout(window.iuMailLoadState, 40));
+      }
+    });
+    window.iuMailLoadState();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindMailMatrix);
+  else bindMailMatrix();
 })();
 </script>
 
