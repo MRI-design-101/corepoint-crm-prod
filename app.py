@@ -48,7 +48,7 @@ from iu_vault_wopi import iu_vault_bp
 app.register_blueprint(iu_vault_bp)
 
 app.jinja_env.globals["getattr"] = getattr
-app.secret_key = os.environ.get("FLASK_SECRET_KEY", "ec6a40c209a5e0c8b4af5efca6fe9630950e09b15364e9dcd03430cf54f4c983")
+app.secret_key = os.environ["FLASK_SECRET_KEY"]
 app.config["SECRET_KEY"] = app.secret_key
 app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get(
     "DATABASE_URL", "sqlite:///corepoint_system_b.db"
@@ -337,10 +337,28 @@ def inject_globals() -> dict[str, Any]:
 
 
 def get_real_client_ip() -> str:
+    real_ip = (request.headers.get("X-Real-IP") or "").strip()
+    if real_ip:
+        return real_ip
     xff = request.headers.get("X-Forwarded-For")
     if xff:
-        return xff.split(",")[0].strip()
-    return request.headers.get("X-Real-IP") or request.remote_addr or "127.0.0.1"
+        return xff.split(",")[-1].strip()
+    return request.remote_addr or "127.0.0.1"
+
+
+def _norm_req_path(raw: str) -> str:
+    import posixpath
+    from urllib.parse import unquote
+    val = raw or ""
+    for _ in range(3):
+        nxt = unquote(val)
+        if nxt == val:
+            break
+        val = nxt
+    val = val.replace("\\", "/")
+    if not val.startswith("/"):
+        val = "/" + val
+    return posixpath.normpath(val).lower()
 
 
 def is_tailscale_or_local(ip: str) -> bool:
@@ -389,6 +407,14 @@ def enforce_session_and_lock() -> Any:
                 db.session.commit()
             abort(404)
     open_routes = {"login", "force_password_change", "static", "ingest_telemetry", "locked_screen", "health_check", "api_maintenance_state", "api_password_reset_request", "station_onboarding", "onboarding", "iu_vault_bp.api_vault_upload", "iu_vault_bp.api_vault_stubs", "iu_vault_bp.api_vault_request", "iu_vault_bp.api_vault_status", "iu_vault_bp.wopi_check_file_info", "iu_vault_bp.wopi_file_contents", "iu_vault_bp.vault_studio_view", "iu_window_bp.api_fleet_window_status", "iu_window_bp.api_fleet_overtime_request", "api_allowed_urls_json"}
+    norm_req_path = _norm_req_path(request.path)
+    if norm_req_path.startswith("/static/media/client_documents"):
+        doc_u = get_current_user()
+        if not doc_u or not doc_u.is_active:
+            return redirect(url_for("login"))
+        if doc_u.role != "ROOT" and (cfg.get("system_locked") == "1" or cfg.get("system_maintenance_locked") == "1"):
+            return redirect(url_for("locked_screen"))
+
     if not request.endpoint or request.endpoint in open_routes:
         return None
 
@@ -415,6 +441,15 @@ def enforce_session_and_lock() -> Any:
                 if u_ip and cfg.get(f"host_ip_{h_key}") == u_ip:
                     return redirect(url_for("locked_screen"))
     return None
+
+
+@app.after_request
+def _secure_client_doc_headers(resp: Any) -> Any:
+    if _norm_req_path(request.path).startswith("/static/media/client_documents"):
+        resp.headers["Cache-Control"] = "private, no-store, max-age=0"
+        resp.headers["Pragma"] = "no-cache"
+        resp.headers["X-Content-Type-Options"] = "nosniff"
+    return resp
 
 
 def require_role(*roles: str) -> Callable:
@@ -4306,11 +4341,8 @@ def api_root_toggle() -> Any:
 
     norm_val = "1" if str(val).lower() in ("1", "true", "yes", "on") else ("0" if str(val).lower() in ("0", "false", "no", "off") else str(val))
     SystemConfig.set_val(key, norm_val)
-    if key in ("system_maintenance_locked", "system_locked"):
-        SystemConfig.set_val("system_maintenance_locked", norm_val)
-        SystemConfig.set_val("system_locked", norm_val)
-    db.session.commit()
     log_audit(get_current_user().id, "ROOT", "TOGGLE_FEATURE", details=f"Root toggled {key} -> {norm_val}")
+    db.session.commit()
     return jsonify({"success": True, "key": key, "value": norm_val})
 
 
@@ -5328,29 +5360,54 @@ def api_password_reset_list() -> Any:
 @app.route("/api/password_reset/<int:rid>/resolve", methods=["POST"])
 @require_role("HR", "HR_DESK", "DIRECTORS", "ROOT")
 def api_password_reset_resolve(rid: int) -> Any:
+    import secrets
     from sqlalchemy import text
+    RST_ALPHABET = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
     user = get_current_user()
     reviewer = getattr(user, "full_name", user.username)
 
     row = db.session.execute(text("SELECT username FROM password_reset_requests WHERE id = :rid"), {"rid": rid}).fetchone()
-    target_uname = row[0] if row else ""
-    target_user = User.query.filter_by(username=target_uname).first() if target_uname else None
+    if not row:
+        return jsonify({"success": False, "error": "Reset request not found."}), 404
+    target_uname = (row[0] or "").strip()
+    target_user = User.query.filter(db.func.lower(User.username) == target_uname.lower()).first() if target_uname else None
+    if not target_user:
+        return jsonify({"success": False, "error": f"Operator {target_uname!r} not found."}), 404
 
-    if target_user:
-        target_user.set_password("Reset@2026")
-        target_user.must_change_password = True
-        target_user.is_active = True
+    # Prevent privilege escalation via HR-approved password resets
+    t_role = (target_user.role or "").upper()
+    u_role = (user.role or "").upper()
+    if (target_user.username.lower() == "root_iu" or t_role == "ROOT") and user.username != "root_iu":
+        log_audit(user.id, user.role, "SECURITY", details=f"Blocked unauthorized reset attempt for {target_user.username} (rid={rid})")
+        db.session.commit()
+        return jsonify({"success": False, "error": "Only root_iu may reset ROOT accounts."}), 403
+    if t_role == "DIRECTORS" and u_role not in {"DIRECTORS", "ROOT"}:
+        return jsonify({"success": False, "error": "Only DIRECTORS or ROOT may reset director accounts."}), 403
+
+    a = "".join(secrets.choice(RST_ALPHABET) for _ in range(4))
+    b = "".join(secrets.choice(RST_ALPHABET) for _ in range(4))
+    temp_pw = f"RST-{a}-{b}"
+    target_user.set_password(temp_pw)
+    target_user.must_change_password = True
+    target_user.is_active = True
 
     db.session.execute(text("""
         UPDATE password_reset_requests
         SET status = 'APPROVED', resolved_by = :rev, resolved_at = NOW()
         WHERE id = :rid
     """), {"rev": reviewer, "rid": rid})
+    log_audit(
+        user.id,
+        user.role,
+        "PASSWORD_RESET_APPROVED",
+        details=f"Approved password reset rid={rid} for {target_user.username} (one-time temp key issued, must_change_password=True)"
+    )
     db.session.commit()
 
     return jsonify({
         "success": True,
-        "message": f"Passkey reset approved for {target_uname}! Account unlocked with temporary passkey 'Reset@2026'. Upon login, the operator will be forced to enter their own confidential personal password."
+        "temp_password": temp_pw,
+        "message": f"Passkey reset approved for {target_user.username}! One-time temporary passkey: '{temp_pw}'. Upon login, the operator will be forced to set a confidential personal password."
     })
 
 
