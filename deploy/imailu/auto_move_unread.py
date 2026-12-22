@@ -98,7 +98,7 @@ def run() -> None:
             items = json.loads(raw) if raw else []
             for rec in items:
                 em = (rec.get("email") or "").strip().lower()
-                enc = rec.get("password_enc")
+                enc = rec.get("password_enc") or rec.get("enc_password")
                 if not em or not enc:
                     continue
                 fp = enc_fingerprint(enc)
