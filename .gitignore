@@ -10,3 +10,6 @@ __pycache__/
 *.bak_*
 desk_rustdesk_map.json
 harvest_desk_rustdesk.py
+
+# Live client uploads (never commit)
+static/media/client_documents/

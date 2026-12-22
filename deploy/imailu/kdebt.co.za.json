@@ -1,0 +1,39 @@
+{
+    "IMAP": {
+        "host": "mail.kdebt.co.za",
+        "port": 993,
+        "type": "ssl",
+        "timeout": 300,
+        "shortLogin": false,
+        "lowerLogin": true,
+        "sasl": ["PLAIN", "LOGIN"],
+        "ssl": {
+            "verify_peer": true,
+            "verify_peer_name": true,
+            "allow_self_signed": false
+        }
+    },
+    "SMTP": {
+        "host": "mail.kdebt.co.za",
+        "port": 465,
+        "type": "ssl",
+        "timeout": 60,
+        "shortLogin": false,
+        "lowerLogin": true,
+        "useAuth": true,
+        "setSender": false,
+        "usePhpMail": false,
+        "ssl": {
+            "verify_peer": true,
+            "verify_peer_name": true,
+            "allow_self_signed": false
+        }
+    },
+    "Sieve": {
+        "host": "mail.kdebt.co.za",
+        "port": 4190,
+        "type": "none",
+        "enabled": false
+    },
+    "whiteList": ""
+}
