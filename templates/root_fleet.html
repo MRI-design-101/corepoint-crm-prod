@@ -595,6 +595,7 @@
               </label>
               <button type="button" onclick="iuMailBulkSelect('CPS')" style="padding:4px 8px; font-size:9.5px; font-weight:900; border-radius:4px; cursor:pointer; background:rgba(0,136,255,0.16); color:#38bdf8; border:1px solid #0088ff;">ALL CPS</button>
               <button type="button" onclick="iuMailBulkSelect('CWS')" style="padding:4px 8px; font-size:9.5px; font-weight:900; border-radius:4px; cursor:pointer; background:rgba(16,185,129,0.16); color:#10b981; border:1px solid #10b981;">ALL CWS</button>
+              <button type="button" onclick="iuMailBulkSelect('KDB')" style="padding:4px 8px; font-size:9.5px; font-weight:900; border-radius:4px; cursor:pointer; background:rgba(245,158,11,0.16); color:#f59e0b; border:1px solid #f59e0b;">ALL KDB</button>
               <button type="button" onclick="iuMailBulkSelect('NONE')" style="padding:4px 8px; font-size:9.5px; font-weight:900; border-radius:4px; cursor:pointer; background:rgba(239,68,68,0.16); color:#f87171; border:1px solid #ef4444;">CLEAR</button>
               <button type="button" onclick="iuMailSaveTarget()" style="padding:5px 11px; font-size:10px; font-weight:900; border-radius:5px; cursor:pointer; background:#0088ff; color:#000; border:none;">💾 SAVE MAILBOXES</button>
             </div>
@@ -602,7 +603,7 @@
 
           <div id="iuMailHealthStrip" style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:10px; font-size:10px;"></div>
 
-          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:10px;">
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(250px, 1fr)); gap:10px;">
             <div style="background:#01040c; border:1px solid rgba(0,136,255,0.32); border-radius:7px; padding:9px;">
               <div style="font-size:10px; font-weight:900; color:#38bdf8; letter-spacing:0.5px; margin-bottom:6px;">@corepointsa.co.za (CPS)</div>
               <div id="iuMailAssignCPS" style="display:flex; flex-direction:column; gap:4px; max-height:280px; overflow-y:auto;"></div>
@@ -610,6 +611,10 @@
             <div style="background:#01040c; border:1px solid rgba(16,185,129,0.32); border-radius:7px; padding:9px;">
               <div style="font-size:10px; font-weight:900; color:#10b981; letter-spacing:0.5px; margin-bottom:6px;">@clearwaysa.co.za (CWS)</div>
               <div id="iuMailAssignCWS" style="display:flex; flex-direction:column; gap:4px; max-height:280px; overflow-y:auto;"></div>
+            </div>
+            <div style="background:#01040c; border:1px solid rgba(245,158,11,0.32); border-radius:7px; padding:9px;">
+              <div style="font-size:10px; font-weight:900; color:#f59e0b; letter-spacing:0.5px; margin-bottom:6px;">@kdebt.co.za (KDB)</div>
+              <div id="iuMailAssignKDB" style="display:flex; flex-direction:column; gap:4px; max-height:280px; overflow-y:auto;"></div>
             </div>
           </div>
           <div id="iuMailAssignFeedback" style="font-size:11px; font-weight:800; margin-top:6px; display:none;"></div>
@@ -621,12 +626,12 @@
           <!-- COLLAPSIBLE CREDENTIAL VAULT & SIGNATURES -->
           <details id="iuMailVaultDetails" style="margin-top:10px; background:#01040c; border:1px solid rgba(194,120,71,0.35); border-radius:7px; padding:8px 10px;">
             <summary style="cursor:pointer; font-size:10.5px; font-weight:900; color:var(--iu-bronze); letter-spacing:0.5px;">
-              🔐 MAILBOX CREDENTIAL VAULT, SINGLE-IMAP TEST &amp; SIGNATURES (cp75.domains.co.za &middot; 993/465)
+              🔐 MAILBOX CREDENTIAL VAULT, SINGLE-IMAP TEST &amp; SIGNATURES (cp75 &amp; cp60.domains.co.za &middot; 993/465)
             </summary>
 
             <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin:10px 0 8px; padding:7px 9px; background:#020612; border:1px solid rgba(148,163,184,0.2); border-radius:6px;">
               <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
-                <input type="text" id="iuMbAddEmail" placeholder="name@corepointsa.co.za" style="width:205px; padding:4px 7px; font-size:11px; background:#01040c; color:#fff; border:1px solid rgba(0,136,255,0.4); border-radius:4px;" />
+                <input type="text" id="iuMbAddEmail" placeholder="name@corepointsa / clearwaysa / kdebt.co.za" style="width:205px; padding:4px 7px; font-size:11px; background:#01040c; color:#fff; border:1px solid rgba(0,136,255,0.4); border-radius:4px;" />
                 <input type="text" id="iuMbAddName" placeholder="Display Name" style="width:140px; padding:4px 7px; font-size:11px; background:#01040c; color:#fff; border:1px solid rgba(0,136,255,0.4); border-radius:4px;" />
                 <input type="password" id="iuMbAddPw" placeholder="Password (optional)" autocomplete="new-password" style="width:145px; padding:4px 7px; font-size:11px; background:#01040c; color:#fff; border:1px solid rgba(245,158,11,0.4); border-radius:4px;" />
                 <label style="display:inline-flex; align-items:center; gap:4px; font-size:10px; color:#94a3b8; margin:0; cursor:pointer;"><input type="checkbox" id="iuMbAddShared" style="width:auto; margin:0;" />Shared</label>
@@ -1879,11 +1884,12 @@
     };
     renderAssignCol('CPS', 'iuMailAssignCPS');
     renderAssignCol('CWS', 'iuMailAssignCWS');
+    renderAssignCol('KDB', 'iuMailAssignKDB');
 
     const vList = document.getElementById('iuMailVaultList');
     if (vList) {
       vList.innerHTML = mbs.map(m => {
-        const bCol = m.brand === 'CPS' ? '#38bdf8' : '#10b981';
+        const bCol = m.brand === 'CPS' ? '#38bdf8' : (m.brand === 'CWS' ? '#10b981' : '#f59e0b');
         const pwPh = m.has_password ? '•••••• (saved — enter to rotate)' : 'Enter mailbox password';
         const idSafe = encodeURIComponent(m.email);
         const asgTxt = (m.assigned_to || []).length ? `${m.assigned_to.length} assigned` : 'unassigned';

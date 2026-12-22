@@ -26,6 +26,7 @@ TOKEN_TTL_SECONDS = 60
 ALLOWED_DOMAINS = {
     "corepointsa.co.za": "CPS",
     "clearwaysa.co.za": "CWS",
+    "kdebt.co.za": "KDB",
 }
 
 REGISTRY_CFG_KEY = "iumail_registry"
@@ -173,7 +174,7 @@ def _empty_assignments() -> dict[str, dict[str, Any]]:
 
 def _sanitize_registry(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     out = []
-    for row in sorted(items, key=lambda r: (0 if r.get("brand") == "CPS" else 1, r.get("email", ""))):
+    for row in sorted(items, key=lambda r: ({"CPS": 0, "CWS": 1, "KDB": 2}.get(r.get("brand"), 9), r.get("email", ""))):
         out.append({
             "email": row.get("email", ""),
             "domain": row.get("domain", ""),
