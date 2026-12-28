@@ -1668,9 +1668,13 @@ class SovereignBrowser(QMainWindow):
                 self._close_all_chrome_ext()
                 self.tabs.tabBar().hide()
                 self.btn_new_search.hide()
-                self.crm_tab.view.setUrl(QUrl(CRM_ORIGIN.rstrip("/") + "/locked"))
+                local_maint = "/opt/iu-os/maintenance.html"
+                if os.path.isfile(local_maint):
+                    self.crm_tab.view.setUrl(QUrl("file://" + local_maint))
+                else:
+                    self.crm_tab.view.setUrl(QUrl(CRM_ORIGIN.rstrip("/") + "/locked"))
             return
-        elif "/locked" in self.crm_tab.view.url().path().lower():
+        elif ("/locked" in self.crm_tab.view.url().path().lower()) or ("maintenance.html" in self.crm_tab.view.url().path().lower()):
             self.crm_tab.view.setUrl(QUrl(CRM_ORIGIN))
             return
         js = (

@@ -1,7 +1,7 @@
 [Unit]
 Description=IU-OS Sovereign Baresip Softphone & Audio Bridge (127.0.0.1:8765)
-After=network-online.target tailscaled.service sound.target
-Wants=network-online.target tailscaled.service
+After=network-online.target wg-quick@ghosted0.service sound.target
+Wants=network-online.target
 
 [Service]
 Type=simple

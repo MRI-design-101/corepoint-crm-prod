@@ -254,7 +254,6 @@
         <div class="root-toggle-sub">Permit embedded x11vnc + noVNC live screen viewing on authorized stations.</div>
       </div>
       <label class="switch">
-        <input type="checkbox" onchange="rootToggleConfig('fleet_rustdesk_active', this.checked)" {% if cfg.get('fleet_rustdesk_active', '1') == '1' %}checked{% endif %} />
         <span class="slider"></span>
       </label>
     </div>
@@ -791,26 +790,27 @@
   <table>
     <thead>
       <tr>
-        <th>Station / Hostname</th>
-        <th>Hardware Serial</th>
-        <th>Type</th>
-        <th>Tailscale IP</th>
+        <th>Station / Serial / Type</th>
+        <th>Mesh IP</th>
         <th>Workstation Health &amp; Stats</th>
         <th>Force Sign-Out</th>
         <th>Currently Signed-In User</th>
-        <th>Login Timestamp</th>
+        <th>Sign In / Sign Out</th>
         <th>Power Controls</th>
         <th>Maintenance</th>
         <th>Catch-Up Sync</th>
-        <th>Live View</th>
       </tr>
     </thead>
     <tbody id="fleet-bindings-tbody">
       {% for wb in workstation_bindings %}
       <tr>
-        <td><strong style="color:#ffffff;">{{ wb.hostname }}</strong></td>
-        <td><code style="color:var(--iu-bronze); font-size:11px;">{{ wb.serial }}</code></td>
-        <td><span class="badge {{ wb.node_color }}">{{ wb.type }}</span></td>
+        <td>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <strong style="color:#ffffff;">{{ wb.hostname }}</strong>
+            <span class="badge {{ wb.node_color }}" style="font-size:9px; padding:1px 5px;">{{ wb.type }}</span>
+          </div>
+          <code style="color:var(--iu-bronze); font-size:10px;">{{ wb.serial }}</code>
+        </td>
         <td><span style="font-family:monospace; color:#38bdf8;">{{ wb.ts_ip }}</span></td>
         <td>
           <div style="display:flex; align-items:center; gap:6px;">
@@ -836,7 +836,10 @@
             <span style="color:#64748b;">No active session</span>
           {% endif %}
         </td>
-        <td><span style="color:#e2e8f0; font-size:11px;">{{ wb.login_time }}</span></td>
+        <td>
+          <div style="font-size:10.5px; color:#10b981;">In: {{ wb.login_time }}</div>
+          <div style="font-size:10px; color:#94a3b8;">Out: {{ wb.logout_time or '—' }}</div>
+        </td>
         <td>
           <div style="display:flex; gap:5px; align-items:center;">
             <button type="button" onclick="wsPowerAction('{{ wb.hostname }}', '{{ wb.ts_ip }}', 'power_on')" title="Power On (Wake-on-LAN)" style="background:#052e16; color:#10b981; border:1px solid #10b981; border-radius:5px; padding:4px 7px; font-size:12px; cursor:pointer;">⚡</button>
@@ -854,15 +857,7 @@
             <span class="badge" style="background:#000; border:1px solid {{ wb.sync_color }}; color:{{ wb.sync_color }}; font-weight:900; font-size:9.5px;">{{ wb.sync_status }}</span>
             <div style="font-family:monospace; font-size:9.5px; color:#64748b; margin-top:2px;">{{ wb.sync_version }}</div>
           </td>
-        <td>
-          {% if wb.online %}
-            <button type="button" onclick="openNoVncModal('{{ wb.hostname }}', '{{ wb.ts_ip }}', '{{ wb.signed_in_user }}')" style="background:#0c2d48; color:#38bdf8; border:1px solid #38bdf8; border-radius:6px; padding:5px 10px; font-size:10.5px; font-weight:800; cursor:pointer; white-space:nowrap;">
-              🖥 LIVE VIEW
-            </button>
-          {% else %}
-            <span style="color:#475569; font-size:10.5px;">OFFLINE</span>
-          {% endif %}
-        </td>
+
       </tr>
       {% endfor %}
     </tbody>
@@ -1037,6 +1032,26 @@
     if (typeof rootLoadStylePref === "function") rootLoadStylePref();
   }
 
+  function iuShowToast(msg, ok = true) {
+    let box = document.getElementById("iuRootToastBox");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "iuRootToastBox";
+      box.style.cssText = "position:fixed; bottom:18px; right:18px; z-index:99999; display:flex; flex-direction:column; gap:6px; pointer-events:none;";
+      document.body.appendChild(box);
+    }
+    const item = document.createElement("div");
+    item.style.cssText =
+      "padding:8px 14px; border-radius:7px; font-size:11.5px; font-weight:800; letter-spacing:0.3px; " +
+      "box-shadow:0 4px 18px rgba(0,0,0,0.65); transition:opacity 0.25s ease; " +
+      (ok
+        ? "background:#052e16; color:#4ade80; border:1px solid #22c55e;"
+        : "background:#450a0a; color:#fca5a5; border:1px solid #ef4444;");
+    item.textContent = msg;
+    box.appendChild(item);
+    setTimeout(() => { item.style.opacity = "0"; setTimeout(() => item.remove(), 260); }, 2600);
+  }
+
   async function rootToggleConfig(key, isChecked) {
     const val = isChecked ? "1" : "0";
     try {
@@ -1047,14 +1062,17 @@
         body: JSON.stringify({ key: key, value: val })
       });
       if (!res.ok) {
+        iuShowToast("✗ HTTP " + res.status + " saving " + key, false);
         alert("HTTP " + res.status + " toggling " + key);
         return false;
       }
       const d = await res.json();
       if (!d.success) {
+        iuShowToast("✗ Failed: " + key + " (" + (d.error || "unknown") + ")", false);
         alert("Failed to toggle " + key + ": " + (d.error || "unknown"));
         return false;
       }
+      iuShowToast("✓ Saved: " + key + " → " + (val === "1" ? "ON" : "OFF"), true);
       return true;
     } catch (e) {
       alert("Network error toggling " + key + ": " + e.message);
@@ -1063,11 +1081,12 @@
   }
 
   async function rootToggleMaintenance(isChecked) {
-    const ok = await rootToggleConfig("system_locked", isChecked);
-    if (!ok) return;
+    const ok1 = await rootToggleConfig("system_maintenance_locked", isChecked);
+    const ok2 = await rootToggleConfig("system_locked", isChecked);
+    if (!ok1 || !ok2) return;
     const s81 = document.getElementById("rootSection81State");
     if (s81) s81.value = isChecked ? "1" : "0";
-    alert(isChecked ? "🛑 All-Fleet Maintenance Lockout ACTIVATED." : "✓ All-Fleet Maintenance Lockout DEACTIVATED.");
+    iuShowToast(isChecked ? "🛑 All-Fleet Maintenance Lockout ACTIVATED" : "✓ All-Fleet Maintenance Lockout DEACTIVATED", !isChecked);
   }
 
   async function rootToggleNodeMaintenance(hostname, isChecked) {
@@ -1082,13 +1101,19 @@
     const reason = document.getElementById("rootSection81Reason").value;
     await rootToggleConfig("system_locked", state === "1");
     try {
-      await fetch("/directors/update-config", {
+      const res = await fetch("/directors/config", {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: "system_locked=" + encodeURIComponent(state) + "&lock_reason=" + encodeURIComponent(reason)
       });
+      if (!res.ok) {
+        alert("⚠ Section 8.1 lock_reason save failed (HTTP " + res.status + ").");
+        return;
+      }
       alert(state === "1" ? "🛑 Section 8.1 Hard-Lock ACTIVATED!" : "✓ Section 8.1 Hard-Lock Cleared.");
-    } catch(e) {}
+    } catch(e) {
+      alert("⚠ Network error saving Section 8.1 lock reason: " + e);
+    }
   }
 
       async function rootSaveStylePref() {
@@ -1224,12 +1249,17 @@
           : `<span style="color:#64748b;">No active session</span>`;
 
         const loginTs = wb.login_time || "—";
+          const logoutTs = wb.logout_time || "—";
 
         return `
           <tr>
-            <td><strong style="color:#ffffff;">${wb.hostname}</strong></td>
-            <td><code style="color:var(--iu-bronze); font-size:11px;">${wb.serial}</code></td>
-            <td><span class="badge ${wb.node_color}">${wb.type}</span></td>
+            <td>
+                <div style="display:flex; align-items:center; gap:6px;">
+                  <strong style="color:#ffffff;">${wb.hostname}</strong>
+                  <span class="badge ${wb.node_color}" style="font-size:9px; padding:1px 5px;">${wb.type}</span>
+                </div>
+                <code style="color:var(--iu-bronze); font-size:10px;">${wb.serial}</code>
+              </td>
             <td><span style="font-family:monospace; color:#38bdf8;">${wb.ts_ip}</span></td>
             <td>
               <div style="display:flex; align-items:center; gap:6px;">
@@ -1248,7 +1278,10 @@
               </button>
             </td>
             <td style="font-weight:800; color:${(wb.online && wb.signed_in_user && wb.signed_in_user !== '—') ? '#10b981' : '#ef4444'};">${signedIn}</td>
-            <td style="color:#94a3b8; font-size:11px;">${loginTs}</td>
+            <td>
+                <div style="font-size:10.5px; color:#10b981;">In: ${loginTs}</div>
+                <div style="font-size:10px; color:#94a3b8;">Out: ${logoutTs}</div>
+              </td>
             <td>
               <div style="display:flex; gap:5px; align-items:center;">
                 <button type="button" onclick="wsPowerAction('${wb.hostname}', '${wb.ts_ip}', 'power_on')" title="Power On (Wake-on-LAN)" style="background:#052e16; color:#10b981; border:1px solid #10b981; border-radius:5px; padding:4px 7px; font-size:12px; cursor:pointer;">⚡</button>
@@ -1266,10 +1299,6 @@
                 <span class="badge" style="background:#000; border:1px solid ${wb.sync_color || '#334155'}; color:${wb.sync_color || '#94a3b8'}; font-weight:900; font-size:9.5px;">${wb.sync_status || 'SYNCED'}</span>
                 <div style="font-family:monospace; font-size:9.5px; color:#64748b; margin-top:2px;">${wb.sync_version || ''}</div>
               </td>
-            <td>${wb.online
-              ? `<button type="button" onclick="openNoVncModal('${wb.hostname}', '${wb.ts_ip}', '${(wb.signed_in_user || "").replace(/'/g, "")}')" style="background:#0c2d48; color:#38bdf8; border:1px solid #38bdf8; border-radius:6px; padding:5px 10px; font-size:10.5px; font-weight:800; cursor:pointer; white-space:nowrap;">🖥 LIVE VIEW</button>`
-              : `<span style="color:#475569; font-size:10.5px;">OFFLINE</span>`
-            }</td>
           </tr>
         `;
       }).join("");
@@ -1533,7 +1562,7 @@
   let _noVncCur = { host: "", ip: "", user: "" };
   function openNoVncModal(host, ip, user) {
     if (!ip || !ip.startsWith("100.")) {
-      alert("Station has no active Tailscale IP.");
+      alert("Station has no active Mesh IP.");
       return;
     }
     _noVncCur = { host, ip, user };
@@ -2090,6 +2119,468 @@
 })();
 </script>
 
+
+<style>
+/* IU_COLLAPSIBLE_CARDS_V1 */
+.iu-root-card-title.iu-collapsible-hdr {
+  cursor: pointer;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  transition: opacity 0.15s ease;
+}
+.iu-root-card-title.iu-collapsible-hdr:hover {
+  opacity: 0.92;
+}
+.iu-card-chev {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  background: rgba(148, 163, 184, 0.12);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 900;
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
+}
+.iu-root-card.iu-collapsed .iu-card-chev {
+  transform: rotate(-90deg);
+}
+.iu-root-card.iu-collapsed > .iu-card-body {
+  display: none !important;
+}
+.iu-root-card.iu-collapsed {
+  padding-bottom: 12px !important;
+}
+.iu-root-card.iu-collapsed > .iu-root-card-title {
+  margin-bottom: 0 !important;
+  padding-bottom: 0 !important;
+  border-bottom: none !important;
+}
+.iu-collapse-bar {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+</style>
+<script>
+(function() {
+  const STORE_KEY = "iu_root_cards_collapsed_v1";
+  function loadState() {
+    try { return JSON.parse(localStorage.getItem(STORE_KEY) || "{}"); }
+    catch (_) { return {}; }
+  }
+  function saveState(st) {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(st)); } catch (_) {}
+  }
+
+  function initCollapsibleCards() {
+    const cards = Array.from(document.querySelectorAll(".iu-root-card"));
+    if (!cards.length) return;
+    const state = loadState();
+    const hasSaved = Object.keys(state).length > 0;
+
+    cards.forEach((card, idx) => {
+      const title = card.querySelector(":scope > .iu-root-card-title");
+      if (!title || card.dataset.iuCollapsibleInit === "1") return;
+      card.dataset.iuCollapsibleInit = "1";
+
+      const cardKey = card.id || ("card_" + idx);
+      card.dataset.iuCardKey = cardKey;
+
+      // Wrap all sibling nodes after .iu-root-card-title into .iu-card-body
+      const body = document.createElement("div");
+      body.className = "iu-card-body";
+      while (title.nextSibling) {
+        body.appendChild(title.nextSibling);
+      }
+      card.appendChild(body);
+
+      title.classList.add("iu-collapsible-hdr");
+      const chev = document.createElement("span");
+      chev.className = "iu-card-chev";
+      chev.textContent = "▾";
+      chev.title = "Expand / Collapse section";
+      title.appendChild(chev);
+
+      // Default to collapsed on first visit for a clean uncluttered dashboard
+      const shouldCollapse = hasSaved ? (state[cardKey] !== false) : true;
+      if (shouldCollapse) card.classList.add("iu-collapsed");
+
+      title.addEventListener("click", function(e) {
+        if (e.target.closest("button, a, input, select, textarea, label")) return;
+        const collapsed = card.classList.toggle("iu-collapsed");
+        const cur = loadState();
+        cur[cardKey] = collapsed;
+        saveState(cur);
+      });
+    });
+
+    // Inject Expand All / Collapse All buttons into .c2-sanctuary-header
+    const hdr = document.querySelector(".c2-sanctuary-header");
+    if (hdr && !document.getElementById("iuCollapseAllBar")) {
+      const bar = document.createElement("div");
+      bar.id = "iuCollapseAllBar";
+      bar.className = "iu-collapse-bar";
+      bar.innerHTML =
+        '<button type="button" onclick="iuSetAllCardsCollapsed(false)" class="btn btn-sm" style="background:rgba(56,189,248,0.14); color:#38bdf8; border:1px solid rgba(56,189,248,0.45); font-weight:800;">📂 EXPAND ALL</button>' +
+        '<button type="button" onclick="iuSetAllCardsCollapsed(true)" class="btn btn-sm" style="background:rgba(148,163,184,0.12); color:#cbd5e1; border:1px solid rgba(148,163,184,0.35); font-weight:800;">📁 COLLAPSE ALL</button>';
+      hdr.appendChild(bar);
+    }
+  }
+
+  window.iuSetAllCardsCollapsed = function(collapsed) {
+    const cur = loadState();
+    document.querySelectorAll(".iu-root-card").forEach((card, idx) => {
+      const k = card.dataset.iuCardKey || card.id || ("card_" + idx);
+      card.classList.toggle("iu-collapsed", !!collapsed);
+      cur[k] = !!collapsed;
+    });
+    saveState(cur);
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initCollapsibleCards);
+  } else {
+    initCollapsibleCards();
+  }
+})();
+</script>
+
+
+<div id="iu-tts-voice-card" style="background:#0f172a;border:1px solid #1e293b;border-radius:10px;padding:14px 16px;margin:12px 0;color:#e2e8f0;font-family:monospace;">
+  <div style="font-size:12px;letter-spacing:0.08em;color:#38bdf8;margin-bottom:10px;font-weight:700;">
+    POPIA / RICA WELCOME VOICE — GENDER TOGGLES
+    <button id="iu-tts-master-toggle" type="button"
+      style="float:right;padding:3px 10px;border-radius:4px;border:1px solid #334155;cursor:pointer;font-size:11px;font-weight:700;background:#0f172a;color:#94a3b8;">
+      LOADING...
+    </button>
+  </div>
+  <div id="iu-tts-toggle-rows" style="display:flex;flex-direction:column;gap:8px;"></div>
+</div>
+<script>
+(function() {
+  const LANGS = [
+    { code: "en-ZA", label: "English (SA)", male: "Luke", female: "Leah" },
+    { code: "af-ZA", label: "Afrikaans",    male: "Willem", female: "Adri" },
+    { code: "zu-ZA", label: "isiZulu",      male: "Themba", female: "Thando" }
+  ];
+  async function renderTtsToggles() {
+    const wrap = document.getElementById("iu-tts-toggle-rows");
+    if (!wrap) return;
+    const res = await fetch("/api/iusip/tts-voices", { cache: "no-store" });
+    const data = await res.json();
+    const prefs = data.prefs || {};
+    const isOn = prefs.enabled !== false;
+    const mBtn = document.getElementById("iu-tts-master-toggle");
+    if (mBtn) {
+      mBtn.textContent = isOn ? "GREETING: ON" : "GREETING: OFF";
+      mBtn.style.background = isOn ? "#059669" : "#7f1d1d";
+      mBtn.style.color = "#fff";
+      mBtn.onclick = async () => {
+        await fetch("/api/iusip/tts-voices", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ enabled: !isOn })
+        });
+        renderTtsToggles();
+      };
+    }
+    wrap.style.opacity = isOn ? "1" : "0.45";
+    wrap.innerHTML = "";
+    LANGS.forEach(l => {
+      const cur = prefs[l.code] || "female";
+      const row = document.createElement("div");
+      row.style = "display:flex;align-items:center;justify-content:space-between;background:#1e293b;padding:8px 12px;border-radius:6px;";
+      row.innerHTML = `
+        <span style="font-size:12px;font-weight:600;">${l.label}</span>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button data-lang="${l.code}" data-gender="male"
+            style="padding:4px 10px;border-radius:4px;border:1px solid #334155;cursor:pointer;font-size:11px;font-weight:700;
+            background:${cur === 'male' ? '#0284c7' : '#0f172a'};color:${cur === 'male' ? '#fff' : '#94a3b8'};">
+            ♂ ${l.male}
+          </button>
+          <button data-lang="${l.code}" data-gender="female"
+            style="padding:4px 10px;border-radius:4px;border:1px solid #334155;cursor:pointer;font-size:11px;font-weight:700;
+            background:${cur === 'female' ? '#db2777' : '#0f172a'};color:${cur === 'female' ? '#fff' : '#94a3b8'};">
+            ♀ ${l.female}
+          </button>
+        </div>`;
+      row.querySelectorAll("button").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          await fetch("/api/iusip/tts-voices", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ lang: btn.dataset.lang, gender: btn.dataset.gender })
+          });
+          renderTtsToggles();
+        });
+      });
+      wrap.appendChild(row);
+    });
+  }
+  renderTtsToggles();
+})();
+</script>
+
+
+<script id="iu-offline-collapse-js">
+(function() {
+  let showOffline = false;
+
+  function applyFleetSortAndCollapse() {
+    const tables = document.querySelectorAll("table");
+    let targetTable = null;
+    for (const t of tables) {
+      if ((t.textContent || "").includes("STATION / HOSTNAME") || (t.textContent || "").includes("HARDWARE SERIAL")) {
+        targetTable = t;
+        break;
+      }
+    }
+    if (!targetTable) return;
+    const tbody = targetTable.querySelector("tbody");
+    if (!tbody) return;
+
+    const rows = Array.from(tbody.querySelectorAll("tr")).filter(r => !r.classList.contains("iu-offline-toggle-row"));
+    if (rows.length === 0) return;
+
+    const onlineRows = [];
+    const offlineRows = [];
+
+    for (const r of rows) {
+      const txt = (r.textContent || "").toUpperCase();
+      const isOnline = r.querySelector(".b-green") !== null || (!txt.includes("OFFLINE") && r.querySelector(".b-red") === null);
+      if (isOnline) {
+        onlineRows.push(r);
+      } else {
+        offlineRows.push(r);
+      }
+    }
+
+    const sortByLaptopThenHost = (a, b) => {
+      const aLap = (a.textContent || "").toLowerCase().includes("laptop") ? 0 : 1;
+      const bLap = (b.textContent || "").toLowerCase().includes("laptop") ? 0 : 1;
+      if (aLap !== bLap) return aLap - bLap;
+      return (a.textContent || "").localeCompare(b.textContent || "");
+    };
+
+    onlineRows.sort(sortByLaptopThenHost);
+    offlineRows.sort(sortByLaptopThenHost);
+
+    // Re-append online first (Laptops on top)
+    onlineRows.forEach(r => { r.style.display = ""; tbody.appendChild(r); });
+
+    // Remove old toggle row
+    const oldBar = tbody.querySelector("tr.iu-offline-toggle-row");
+    if (oldBar) oldBar.remove();
+
+    if (offlineRows.length > 0) {
+      const colSpan = Math.max(1, (targetTable.querySelectorAll("thead th").length || 12));
+      const bar = document.createElement("tr");
+      bar.className = "iu-offline-toggle-row";
+      bar.style.cssText = "background:#0f172a;cursor:pointer;border-top:1px solid #334155;border-bottom:1px solid #334155;";
+      bar.innerHTML = `<td colspan="${colSpan}" style="padding:10px 14px;font-size:12px;font-weight:700;letter-spacing:0.06em;color:#f87171;">
+        ${showOffline ? "▾ HIDE" : "▸ SHOW"} ${offlineRows.length} OFFLINE WORKSTATIONS
+      </td>`;
+      bar.addEventListener("click", () => {
+        showOffline = !showOffline;
+        applyFleetSortAndCollapse();
+      });
+      tbody.appendChild(bar);
+      offlineRows.forEach(r => {
+        r.style.display = showOffline ? "" : "none";
+        tbody.appendChild(r);
+      });
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    setTimeout(applyFleetSortAndCollapse, 150);
+    setTimeout(applyFleetSortAndCollapse, 1200);
+  });
+})();
+</script>
+
+
+<script id="iu-master-greeting-and-scripts-js">
+(function() {
+  function removeOldGenderCardAndInjectMasterToggle() {
+    // 1. Remove entire "POPIA / RICA WELCOME VOICE — GENDER TOGGLES" card
+    document.querySelectorAll("div,section,fieldset,article").forEach(el => {
+      const t = (el.textContent || "").toUpperCase();
+      if (t.includes("POPIA / RICA WELCOME VOICE") && t.includes("GENDER TOGGLES") && el.children.length < 10) {
+        el.remove();
+      }
+    });
+
+    // 2. Find "MASTER SYSTEM CAPABILITY TOGGLES" card and inject one GREETING: ON/OFF toggle
+    const masterCard = Array.from(document.querySelectorAll("div,section,fieldset,article")).find(el => {
+      const t = (el.textContent || "").toUpperCase();
+      return t.includes("MASTER SYSTEM CAPABILITY TOGGLES") && el.children.length < 25;
+    });
+    if (masterCard && !document.getElementById("iu-master-greeting-cap-btn")) {
+      const wrap = document.createElement("div");
+      wrap.style.cssText = "display:flex;align-items:center;justify-content:space-between;margin-top:8px;padding:8px 12px;background:#0f172a;border:1px solid #1e293b;border-radius:6px;";
+      wrap.innerHTML = `<span style="font-size:12px;font-weight:700;color:#38bdf8;letter-spacing:0.04em;">CALL GREETING (POPIA / RICA / CPA)</span>`;
+      const btn = document.createElement("button");
+      btn.id = "iu-master-greeting-cap-btn";
+      btn.type = "button";
+      btn.style.cssText = "padding:4px 12px;border-radius:4px;border:1px solid #334155;cursor:pointer;font-size:11px;font-weight:800;color:#020617;";
+
+      async function syncMaster() {
+        const res = await fetch("/api/iusip/tts-voices", { cache: "no-store" });
+        const data = await res.json().catch(() => ({}));
+        const isOn = (data.prefs || {}).enabled !== false;
+        btn.textContent = isOn ? "GREETING: ON" : "GREETING: OFF";
+        btn.style.background = isOn ? "#10b981" : "#ef4444";
+        btn.onclick = async () => {
+          await fetch("/api/iusip/tts-voices", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ enabled: !isOn })
+          });
+          syncMaster();
+        };
+      }
+      wrap.appendChild(btn);
+      masterCard.appendChild(wrap);
+      syncMaster();
+    }
+  }
+
+  // 3. Inject Campaign Greeting Script Editor (CPS / CWS · EN / AF / ZU)
+  async function injectScriptEditor() {
+    if (document.getElementById("iu-script-editor-card")) return;
+    const res = await fetch("/api/iusip/greeting-scripts", { cache: "no-store" }).catch(() => null);
+    if (!res || !res.ok) return;
+    const data = await res.json().catch(() => ({}));
+    if (!data.can_edit) return;
+    const scripts = data.scripts || {};
+
+    const card = document.createElement("div");
+    card.id = "iu-script-editor-card";
+    card.style.cssText = "margin:16px 0;padding:14px;background:#020617;border:1px solid #1e3a8a;border-radius:8px;color:#38bdf8;";
+    card.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+        <span style="font-size:12px;font-weight:800;letter-spacing:0.06em;color:#00f0ff;">CAMPAIGN GREETING SCRIPTS (HR / DIRECTORS)</span>
+        <span id="iu-se-status" style="font-size:11px;color:#10b981;font-weight:700;"></span>
+      </div>
+      <div style="display:flex;gap:8px;margin-bottom:8px;">
+        <select id="iu-se-camp" style="padding:5px 8px;background:#0f172a;color:#38bdf8;border:1px solid #334155;border-radius:5px;font-weight:700;font-size:11px;">
+          <option value="CPS">CPS — CorePoint Solutions</option>
+          <option value="CWS">CWS — Clearway Solutions</option>
+        </select>
+        <select id="iu-se-lang" style="padding:5px 8px;background:#0f172a;color:#38bdf8;border:1px solid #334155;border-radius:5px;font-weight:700;font-size:11px;">
+          <option value="en-ZA">English (en-ZA)</option>
+          <option value="af-ZA">Afrikaans (af-ZA)</option>
+          <option value="zu-ZA">isiZulu (zu-ZA)</option>
+        </select>
+        <button id="iu-se-save" type="button" style="margin-left:auto;padding:5px 14px;background:#10b981;color:#020617;border:none;border-radius:5px;font-weight:800;font-size:11px;cursor:pointer;">SAVE SCRIPT</button>
+      </div>
+      <textarea id="iu-se-text" rows="4" style="width:100%;padding:8px;background:#0f172a;color:#7dd3fc;border:1px solid #334155;border-radius:5px;font-size:12px;resize:vertical;"></textarea>
+    `;
+
+    const anchor = document.querySelector("main") || document.body;
+    anchor.appendChild(card);
+
+    const cEl = card.querySelector("#iu-se-camp");
+    const lEl = card.querySelector("#iu-se-lang");
+    const tEl = card.querySelector("#iu-se-text");
+    const sEl = card.querySelector("#iu-se-status");
+    const saveBtn = card.querySelector("#iu-se-save");
+
+    function loadText() {
+      tEl.value = ((scripts[cEl.value] || {})[lEl.value]) || "";
+    }
+    cEl.onchange = loadText;
+    lEl.onchange = loadText;
+    loadText();
+
+    saveBtn.onclick = async () => {
+      sEl.textContent = "SAVING...";
+      const r = await fetch("/api/iusip/greeting-scripts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ campaign: cEl.value, lang: lEl.value, text: tEl.value })
+      });
+      const out = await r.json().catch(() => ({}));
+      if (out.ok) {
+        Object.assign(scripts, out.scripts || {});
+        sEl.textContent = "SAVED & CACHE CLEARED";
+        setTimeout(() => { sEl.textContent = ""; }, 2500);
+      } else {
+        sEl.style.color = "#ef4444";
+        sEl.textContent = out.error || "SAVE FAILED";
+      }
+    };
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    setTimeout(removeOldGenderCardAndInjectMasterToggle, 200);
+    setTimeout(injectScriptEditor, 400);
+  });
+})();
+</script>
+
 {% endblock %}
 
 
+
+
+<!-- iu-floorplan-panel: 31-seat Table 0-4 live mirror -->
+<section id="iu-floorplan-panel" style="margin:16px 0;padding:14px;border:1px solid #243041;border-radius:10px;background:#121821;">
+  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+    <div>
+      <strong style="color:#14b8a6;font-size:15px;">Physical Floor Plan (Tables 0–4 · 31 Seats)</strong>
+      <div id="iu-fp-meta" style="color:#8fa1b8;font-size:12px;">Syncing /api/iu/seat-layout...</div>
+    </div>
+    <a href="/root_iu/floor-plan" target="_blank" style="color:#38bdf8;font-size:12px;text-decoration:none;">Open Full Floor Plan ↗</a>
+  </div>
+  <div id="iu-fp-pillars" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;font-size:12px;"></div>
+  <div id="iu-fp-tables" style="display:grid;gap:10px;"></div>
+</section>
+<script>
+(function(){
+  async function loadFloorPlan(){
+    try{
+      const r = await fetch("/api/iu/seat-layout",{cache:"no-store"});
+      if(!r.ok) return;
+      const d = await r.json();
+      const sm = d.summary || {};
+      const mEl = document.getElementById("iu-fp-meta");
+      if(mEl) mEl.textContent = `Total ${sm.total||0} · Migrated ${sm.migrated||0} · Online ${sm.online_wg||0} · Offline ${sm.offline||0} · ${d.generated_at||""}`;
+      const pEl = document.getElementById("iu-fp-pillars");
+      if(pEl){
+        pEl.innerHTML = Object.entries(d.pillars||{}).map(([k,v]) =>
+          `<span style="padding:3px 8px;border-radius:999px;border:1px solid #243041;background:#0b0f14;color:${v==="OK"?"#22c55e":v==="WARN"?"#f59e0b":"#ef4444"}">${k}: ${v}</span>`
+        ).join("");
+      }
+      const tEl = document.getElementById("iu-fp-tables");
+      if(tEl){
+        tEl.innerHTML = (d.tables||[]).map(t => {
+          const cards = (t.seats||[]).map(s => {
+            const isRep = /DISK ERRORS|FAIL:|REPAIR:/i.test(s.hw_note||"");
+            const bc = isRep ? "#ef4444" : (s.overall==="ONLINE" ? "#22c55e" : "#f59e0b");
+            return `<div style="padding:7px 9px;border-radius:7px;background:#171f2b;border-left:3px solid ${bc};font-size:11px;">
+              <div style="font-family:monospace;font-weight:700;color:#f8fafc;">${s.ref}</div>
+              <div style="color:#8fa1b8;">${s.overall} · ${s.wg_ip||s.ts_ip||"-"}</div>
+            </div>`;
+          }).join("");
+          return `<div style="background:#0f151d;border:1px solid #1e293b;border-radius:8px;padding:10px;">
+            <div style="font-weight:600;color:#e2e8f0;margin-bottom:6px;">${t.name} (${t.online}/${t.count})</div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px;">${cards}</div>
+          </div>`;
+        }).join("");
+      }
+    }catch(_){}
+  }
+  loadFloorPlan();
+  setInterval(loadFloorPlan, 15000);
+})();
+</script>

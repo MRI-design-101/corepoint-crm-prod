@@ -445,7 +445,27 @@
       padding: 13px 15px; box-shadow: 0 14px 36px rgba(0,0,0,0.85);
     }
     .intercom-toast.urgent { border-color: #ef4444; background: #1c0a14; }
-  </style>
+    #iu-audio-sliders-box {
+    margin-top: 8px; padding: 6px 8px;
+    background: #020617; border: 1px solid #1e293b;
+    border-radius: 6px;
+  }
+  .iu-vol-row {
+    display: flex; align-items: center; gap: 8px; margin: 4px 0;
+  }
+  .iu-vol-label {
+    width: 34px; font-size: 10px; font-weight: 800; letter-spacing: 0.05em;
+    color: #38bdf8; flex-shrink: 0;
+  }
+  .iu-vol-slider {
+    flex: 1; height: 4px; cursor: pointer;
+    accent-color: #00f0ff; background: #0f172a;
+  }
+  .iu-vol-val {
+    width: 34px; text-align: right; font-size: 10px; font-weight: 800;
+    color: #00f0ff; flex-shrink: 0;
+  }
+</style>
 </head>
 <body>
   {% include 'partials/cps_loader.html' %}
@@ -1947,10 +1967,31 @@ document.addEventListener("DOMContentLoaded", function() {
           const cData = await cRes.json().catch(() => ({}));
           const cEl = document.getElementById("wp-cid");
           if (cEl && cData.did) cEl.textContent = `CID: ${cData.did} (${cData.used || 1}/${cData.cap || 90})`;
+          const dialPayload = { number: num };
+          if (cData && cData.did) dialPayload.caller_id = cData.did;
+          try {
+            const wRes = await fetch("/api/iusip/welcome-audio", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                client_name: (window.iuActiveClient && window.iuActiveClient.name) || "valued client",
+                agent_name: (window.iuCurrentUser && window.iuCurrentUser.name) || "our agent",
+                company: (window.iuActiveClient && window.iuActiveClient.company) || "CorePoint Solutions",
+                campaign: (window.iuActiveClient && window.iuActiveClient.campaign) || "account review",
+                lang: localStorage.getItem("iu_greeting_lang") || (window.iuActiveClient && window.iuActiveClient.lang) || "en-ZA",
+                user_gender: localStorage.getItem("iu_greeting_gender") || "",
+                user_enabled: localStorage.getItem("iu_greeting_enabled") !== "0"
+              })
+            });
+            const wData = await wRes.json().catch(() => ({}));
+            if (wData && wData.enabled !== false && wData.sound_key) {
+              dialPayload.welcome_audio = String(wData.sound_key).trim();
+            }
+          } catch (_) {}
           const dRes = await fetch("http://127.0.0.1:8765/dial", {
             method: "POST",
             headers: { "Content-Type": "text/plain" },
-            body: JSON.stringify({ number: num })
+            body: JSON.stringify(dialPayload)
           });
           if (!dRes.ok) {
             const msg = `Native Agent HTTP ${dRes.status} dialing ${num}`;
@@ -2512,7 +2553,7 @@ document.addEventListener("DOMContentLoaded", function() {
         btn.innerHTML = 'CONNECTING...';
         setTimeout(() => { btn.innerHTML = orig; }, 1500);
       }
-      window.location.href = 'rustdesk://' + id;
+      /* rustdesk removed: use ghosted0 SSH/VNC */
     }
   </script>
 
@@ -3122,6 +3163,508 @@ document.addEventListener("DOMContentLoaded", () => {
 </script>
 
 {% include "_iu_root_vault_gate.html" %}
+
+
+
+
+
+<!-- IU UI POLISH: Centered I_SIP_U, 3-Button Row (DIAL/MUTE/HANGUP), Play Preview, OUTBOUND DIALER -->
+<style id="iu-ui-polish-css">
+  .iu-red-mark { color: #ef4444 !important; font-weight: 800; }
+  .iu-neon-i { color: #00f0ff !important; font-weight: 900; text-shadow: 0 0 8px rgba(0, 240, 255, 0.9); }
+  .iu-zap-svg { display: inline-block; width: 12px; height: 12px; vertical-align: -2px; fill: #ef4444; filter: drop-shadow(0 0 4px rgba(239, 68, 68, 0.85)); }
+  .iu-header-centered {
+    display: flex !important; align-items: center !important; justify-content: center !important;
+    width: 100% !important; text-align: center !important; letter-spacing: 0.02em; gap: 0;
+  }
+  .iu-action-row-3 {
+    display: grid !important; grid-template-columns: 1fr 1fr 1fr !important;
+    gap: 6px !important; width: 100% !important; margin-top: 6px !important;
+  }
+  .iu-action-row-3 > button {
+    width: 100% !important; margin: 0 !important; padding: 6px 4px !important;
+    font-size: 11px !important; font-weight: 800 !important; border-radius: 5px !important;
+    white-space: nowrap !important;
+  }
+  .iu-dial-green-btn {
+    background: linear-gradient(135deg, #065f46, #059669) !important;
+    border: 1px solid #10b981 !important;
+    color: #020617 !important;
+    box-shadow: 0 0 10px rgba(16, 185, 129, 0.35);
+  }
+  .iu-greeting-user-btn {
+    padding: 2px 9px; border-radius: 4px; border: 1px solid #334155;
+    cursor: pointer; font-size: 10px; font-weight: 800; letter-spacing: 0.04em;
+    color: #020617 !important;
+  }
+  .iu-voice-row {
+    display: flex; align-items: center; gap: 6px; margin-top: 6px;
+  }
+  #iu-voice-select, #iu-camp-select {
+    background: #020617; color: #38bdf8; border: 1px solid #1e293b;
+    border-radius: 5px; font-size: 11px; font-weight: 700; outline: none; padding: 5px 6px;
+  }
+  #iu-voice-select { flex: 1; min-width: 0; }
+  #iu-camp-select { width: 58px; flex-shrink: 0; }
+  #iu-voice-select option, #iu-camp-select option { background: #0f172a; color: #38bdf8; }
+  #iu-voice-preview-btn {
+    flex-shrink: 0; width: 30px; height: 28px; border-radius: 5px;
+    border: 1px solid #0284c7; background: #0f172a; color: #00f0ff;
+    font-size: 12px; font-weight: 900; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+    text-shadow: 0 0 6px rgba(0, 240, 255, 0.6);
+  }
+  #iu-voice-preview-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+</style>
+<script id="iu-ui-polish-js">
+(function() {
+  const ZAP_SVG = '<svg class="iu-zap-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/></svg>';
+  const VOICES_6 = [
+    { val: "en-ZA:female", label: "EN-ZA · Leah (Female)" },
+    { val: "en-ZA:male",   label: "EN-ZA · Luke (Male)" },
+    { val: "af-ZA:female", label: "AF-ZA · Adri (Female)" },
+    { val: "af-ZA:male",   label: "AF-ZA · Willem (Male)" },
+    { val: "zu-ZA:female", label: "ZU-ZA · Thando (Female)" },
+    { val: "zu-ZA:male",   label: "ZU-ZA · Themba (Male)" }
+  ];
+
+  let manualOpen = false;
+
+  function relocateIntoWebphone() {
+    const wpCard =
+      (document.getElementById("wp-cid") && document.getElementById("wp-cid").closest("div.card, div.box, section, div[style*='border']")) ||
+      Array.from(document.querySelectorAll("div,section")).find(el => {
+        const t = (el.textContent || "");
+        return (t.includes("WebPHONE") || t.includes("I_SIP_U")) && t.includes("MUTE") && t.includes("HANGUP") && el.querySelectorAll("button").length >= 2 && el.children.length <= 12;
+      });
+    if (!wpCard) return;
+
+    // 1. Replace header: remove grey phone emoji, tighten spacing, center I_SIP_U
+    Array.from(wpCard.querySelectorAll("div,span,h1,h2,h3,h4,strong")).forEach(el => {
+      const t = (el.textContent || "").trim();
+      if ((t.includes("WebPHONE") || t.includes("I_SIP_U")) && t.includes("SIP") && el.children.length <= 5) {
+        el.classList.add("iu-header-centered");
+        el.innerHTML = '<span class="iu-red-mark">I</span><span style="color:#38bdf8;">_S</span><span class="iu-neon-i">I</span><span style="color:#38bdf8;">P_</span><span class="iu-red-mark">U</span>';
+      }
+    });
+
+    if (wpCard.dataset.iuLockedV3 === "1") return;
+    wpCard.dataset.iuLockedV3 = "1";
+
+    // Locate MUTE and HANGUP buttons inside wpCard
+    const muteBtn = Array.from(wpCard.querySelectorAll("button")).find(b => (b.textContent || "").toUpperCase().includes("MUTE"));
+    const hangBtn = Array.from(wpCard.querySelectorAll("button")).find(b => (b.textContent || "").toUpperCase().includes("HANGUP"));
+
+    // Locate bottom "DIRECT MANUAL DIAL" block
+    const manualDial = Array.from(document.querySelectorAll("div,section,form")).find(el => {
+      if (wpCard.contains(el) || el.contains(wpCard)) return false;
+      const t = (el.textContent || "").toUpperCase();
+      return (t.includes("DIRECT MANUAL DIAL") || t.includes("OUTBOUND DIALER")) && el.querySelectorAll("input").length >= 1 && el.children.length <= 12;
+    });
+
+    let dialBtn = null;
+    if (manualDial) {
+      // Rename heading to "OUTBOUND DIALER" (remove grey phone emoji)
+      Array.from(manualDial.querySelectorAll("div,span,h1,h2,h3,h4,strong,label")).forEach(el => {
+        const t = (el.textContent || "").toUpperCase();
+        if (t.includes("DIRECT MANUAL DIAL") && el.children.length <= 2) {
+          el.innerHTML = '<span style="color:#38bdf8;font-weight:800;letter-spacing:0.06em;">OUTBOUND D<span class="iu-red-mark">I</span>ALER</span>';
+        }
+      });
+      manualDial.querySelectorAll("input").forEach(inp => { inp.style.color = "#38bdf8"; });
+      dialBtn = Array.from(manualDial.querySelectorAll("button")).find(b => (b.textContent || "").toUpperCase().includes("DIAL"));
+    }
+
+    // 2. Merge DIAL | MUTE | HANGUP into a single 3-column row
+    if (muteBtn && hangBtn && muteBtn.parentElement) {
+      const actionRow = muteBtn.parentElement;
+      actionRow.classList.add("iu-action-row-3");
+      if (dialBtn) {
+        dialBtn.classList.add("iu-dial-green-btn");
+        dialBtn.innerHTML = `${ZAP_SVG} <span style="color:#020617;font-weight:900;">D<span class="iu-red-mark">I</span>AL</span> ${ZAP_SVG}`;
+        actionRow.insertBefore(dialBtn, muteBtn);
+      }
+    }
+
+    // 3. Collapsible drawer (starts collapsed)
+    const drawer = document.createElement("div");
+    drawer.id = "iu-wp-drawer";
+    drawer.style.cssText = "display:none;margin-top:8px;padding-top:8px;border-top:1px solid #1e293b;";
+
+    const gBox = document.createElement("div");
+    gBox.style.cssText = "margin-bottom:8px;padding:6px 8px;background:#0f172a;border-radius:5px;border:1px solid #1e293b;";
+
+    const gRow = document.createElement("div");
+    gRow.style.cssText = "display:flex;align-items:center;justify-content:space-between;";
+    gRow.innerHTML = `<span style="font-size:10px;color:#38bdf8;font-weight:700;letter-spacing:0.04em;">MY CALL GREETING</span>`;
+
+    const gBtn = document.createElement("button");
+    gBtn.type = "button";
+    gBtn.className = "iu-greeting-user-btn";
+
+    const vRow = document.createElement("div");
+    vRow.className = "iu-voice-row";
+
+    const cSel = document.createElement("select");
+    cSel.id = "iu-camp-select";
+    ["CPS", "CWS"].forEach(c => {
+      const opt = document.createElement("option");
+      opt.value = c;
+      opt.textContent = c;
+      cSel.appendChild(opt);
+    });
+    cSel.value = localStorage.getItem("iu_greeting_campaign") || "CPS";
+    cSel.addEventListener("change", () => localStorage.setItem("iu_greeting_campaign", cSel.value));
+
+    const vSel = document.createElement("select");
+    vSel.id = "iu-voice-select";
+    VOICES_6.forEach(v => {
+      const opt = document.createElement("option");
+      opt.value = v.val;
+      opt.textContent = v.label;
+      vSel.appendChild(opt);
+    });
+    const savedLang = localStorage.getItem("iu_greeting_lang") || "en-ZA";
+    const savedGender = localStorage.getItem("iu_greeting_gender") || "female";
+    vSel.value = `${savedLang}:${savedGender}`;
+    vSel.addEventListener("change", () => {
+      const [lng, gnd] = vSel.value.split(":");
+      localStorage.setItem("iu_greeting_lang", lng);
+      localStorage.setItem("iu_greeting_gender", gnd);
+    });
+
+    const pBtn = document.createElement("button");
+    pBtn.type = "button";
+    pBtn.id = "iu-voice-preview-btn";
+    pBtn.title = "Play sample of selected voice & campaign";
+    pBtn.textContent = "▶";
+
+    let previewAudio = null;
+    pBtn.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      if (previewAudio && !previewAudio.paused) {
+        previewAudio.pause();
+        previewAudio.currentTime = 0;
+        pBtn.textContent = "▶";
+        return;
+      }
+      const [lng, gnd] = vSel.value.split(":");
+      const camp = cSel.value || "CPS";
+      pBtn.textContent = "…";
+      pBtn.disabled = true;
+      try {
+        previewAudio = new Audio(`/api/iusip/voice-preview/${encodeURIComponent(lng)}/${encodeURIComponent(gnd)}`);
+        previewAudio.onended = () => { pBtn.textContent = "▶"; };
+        previewAudio.onerror = () => { pBtn.textContent = "!"; setTimeout(() => { pBtn.textContent = "▶"; }, 1200); };
+        await previewAudio.play();
+        pBtn.textContent = "■";
+      } catch (_) {
+        pBtn.textContent = "!";
+        setTimeout(() => { pBtn.textContent = "▶"; }, 1200);
+      } finally {
+        pBtn.disabled = localStorage.getItem("iu_greeting_enabled") === "0";
+      }
+    });
+
+    function syncGreetingBtn() {
+      const enabled = localStorage.getItem("iu_greeting_enabled") !== "0";
+      gBtn.textContent = enabled ? "ON" : "OFF";
+      gBtn.style.background = enabled ? "#10b981" : "#ef4444";
+      gBtn.style.color = "#020617";
+      vSel.disabled = !enabled;
+      cSel.disabled = !enabled;
+      pBtn.disabled = !enabled;
+      vRow.style.opacity = enabled ? "1" : "0.4";
+    }
+    gBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const cur = localStorage.getItem("iu_greeting_enabled") !== "0";
+      localStorage.setItem("iu_greeting_enabled", cur ? "0" : "1");
+      syncGreetingBtn();
+    });
+    syncGreetingBtn();
+
+    vRow.appendChild(vSel);
+    vRow.appendChild(pBtn);
+    gRow.appendChild(gBtn);
+    gBox.appendChild(gRow);
+    gBox.appendChild(vRow);
+    drawer.appendChild(gBox);
+
+    if (manualDial) {
+      manualDial.style.margin = "0";
+      manualDial.style.padding = "6px";
+      manualDial.style.borderRadius = "6px";
+      drawer.appendChild(manualDial);
+    }
+
+    const toggleBar = document.createElement("div");
+    toggleBar.style.cssText = "display:flex;align-items:center;justify-content:space-between;margin-top:8px;padding:4px 8px;background:rgba(15,23,42,0.9);border:1px solid #1e3a8a;border-radius:5px;cursor:pointer;font-size:10px;font-weight:700;color:#7dd3fc;user-select:none;";
+    toggleBar.innerHTML = `<span>OUTBOUND &amp; GREETING</span><span id="iu-wp-caret" style="color:#00f0ff;">▸</span>`;
+    toggleBar.addEventListener("click", () => {
+      manualOpen = !manualOpen;
+      drawer.style.display = manualOpen ? "block" : "none";
+      const c = document.getElementById("iu-wp-caret");
+      if (c) c.textContent = manualOpen ? "▾" : "▸";
+    });
+
+
+    // Speaker & Mic Volume Controls (always visible inside I_SIP_U for every user)
+    if (!document.getElementById("iu-audio-sliders-box")) {
+      const volBox = document.createElement("div");
+      volBox.id = "iu-audio-sliders-box";
+      const spkInit = Number(localStorage.getItem("iu_spk_vol") || 85);
+      const micInit = Number(localStorage.getItem("iu_mic_vol") || 85);
+
+      volBox.innerHTML = `
+        <div class="iu-vol-row">
+          <span class="iu-vol-label">SPK</span>
+          <input id="iu-spk-slider" class="iu-vol-slider" type="range" min="0" max="100" value="${spkInit}">
+          <span id="iu-spk-val" class="iu-vol-val">${spkInit}%</span>
+        </div>
+        <div class="iu-vol-row">
+          <span class="iu-vol-label" style="color:#10b981;">M<span class="iu-red-mark">I</span>C</span>
+          <input id="iu-mic-slider" class="iu-vol-slider" type="range" min="0" max="100" value="${micInit}" style="accent-color:#10b981;">
+          <span id="iu-mic-val" class="iu-vol-val" style="color:#10b981;">${micInit}%</span>
+        </div>
+      `;
+
+      const pushVol = (kind, val) => {
+        localStorage.setItem(kind === "spk" ? "iu_spk_vol" : "iu_mic_vol", String(val));
+        const body = kind === "spk" ? { speaker: Number(val) } : { mic: Number(val) };
+        fetch("http://127.0.0.1:8765/volume", {
+          method: "POST",
+          headers: { "Content-Type": "text/plain" },
+          body: JSON.stringify(body)
+        }).catch(() => {});
+      };
+
+      const spkEl = volBox.querySelector("#iu-spk-slider");
+      const spkVal = volBox.querySelector("#iu-spk-val");
+      spkEl.addEventListener("input", () => {
+        spkVal.textContent = spkEl.value + "%";
+        pushVol("spk", spkEl.value);
+      });
+
+      const micEl = volBox.querySelector("#iu-mic-slider");
+      const micVal = volBox.querySelector("#iu-mic-val");
+      micEl.addEventListener("input", () => {
+        micVal.textContent = micEl.value + "%";
+        pushVol("mic", micEl.value);
+      });
+
+      // Pull current workstation levels from local agent if exposed
+      fetch("http://127.0.0.1:8765/status", { cache: "no-store" })
+        .then(r => r.json())
+        .then(st => {
+          if (typeof st.speaker_vol === "number") {
+            spkEl.value = st.speaker_vol; spkVal.textContent = st.speaker_vol + "%";
+          }
+          if (typeof st.mic_vol === "number") {
+            micEl.value = st.mic_vol; micVal.textContent = st.mic_vol + "%";
+          }
+        })
+        .catch(() => {});
+
+      wpCard.appendChild(volBox);
+    }
+
+    wpCard.appendChild(toggleBar);
+    wpCard.appendChild(drawer);
+
+    // Auto-expand when a call is active
+    setInterval(async () => {
+      try {
+        const res = await fetch("http://127.0.0.1:8765/status", { cache: "no-store" });
+        const st = await res.json();
+        const active = ["DIALING", "RINGING", "RINGING_IN", "CONNECTED"].includes(String(st.call_state || "").toUpperCase());
+        const c = document.getElementById("iu-wp-caret");
+        if (active) {
+          drawer.style.display = "block";
+          if (c) c.textContent = "▾";
+        } else if (!manualOpen) {
+          drawer.style.display = "none";
+          if (c) c.textContent = "▸";
+        }
+      } catch (_) {}
+    }, 2000);
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    setTimeout(relocateIntoWebphone, 150);
+    setTimeout(relocateIntoWebphone, 900);
+  });
+})();
+</script>
+
+<script id="iu-kill-floating-vol-js">
+(function() {
+  function removeFloatingVolPill() {
+    document.querySelectorAll("div,section,aside,footer").forEach(el => {
+      if (el.id === "iu-audio-sliders-box" || el.closest("#iu-audio-sliders-box")) return;
+      if (el.querySelector("#iu-audio-sliders-box")) return;
+      const st = window.getComputedStyle(el);
+      const isFixed = (st.position === "fixed" || st.position === "sticky");
+      if (!isFixed) return;
+      const sliders = el.querySelectorAll('input[type="range"]');
+      if (sliders.length === 2 && (el.textContent || "").includes("%")) {
+        el.remove();
+      }
+    });
+  }
+  document.addEventListener("DOMContentLoaded", () => {
+    removeFloatingVolPill();
+    setTimeout(removeFloatingVolPill, 300);
+    setTimeout(removeFloatingVolPill, 1200);
+  });
+})();
+</script>
+
+
+
+
+
+<script id="iu-ext-gateways-polish-js">
+(function() {
+  const GW_LABELS = new Set([
+    "WHATSAPP WEB",
+    "DATANAMIX BUREAU",
+    "IDOCS VERIFICATION",
+    "FINWISE PROPOSALS PORTAL",
+    "CREDITORS DIRECT",
+    "I-MAIL-U",
+    "ONE MOBILE AIRTIME",
+    "NUPAY PDA DEBICHECK",
+    "PAYFLOW MEDIATION",
+    "DHS NCR PORTAL",
+    "PBVERIFY BUREAU",
+    "SAGE",
+    "WINSMS"
+  ]);
+
+  function colorizeKeepBlue(text) {
+    let html = "";
+    for (const ch of text.toUpperCase()) {
+      if (ch === "I" || ch === "U") {
+        html += `<span class="iu-gw-red" style="color:#ef4444 !important;font-weight:800;">${ch}</span>`;
+      } else {
+        html += `<span style="color:inherit !important;">${ch}</span>`;
+      }
+    }
+    return html;
+  }
+
+  let busy = false;
+  function applyGatewayTheme() {
+    if (busy) return;
+    busy = true;
+    try {
+      // 1. Keep "(CPS)" stripped from EXTERNAL GATEWAYS header
+      document.querySelectorAll("div,span,h1,h2,h3,h4,strong,label").forEach(el => {
+        if (el.children.length > 1) return;
+        const t = (el.textContent || "").trim();
+        if (/^EXTERNAL GATEWAYS\s*\(CPS\)$/i.test(t)) {
+          el.textContent = "EXTERNAL GATEWAYS";
+        }
+      });
+
+      // 2. Keep ALL CAPS + original blue (inherit); red I/U strictly on I-MAIL-U
+      document.querySelectorAll("a, button").forEach(btn => {
+        const norm = (btn.textContent || "").replace(/\s+/g, " ").trim().toUpperCase();
+        const isMail = /^I\s*[-–—]\s*MAIL\s*[-–—]\s*U$/.test(norm);
+        if (!GW_LABELS.has(norm) && !isMail) return;
+
+        if (isMail) {
+          if (btn.querySelector("span.iu-gw-red") !== null && btn.style.textTransform === "uppercase") return;
+          btn.style.textTransform = "uppercase";
+          btn.style.color = "";
+          btn.innerHTML = colorizeKeepBlue("I-MAIL-U");
+        } else {
+          if (btn.querySelector("span.iu-gw-red") === null && btn.style.textTransform === "uppercase") return;
+          btn.style.textTransform = "uppercase";
+          btn.textContent = norm;
+        }
+      });
+    } finally {
+      busy = false;
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    applyGatewayTheme();
+    const obs = new MutationObserver(() => applyGatewayTheme());
+    obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+    setTimeout(applyGatewayTheme, 400);
+    setTimeout(applyGatewayTheme, 1200);
+  });
+})();
+</script>
+
+
+<!-- IU UNIFIED LOADER & SCREENSAVER -->
+<style id="iu-unified-saver-css">
+  #iu-unified-overlay {
+    position: fixed; inset: 0; z-index: 999999;
+    background: #040B14;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.25s ease;
+    overflow: hidden;
+  }
+  #iu-unified-overlay.active {
+    opacity: 1; pointer-events: auto;
+  }
+  #iu-unified-overlay video {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; object-position: center;
+    pointer-events: none;
+  }
+</style>
+<div id="iu-unified-overlay" class="active" aria-hidden="true">
+  <video id="iu-unified-video" src="/static/img/LP_SS_UL.mp4?v=20261223_111115" autoplay loop muted playsinline preload="auto"></video>
+  <img id="iu-saver-bottom-emblem" src="/static/img/iu_legendary_emblem.png" alt="IU Emblem" style="position:fixed;bottom:18px;left:50%;transform:translateX(-50%);height:46px;width:auto;z-index:2147483647;pointer-events:none;filter:drop-shadow(0 0 10px rgba(239,68,68,0.45));" />
+</div>
+<script id="iu-unified-saver-js">
+(function() {
+  const IDLE_MS = 27000;
+  const overlay = document.getElementById("iu-unified-overlay");
+  const vid = document.getElementById("iu-unified-video");
+  if (!overlay) return;
+
+  let saverActive = false;
+  let idleTimer = null;
+
+  function showSaver() {
+    saverActive = true;
+    overlay.classList.add("active");
+    if (vid) vid.play().catch(() => {});
+  }
+
+  function hideSaver() {
+    saverActive = false;
+    overlay.classList.remove("active");
+  }
+
+  function resetIdle() {
+    if (idleTimer) clearTimeout(idleTimer);
+    idleTimer = setTimeout(showSaver, IDLE_MS);
+  }
+
+  window.addEventListener("load", () => {
+    setTimeout(() => {
+      if (!saverActive) hideSaver();
+      resetIdle();
+    }, 350);
+  });
+
+  function onUserActivity() {
+    if (saverActive) hideSaver();
+    resetIdle();
+  }
+
+  window.addEventListener("mousemove", onUserActivity, { passive: true });
+  window.addEventListener("keydown", onUserActivity, { passive: true });
+})();
+</script>
 </body>
 
 <script>

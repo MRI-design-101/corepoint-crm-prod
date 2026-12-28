@@ -12,7 +12,13 @@ from pathlib import Path
 
 SIP_USER = "iu_local_agent"
 SIP_PASS = "IU_WebRTC_1c9ae91b659e"
-SIP_DOMAIN = "100.124.218.27"
+def detect_mesh_sip():
+    if Path("/etc/iu-ghosted-ref").exists() or Path("/etc/wireguard/ghosted0.conf").exists():
+        return "ghosted0", "10.66.66.1"
+    return "tailscale0", "100.124.218.27"
+
+
+SIP_NET_IF, SIP_DOMAIN = detect_mesh_sip()
 BARESIP_CTRL_PORT = 5555
 
 STATE = {
@@ -42,6 +48,8 @@ def get_seat_env():
 
 
 def ensure_baresip_config():
+    global SIP_NET_IF, SIP_DOMAIN
+    SIP_NET_IF, SIP_DOMAIN = detect_mesh_sip()
     uid, gid, home, _ = get_seat_env()
     base = home / ".iu_sip_agent"
     bdir = base / "baresip"
@@ -78,13 +86,38 @@ def ensure_baresip_config():
         "module\t\t\tmenu.so\n"
         "cons_listen\t\t127.0.0.1:5555\n"
         "rtp_tos\t\t\t184\n"
-        "net_interface\t\ttailscale0\n"
+        f"net_interface\t\t{SIP_NET_IF}\n"
     )
 
     for p in (base, bdir, accounts_file, config_file):
         os.chown(p, uid, gid)
     return bdir
 
+
+
+def play_hangup_tone():
+    import math, os, struct, subprocess, wave
+    wav_path = "/opt/iu_sip_agent/hangup.wav"
+    if not os.path.exists(wav_path):
+        try:
+            sr = 8000
+            with wave.open(wav_path, "w") as wf:
+                wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(sr)
+                frames = bytearray()
+                for i in range(int(sr * 0.45)):
+                    t = i / sr
+                    val = int(12000 * (0.5 * math.sin(2 * math.pi * 480 * t) + 0.5 * math.sin(2 * math.pi * 620 * t))) if ((0.0 <= t < 0.15) or (0.25 <= t < 0.40)) else 0
+                    frames.extend(struct.pack("<h", val))
+                wf.writeframes(bytes(frames))
+        except Exception:
+            return
+    try:
+        subprocess.Popen(
+            ["su", "-", "iu_seat", "-c", f"paplay {wav_path}"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        )
+    except Exception:
+        pass
 
 def baresip_cmd(cmd: str) -> str:
     try:
@@ -275,6 +308,8 @@ class SipHandler(BaseHTTPRequestHandler):
                 STATE["call_state"] = "DIALING"
                 STATE["active_number"] = num
                 STATE["muted"] = False
+            if "ERR:" in str(out):
+                return self._send_json(502, {"ok": False, "number": num, "error": out})
             return self._send_json(200, {"ok": True, "number": num, "resp": out})
 
         if self.path.startswith("/mute"):
@@ -285,6 +320,7 @@ class SipHandler(BaseHTTPRequestHandler):
             return self._send_json(200, {"ok": True, "muted": m})
 
         if self.path.startswith("/hangup"):
+            play_hangup_tone()
             out = baresip_cmd("/hangup")
             with STATE_LOCK:
                 STATE["call_state"] = "IDLE"

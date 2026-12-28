@@ -101,7 +101,7 @@ async function loadHrResetQueue() {
   } catch(e) {}
 }
 async function resolveHrReset(rid, uname) {
-  if (confirm("Approve password reset for '" + uname + "'?\n\nOperator will be assigned temporary passkey 'Reset@2026'. Upon login, they will be forced to set their own confidential personal password that no one else in the company knows.")) {
+  if (confirm("Approve password reset for '" + uname + "'?\n\nOperator will be assigned temporary passkey 'one-time generated key (shown on approval)'. Upon login, they will be forced to set their own confidential personal password that no one else in the company knows.")) {
     const res = await fetch("/api/password_reset/" + rid + "/resolve", { method: "POST" });
     const data = await res.json();
     alert(data.message || "Passkey reset approved successfully!");

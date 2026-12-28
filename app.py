@@ -47,6 +47,8 @@ app.register_blueprint(iu_window_bp)
 from iu_vault_wopi import iu_vault_bp
 app.register_blueprint(iu_vault_bp)
 
+
+
 app.jinja_env.globals["getattr"] = getattr
 app.secret_key = os.environ["FLASK_SECRET_KEY"]
 app.config["SECRET_KEY"] = app.secret_key
@@ -409,6 +411,8 @@ def enforce_session_and_lock() -> Any:
     open_routes = {"login", "force_password_change", "static", "ingest_telemetry", "locked_screen", "health_check", "api_maintenance_state", "api_password_reset_request", "station_onboarding", "onboarding", "iu_vault_bp.api_vault_upload", "iu_vault_bp.api_vault_stubs", "iu_vault_bp.api_vault_request", "iu_vault_bp.api_vault_status", "iu_vault_bp.wopi_check_file_info", "iu_vault_bp.wopi_file_contents", "iu_vault_bp.vault_studio_view", "iu_window_bp.api_fleet_window_status", "iu_window_bp.api_fleet_overtime_request", "api_allowed_urls_json"}
     norm_req_path = _norm_req_path(request.path)
     if norm_req_path.startswith("/static/media/client_documents"):
+        if not is_tailscale_or_local(client_ip):
+            return jsonify({"error": "Tailscale network required for client documents."}), 403
         doc_u = get_current_user()
         if not doc_u or not doc_u.is_active:
             return redirect(url_for("login"))
@@ -473,6 +477,26 @@ def root_iu_only(f):
             abort(404)
         return f(*args, **kwargs)
     return decorated_function
+
+
+
+try:
+    from iu_layout_bp import iu_layout_bp
+    for _ep in ("iu_layout_bp.api_seat_layout", "iu_layout_bp.page_floor_plan"):
+        if _ep in iu_layout_bp.view_functions:
+            iu_layout_bp.view_functions[_ep] = root_iu_only(iu_layout_bp.view_functions[_ep])
+    if "iu_layout_bp" not in app.blueprints:
+        app.register_blueprint(iu_layout_bp)
+except Exception as _layout_exc:
+    print(f"[WARN] iu_layout_bp not registered: {_layout_exc}")
+
+    for _ep in ("iu_layout_bp.api_seat_layout", "iu_layout_bp.page_floor_plan"):
+        if _ep in iu_layout_bp.view_functions:
+            iu_layout_bp.view_functions[_ep] = root_iu_only(iu_layout_bp.view_functions[_ep])
+    if "iu_layout_bp" not in app.blueprints:
+        app.register_blueprint(iu_layout_bp)
+except Exception as _layout_exc:
+    print(f"[WARN] iu_layout_bp not registered: {_layout_exc}")
 
 
 @app.errorhandler(Exception)
@@ -626,8 +650,21 @@ def get_iu_sip_status() -> dict[str, Any]:
                 lic = "LOCKED"
         except Exception:
             pass
-    active = (lic in {"TRIAL", "ACTIVE_RENTAL"}) and not expired
-    return {"license": lic, "mode": mode, "floor_mode": floor_mode, "days_left": days_left, "active": active, "expiry": exp_str}
+    cycle_days = int(cfg.get("iu_sip_cycle_days") or 30)
+    billing_status = (cfg.get("iu_sip_billing_status") or ("CURRENT" if not expired else "RENEWAL_DUE")).upper()
+    renewal_due = bool(exp_str and expired)
+    active = (lic == "ACTIVE_RENTAL") or (lic == "TRIAL" and not expired)
+    return {
+        "license": lic,
+        "mode": mode,
+        "floor_mode": floor_mode,
+        "days_left": days_left,
+        "cycle_days": cycle_days,
+        "billing_status": billing_status,
+        "renewal_due": renewal_due,
+        "active": active,
+        "expiry": exp_str,
+    }
 
 
 def get_user_live_metrics_and_tip(user: User) -> dict[str, Any]:
@@ -4108,22 +4145,178 @@ _iu_register_mail_routes(
 )
 
 
+
+
+
+
+@app.route("/api/iusip/voice-preview/<lang>/<gender>", methods=["GET"])
+@app.route("/api/iusip/voice-preview/<lang>/<gender>/<campaign>", methods=["GET"])
+def api_iusip_voice_preview(lang: str, gender: str, campaign: str = "CPS"):
+    import subprocess
+    from pathlib import Path
+    from flask import send_file, jsonify, request
+
+    _hr_scope = ""
+    try:
+        _u = get_current_user()
+        if _u and getattr(_u, "entity_scope", ""):
+            _hr_scope = str(_u.entity_scope).upper()
+    except Exception:
+        pass
+    camp = (_hr_scope if _hr_scope in ("CPS", "CWS") else (campaign or request.args.get("campaign") or "CPS")).upper()
+    if camp not in ("CPS", "CWS"):
+        camp = "CPS"
+
+    voices = {
+        "en-ZA": {"female": "en-ZA-LeahNeural",   "male": "en-ZA-LukeNeural"},
+        "af-ZA": {"female": "af-ZA-AdriNeural",   "male": "af-ZA-WillemNeural"},
+        "zu-ZA": {"female": "zu-ZA-ThandoNeural", "male": "zu-ZA-ThembaNeural"},
+    }
+    scripts = {
+        "CPS": {
+            "en-ZA": "Howzit! So glad we caught you — today could be the day you finally breathe easy again. At CorePoint Solutions, we're here to help you shake off the weight of debt and step into a lighter, brighter chapter. Before we map out your fresh start, quick legal box ticked: this call is recorded under POPIA and RICA, your personal info stays locked down and private, and under the CPA you're always in the driver's seat — ask anything or opt out anytime. Now take a deep breath, grab a sip of rooibos, and let's build your way out together!",
+            "af-ZA": "Hallo! So bly ons het jou in die hande gekry — vandag kan die dag wees waarop jy uiteindelik weer ligter asemhaal. By CorePoint Solutions help ons jou om die swaar las van skuld af te skud en met nuwe hoop vorentoe te stap. Voor ons jou vars begin beplan, net die wetlike deel: hierdie oproep word opgeneem volgens POPIA en RICA, jou besonderhede bly veilig en privaat, en ingevolge die Verbruikersbeskermingswet bly jy altyd in beheer — jy kan enige tyd vrae vra of onttrek. Kom ons bou saam aan jou vryheid!",
+            "zu-ZA": "Sawubona! Siyajabula kakhulu ukukhuluma nawe — namuhla kungaba yilolo suku lapho uqala khona ukuphefumula kalula futhi. Kwa-CorePoint Solutions, silapha ukukusiza ukuba wehlise umthwalo wezikweletu bese ungena esahlukweni esisha esigcwele ithemba nenkululeko. Ngaphambi kokuthi sihlelise isiqalo sakho esisha, nansi inkululeko yomthetho: le nkulumo iyaqoshwa ngokuhambisana no-POPIA no-RICA, imininingwane yakho ivikelekile futhi iyimfihlo, futhi ngaphansi kwe-CPA nguwe ophethe — ungabuza noma uphume nganoma yisiphi isikhathi. Asakhe indlela yakho yokuphuma ndawonye!",
+        },
+        "CWS": {
+            "en-ZA": "Hey there! Really good to connect with you from Clearway Solutions — we believe everyone deserves a clear road ahead, free from the chains of debt and heavy stress. Before we show you what's possible, quick compliance heads-up: this call is recorded in line with POPIA and RICA so everything stays fair and transparent, your private details are strictly protected, and under the CPA you're free to ask questions or opt out anytime. Let's open that road to peace of mind!",
+            "af-ZA": "Goeiedag! Regtig lekker om met jou te gesels namens Clearway Solutions — ons glo elkeen verdien 'n oop pad vorentoe, vry van die kettings van skuld en stres. Voor ons vir jou wys wat moontlik is, gou die wetlike kennisgewing: hierdie oproep word onder POPIA en RICA opgeneem vir deursigtigheid en regverdigheid, jou persoonlike inligting is streng beskerm, en volgens die CPA is jy vry om enige tyd vrae te vra of te onttrek. Kom ons maak daardie pad na gemoedsrus oop!",
+            "zu-ZA": "Yebo sawubona! Kumnandi kakhulu ukuxhumana nawe kwa-Clearway Solutions — sikholelwa ukuthi wonke umuntu ufanelwe yindlela ecacile eya phambili, ekhululekile ezinkingeni nasezinkathazweni zezikweletu. Ngaphambi kokuthi sikubonise okungenzeka, isaziso somthetho: le nkulumo iyaqoshwa ngaphansi kwe-POPIA ne-RICA ukuze konke kube sobala futhi kulungile, imininingwane yakho iyimfihlo evikelekile, futhi nge-CPA ukhululekile ukubuza noma ukuphuma nganoma yisiphi isikhathi. Asivule leyo ndlela yokuthula kwengqondo!",
+        },
+    }
+    if lang not in voices or gender not in ("male", "female"):
+        return jsonify({"ok": False, "error": "Invalid voice"}), 400
+
+    cache_dir = Path("/opt/corepoint_crm/static/iu_voice_previews")
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    mp3_path = cache_dir / f"{camp}_{lang}_{gender}.mp3"
+
+    if not mp3_path.exists() or mp3_path.stat().st_size == 0:
+        try:
+            subprocess.run(
+                ["/opt/corepoint_crm/crm_env/bin/edge-tts", "--voice", voices[lang][gender], "--rate=+6%", "--pitch=+2Hz", "--text", _load_greeting_scripts().get(camp, {}).get(lang, scripts[camp][lang]), "--write-media", str(mp3_path)],
+                check=True,
+                timeout=25,
+            )
+        except Exception as e:
+            return jsonify({"ok": False, "error": f"TTS failed: {e}"}), 500
+
+    return send_file(mp3_path, mimetype="audio/mpeg", as_attachment=False)
+
+
+
+def _load_greeting_scripts():
+    import json
+    from pathlib import Path
+    sp = Path("/opt/corepoint_crm/tts_greeting_scripts.json")
+    if sp.exists():
+        try:
+            return json.loads(sp.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    return {}
+
+@app.route("/api/iusip/greeting-scripts", methods=["GET", "POST"])
+def api_iusip_greeting_scripts():
+    import json
+    from pathlib import Path
+    from flask import jsonify, request
+
+    u = get_current_user()
+    if not u:
+        return jsonify({"ok": False, "error": "Unauthorized"}), 401
+    role = str(getattr(u, "role", "")).upper()
+    uname = str(getattr(u, "username", "")).lower()
+    allowed = (uname == "root_iu") or (role in {"ROOT", "HR", "DIRECTOR", "ADMIN", "CRM_FINAL", "FIN"})
+    if request.method == "GET":
+        return jsonify({"ok": True, "scripts": _load_greeting_scripts(), "can_edit": allowed})
+
+    if not allowed:
+        return jsonify({"ok": False, "error": "Forbidden: HR / Directors / root_iu only"}), 403
+
+    data = request.get_json(silent=True) or {}
+    camp = str(data.get("campaign", "")).upper()
+    lang = str(data.get("lang", ""))
+    text_val = str(data.get("text", "")).strip()
+    if camp not in ("CPS", "CWS") or lang not in ("en-ZA", "af-ZA", "zu-ZA") or not text_val:
+        return jsonify({"ok": False, "error": "Invalid campaign, language, or empty script"}), 400
+
+    sp = Path("/opt/corepoint_crm/tts_greeting_scripts.json")
+    scripts = _load_greeting_scripts()
+    scripts.setdefault(camp, {})[lang] = text_val
+    sp.write_text(json.dumps(scripts, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    # Bust cached MP3 previews for this campaign & language so new wording plays immediately
+    cache_dir = Path("/opt/corepoint_crm/static/iu_voice_previews")
+    for gnd in ("female", "male"):
+        f = cache_dir / f"{camp}_{lang}_{gnd}.mp3"
+        if f.exists():
+            try:
+                f.unlink()
+            except Exception:
+                pass
+
+    try:
+        log_audit(u.id, role or "ROOT", "UPDATE_GREETING_SCRIPT", details=f"{camp}/{lang} updated")
+    except Exception:
+        pass
+    return jsonify({"ok": True, "campaign": camp, "lang": lang, "scripts": scripts})
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5050, debug=False)
+
+
+def get_ghosted_mesh_map() -> tuple[dict[str, str], dict[str, str], dict[str, bool]]:
+    """Return (by_serial, by_host, online_by_ip) from iu_migrated.csv + wg show ghosted0 dump."""
+    import subprocess, time
+    from pathlib import Path
+    by_serial: dict[str, str] = {}
+    by_host: dict[str, str] = {}
+    online_by_ip: dict[str, bool] = {}
+    try:
+        reg = Path("/etc/wireguard/iu_migrated.csv")
+        if reg.exists():
+            for line in reg.read_text(errors="ignore").splitlines():
+                cols = [c.strip() for c in line.split(",")]
+                if len(cols) >= 4 and cols[3].startswith("10.66.66."):
+                    host = cols[1]
+                    gip = cols[3]
+                    serial = host.split("-")[-1].upper() if "-" in host else host.upper()
+                    by_serial[serial] = gip
+                    by_host[host.lower()] = gip
+    except Exception:
+        pass
+    try:
+        now = int(time.time())
+        raw = subprocess.check_output(["/usr/bin/wg", "show", "ghosted0", "dump"], timeout=3).decode(errors="ignore")
+        for ln in raw.splitlines()[1:]:
+            parts = ln.split("\t")
+            if len(parts) >= 5:
+                allowed = parts[3].split(",")[0].split("/")[0].strip()
+                try:
+                    hs = int(parts[4])
+                except ValueError:
+                    hs = 0
+                if allowed.startswith("10.66.66."):
+                    online_by_ip[allowed] = (hs > 0 and (now - hs) <= 180)
+    except Exception:
+        pass
+    return by_serial, by_host, online_by_ip
+
 
 
 def get_fleet_workstation_bindings() -> list[dict[str, Any]]:
     import subprocess
     import json
     hardware_map = [
-        {"serial": "R90L7VCG", "hostname": "cWPs-IU-Lap-01", "assigned_name": "Saafiyah Abrahams", "username": "saafiyah.crm1.cp01", "tier": "CRM 1 Specialist", "ts_ip": "100.95.50.62", "rustdesk_id": "1551135756", "type": "Laptop"},
-        {"serial": "5CG52120G5", "hostname": "cWPs-IU-Lap-02", "assigned_name": "Intisar Gabier", "username": "intisar.crm2.cp01", "tier": "CRM 2 Triage SLA", "ts_ip": "100.102.102.121", "rustdesk_id": "420612617", "type": "Laptop"},
-        {"serial": "R90K3LQR", "hostname": "cWPs-IU-Lap-03", "assigned_name": "Aneeqah Johnson", "username": "aneeqah.crm3.cp01", "tier": "CRM 3 Proposals", "ts_ip": "100.114.46.18", "rustdesk_id": "362002614", "type": "Laptop"},
-        {"serial": "PC0B3C1A", "hostname": "cWPs-IU-Lap-04", "assigned_name": "Darren Ohlsson", "username": "darren.tl.cp01", "tier": "Floor Team Lead", "ts_ip": "100.87.226.101", "rustdesk_id": "498464394", "type": "Laptop"},
-        {"serial": "R90L7VAW", "hostname": "cWPs-IU-Lap-05", "assigned_name": "Fadia Sassman", "username": "fadia.admin.cw03", "tier": "CWS Administrator", "ts_ip": "100.113.144.90", "rustdesk_id": "1868250075", "type": "Laptop"},
-        {"serial": "5CG7401Y64", "hostname": "cWPs-IU-Lap-06", "assigned_name": "Leethan Dlablehleli", "username": "leethan.admin.cw01", "tier": "CWS Administrator", "ts_ip": "100.127.174.45", "rustdesk_id": "250650160", "type": "Laptop"},
-        {"serial": "5CG71130TQ", "hostname": "cWPs-IU-Lap-07", "assigned_name": "Taryn Robyn Bloys", "username": "taryn.admin.cw02", "tier": "CWS Administrator", "ts_ip": "100.119.225.10", "rustdesk_id": "351276990", "type": "Laptop"},
-        {"serial": "R90L7VCR", "hostname": "cWPs-IU-Lap-08", "assigned_name": "Management Reserve", "username": "spare", "tier": "Spare Operations", "ts_ip": "100.123.182.45", "rustdesk_id": "363158107", "type": "Laptop"},
+        {"serial": "R90L7VCG", "hostname": "cWPs-IU-Lap-01", "assigned_name": "Saafiyah Abrahams", "username": "saafiyah.crm1.cp01", "tier": "CRM 1 Specialist", "ts_ip": "100.95.50.62", "type": "Laptop"},
+        {"serial": "5CG52120G5", "hostname": "cWPs-IU-Lap-02", "assigned_name": "Intisar Gabier", "username": "intisar.crm2.cp01", "tier": "CRM 2 Triage SLA", "ts_ip": "100.102.102.121", "type": "Laptop"},
+        {"serial": "R90K3LQR", "hostname": "cWPs-IU-Lap-03", "assigned_name": "Aneeqah Johnson", "username": "aneeqah.crm3.cp01", "tier": "CRM 3 Proposals", "ts_ip": "100.114.46.18", "type": "Laptop"},
+        {"serial": "PC0B3C1A", "hostname": "cWPs-IU-Lap-04", "assigned_name": "Darren Ohlsson", "username": "darren.tl.cp01", "tier": "Floor Team Lead", "ts_ip": "100.87.226.101", "type": "Laptop"},
+        {"serial": "R90L7VAW", "hostname": "cWPs-IU-Lap-05", "assigned_name": "Fadia Sassman", "username": "fadia.admin.cw03", "tier": "CWS Administrator", "ts_ip": "100.113.144.90", "type": "Laptop"},
+        {"serial": "5CG7401Y64", "hostname": "cWPs-IU-Lap-06", "assigned_name": "Leethan Dlablehleli", "username": "leethan.admin.cw01", "tier": "CWS Administrator", "ts_ip": "100.127.174.45", "type": "Laptop"},
+        {"serial": "5CG71130TQ", "hostname": "cWPs-IU-Lap-07", "assigned_name": "Taryn Robyn Bloys", "username": "taryn.admin.cw02", "tier": "CWS Administrator", "ts_ip": "100.119.225.10", "type": "Laptop"},
+        {"serial": "R90L7VCR", "hostname": "cWPs-IU-Lap-08", "assigned_name": "Management Reserve", "username": "spare", "tier": "Spare Operations", "ts_ip": "100.123.182.45", "type": "Laptop"},
     ]
     ts_online = {}
     ts_desk_peers = []
@@ -4141,36 +4334,54 @@ def get_fleet_workstation_bindings() -> list[dict[str, Any]]:
     try:
         ts_raw = subprocess.check_output(["tailscale", "status", "--json"], timeout=4)
         ts_data = json.loads(ts_raw)
+        ts_live_hosts = set()
         for p in ts_data.get("Peer", {}).values():
             ips = p.get("TailscaleIPs", [])
             is_on = bool(p.get("Online", False))
             for ip in ips:
                 ts_online[ip] = is_on
             host = str(p.get("HostName", ""))
-            if host.lower().startswith("cwps-iu-desk-") and ips:
+            if host:
+                ts_live_hosts.add(host.lower())
+            if ips and host.lower().startswith(("cwps-iu-desk-", "cwps-iu-lap-")):
                 ts_desk_peers.append((host, ips[0]))
     except Exception:
         pass
 
     desk_rd_map = {}
-    try:
-        with open("/opt/corepoint_crm/desk_rustdesk_map.json", "r") as rdf:
-            desk_rd_map = json.load(rdf)
-    except Exception:
-        desk_rd_map = {}
 
+    ghost_by_serial, ghost_by_host, ghost_online = get_ghosted_mesh_map()
+    ts_online.update(ghost_online)
+    for _hw in hardware_map:
+        _ser = str(_hw.get("serial", "")).upper()
+        _hl = str(_hw.get("hostname", "")).lower()
+        _gip = ghost_by_serial.get(_ser) or ghost_by_host.get(_hl)
+        if _gip:
+            _hw["ts_ip"] = _gip
+    for _hl, _gip in ghost_by_host.items():
+        _hname = _hl.replace("cwps-iu-desk-", "cWPs-IU-Desk-").replace("cwps-iu-lap-", "cWPs-IU-Lap-")
+        ts_desk_peers.append((_hname, _gip))
+
+    existing_hosts = {str(h.get("hostname", "")).lower() for h in hardware_map}
+    existing_serials = {str(h.get("serial", "")).upper() for h in hardware_map if h.get("serial")}
+    existing_ips = {str(h.get("ts_ip", "")).strip() for h in hardware_map if h.get("ts_ip")}
     for idx, (host, ip) in enumerate(sorted(ts_desk_peers, key=lambda x: x[0].lower()), start=1):
+        is_lap = host.lower().startswith("cwps-iu-lap-")
         serial = host.split("-")[-1].upper() if "-" in host else host.upper()
+        if host.lower() in existing_hosts or serial in existing_serials or ip in existing_ips:
+            continue
+        existing_hosts.add(host.lower())
+        existing_serials.add(serial)
+        existing_ips.add(ip)
         num = f"{idx:02d}"
         hardware_map.append({
             "serial": serial,
             "hostname": host,
-            "assigned_name": f"Sales Floor Agent Station {num}",
-            "username": f"agent.desk.{num}",
-            "tier": "Floor Agent Desktop",
+            "assigned_name": f"Floor Laptop {serial}" if is_lap else f"Sales Floor Agent Station {num}",
+            "username": f"agent.lap.{serial.lower()}" if is_lap else f"agent.desk.{num}",
+            "tier": "Floor Agent Laptop" if is_lap else "Floor Agent Desktop",
             "ts_ip": ip,
-            "rustdesk_id": desk_rd_map.get(host.lower(), "PENDING"),
-            "type": "Desktop"
+                        "type": "Laptop" if is_lap else "Desktop"
         })
 
     active_users = User.query.filter(User.is_active.is_(True), User.username != "root_iu", ~User.username.startswith("ghost.")).all()
@@ -4234,6 +4445,8 @@ def get_fleet_workstation_bindings() -> list[dict[str, Any]]:
             SystemConfig.set_val(f"host_ip_{h_low}", ip)
         node_maint = (cfg_all.get(f"maint_node_{h_low}") == "1")
         purge_flagged = (cfg_all.get(f"purge_node_{h_low}") == "1")
+        if purge_flagged and "ts_live_hosts" in locals() and ts_live_hosts and h_low not in ts_live_hosts:
+            continue
         ser = hw["serial"]
         telem = (
             HardwareTelemetry.query.filter(
@@ -4282,13 +4495,13 @@ def get_fleet_workstation_bindings() -> list[dict[str, Any]]:
             "node_color": node_color,
             "ts_ip": ip,
             "mac_addr": cfg_all.get(f"host_mac_{h_low}", ""),
-            "rustdesk_id": hw["rustdesk_id"],
-            "vnc_ws_path": f"novnc-ws/{ip}" if ip.startswith("100.") else "",
+                        "vnc_ws_path": f"novnc-ws/{ip}" if ip.startswith("100.") else "",
             "assigned_name": hw["assigned_name"],
             "assigned_tier": hw["tier"],
             "signed_in_user": f"{u.full_name} (@{u.username})" if (u and is_signed_in) else "—",
             "signed_in_role": u.role if (u and is_signed_in) else "—",
             "login_time": u.last_login.strftime("%H:%M SAST") if (u and is_signed_in and u.last_login) else "—",
+            "logout_time": u.last_logout.strftime("%H:%M SAST") if (u and hasattr(u, "last_logout") and u.last_logout and not is_signed_in) else "—",
             "health_state": health_state,
             "health_color": health_color,
             "health_bg": health_bg,
@@ -4298,6 +4511,53 @@ def get_fleet_workstation_bindings() -> list[dict[str, Any]]:
             "sync_version": _synced_vers.get(hw["hostname"], "PENDING"),
             "sync_status": "CAUGHT UP" if (_target_rel_ver and _synced_vers.get(hw["hostname"]) == _target_rel_ver) else ("SYNCING" if is_hw_online else "QUEUED"),
             "sync_color": "#10b981" if (_target_rel_ver and _synced_vers.get(hw["hostname"]) == _target_rel_ver) else ("#f59e0b" if is_hw_online else "#64748b"),
+        })
+
+    bindings.sort(key=lambda b: (
+        0 if str(b.get("type", "")).lower() == "laptop" else 1,
+        0 if b.get("node_color") == "b-green" else 1,
+        str(b.get("hostname", "")).lower(),
+    ))
+    ghost_by_serial, ghost_by_host, ghost_online = get_ghosted_mesh_map()
+    seen_ghost_ips = set()
+    for b in bindings:
+        ser = str(b.get("serial", "")).upper()
+        hlow = str(b.get("hostname", "")).lower()
+        gip = ghost_by_serial.get(ser) or ghost_by_host.get(hlow)
+        if gip:
+            b["ts_ip"] = gip
+            b["mesh_ip"] = gip
+            b["mesh"] = "ghosted0"
+            on = bool(ghost_online.get(gip, False))
+            seen_ghost_ips.add(gip)
+        else:
+            ip_now = str(b.get("ts_ip", "")).strip()
+            b["mesh_ip"] = ip_now
+            b["mesh"] = "ghosted0" if ip_now.startswith("10.66.66.") else "tailscale0"
+            on = bool(ghost_online.get(ip_now, ts_online.get(ip_now, False)))
+        b["online"] = on
+        b["is_online"] = on
+        b["ts_online"] = on
+    for hlow, gip in sorted(ghost_by_host.items()):
+        if gip in seen_ghost_ips:
+            continue
+        ser = hlow.split("-")[-1].upper() if "-" in hlow else hlow.upper()
+        hname = hlow.replace("cwps-iu-desk-", "cWPs-IU-Desk-").replace("cwps-iu-lap-", "cWPs-IU-Lap-")
+        on = bool(ghost_online.get(gip, False))
+        bindings.append({
+            "serial": ser,
+            "hostname": hname,
+            "assigned_name": f"Floor Desktop {ser}" if "desk" in hlow else f"Floor Laptop {ser}",
+            "username": f"agent.desk.{ser.lower()}" if "desk" in hlow else f"agent.lap.{ser.lower()}",
+            "tier": "Floor Agent Desktop" if "desk" in hlow else "Floor Agent Laptop",
+            "ts_ip": gip,
+            "mesh_ip": gip,
+            "mesh": "ghosted0",
+            "type": "Desktop" if "desk" in hlow else "Laptop",
+            "status": "ONLINE" if on else "OFFLINE",
+            "online": on,
+            "is_online": on,
+            "ts_online": on,
         })
     return bindings
 
@@ -5050,13 +5310,22 @@ def api_root_fleet_status() -> Any:
         desktops = []
         laptops = []
 
+        ghost_by_serial, ghost_by_host, ghost_online = get_ghosted_mesh_map()
+        seen_hosts = set()
         for k, p in peers.items():
             h = p.get("HostName", "")
             if not h.lower().startswith("cwps-iu-"):
                 continue
-            is_on = p.get("Online", False)
-            addrs = p.get("TailscaleIPs", [])
-            ts_ip = addrs[0] if addrs else ""
+            seen_hosts.add(h.lower())
+            _ser = h.split("-")[-1].upper() if "-" in h else h.upper()
+            _gip = ghost_by_serial.get(_ser) or ghost_by_host.get(h.lower())
+            if _gip:
+                ts_ip = _gip
+                is_on = bool(ghost_online.get(_gip, False))
+            else:
+                is_on = p.get("Online", False)
+                addrs = p.get("TailscaleIPs", [])
+                ts_ip = addrs[0] if addrs else ""
             node_info = {
                 "hostname": h,
                 "ts_ip": ts_ip,
@@ -5072,6 +5341,26 @@ def api_root_fleet_status() -> Any:
                 desktops.append(node_info)
             else:
                 laptops.append(node_info)
+
+        for _hl, _gip in ghost_by_host.items():
+            if _hl in seen_hosts:
+                continue
+            _hname = _hl.replace("cwps-iu-desk-", "cWPs-IU-Desk-").replace("cwps-iu-lap-", "cWPs-IU-Lap-")
+            _info = {
+                "hostname": _hname,
+                "ts_ip": _gip,
+                "online": bool(ghost_online.get(_gip, False)),
+                "is_laptop": "lap" in _hl,
+                "link": "Connecting...",
+                "load": "-",
+                "mem_free": "-",
+                "battery": "",
+                "kiosk": "-"
+            }
+            if "desk" in _hl:
+                desktops.append(_info)
+            else:
+                laptops.append(_info)
 
         def probe(n):
             if not n["online"]:
@@ -5261,7 +5550,7 @@ def api_remote_screens_request() -> Any:
         return jsonify({"success": False, "error": "A valid reason (at least 4 characters) is required for Director approval."}), 400
 
     row = db.session.execute(text("""
-        INSERT INTO rustdesk_access_requests
+        INSERT INTO ghosted0_screen_requests
             (requester_id, requester_username, requester_role, target_scope, reason, status)
         VALUES (:uid, :uname, :urole, 'DESKTOPS', :reason, 'PENDING')
         RETURNING id
@@ -5296,13 +5585,13 @@ def api_remote_screens_decide() -> Any:
 
     if decision == "APPROVE":
         db.session.execute(text("""
-            UPDATE rustdesk_access_requests
+            UPDATE ghosted0_screen_requests
             SET status = 'APPROVED', reviewed_by = :rev, reviewed_at = NOW(), expires_at = NOW() + (:hrs || ' hours')::interval
             WHERE id = :rid
         """), {"rev": reviewer, "hrs": duration_hours, "rid": rid})
     else:
         db.session.execute(text("""
-            UPDATE rustdesk_access_requests
+            UPDATE ghosted0_screen_requests
             SET status = :st, reviewed_by = :rev, reviewed_at = NOW()
             WHERE id = :rid
         """), {"st": decision, "rev": reviewer, "rid": rid})
@@ -6008,3 +6297,108 @@ def api_root_trial_extend() -> Any:
     SystemConfig.set_val("vicidial_trial_start", get_sast_now().strftime("%Y-%m-%d"))
     db.session.commit()
     return jsonify({"success": True, "message": f"Vicidial trial reset/extended by {days} days."})
+
+
+# ==========================================
+# IU-SIP MULTILINGUAL WELCOME TTS (POPIA / RICA / NCA)
+# ==========================================
+IU_TTS_PREFS_PATH = "/opt/corepoint_crm/tts_voice_prefs.json"
+IU_WELCOME_DIR = "/var/lib/asterisk/sounds/iu_welcome"
+
+IU_TTS_VOICES = {
+    "en-ZA": {"male": "en-ZA-LukeNeural", "female": "en-ZA-LeahNeural"},
+    "af-ZA": {"male": "af-ZA-WillemNeural", "female": "af-ZA-AdriNeural"},
+    "zu-ZA": {"male": "zu-ZA-ThembaNeural", "female": "zu-ZA-ThandoNeural"},
+}
+
+def _load_tts_prefs():
+    import json, os
+    defaults = {"enabled": True, "en-ZA": "female", "af-ZA": "female", "zu-ZA": "female"}
+    if os.path.exists(IU_TTS_PREFS_PATH):
+        try:
+            defaults.update(json.load(open(IU_TTS_PREFS_PATH)))
+        except Exception:
+            pass
+    return defaults
+
+def _save_tts_prefs(prefs):
+    import json
+    with open(IU_TTS_PREFS_PATH, "w") as f:
+        json.dump(prefs, f, indent=2)
+
+@app.route("/api/iusip/tts-voices", methods=["GET", "POST"])
+@require_role("ROOT", "DIRECTORS")
+def api_iusip_tts_voices():
+    prefs = _load_tts_prefs()
+    if request.method == "POST":
+        data = request.get_json(silent=True) or {}
+        lang = data.get("lang")
+        gender = data.get("gender")
+        if "enabled" in data:
+            prefs["enabled"] = bool(data.get("enabled"))
+            _save_tts_prefs(prefs)
+            return jsonify({"ok": True, "prefs": prefs, "enabled": prefs["enabled"]})
+        if lang in IU_TTS_VOICES and gender in ("male", "female"):
+            prefs[lang] = gender
+            _save_tts_prefs(prefs)
+            return jsonify({"ok": True, "prefs": prefs, "voice": IU_TTS_VOICES[lang][gender]})
+        return jsonify({"ok": False, "error": "Invalid lang or gender"}), 400
+    return jsonify({"ok": True, "prefs": prefs, "voices": IU_TTS_VOICES})
+
+@app.route("/api/iusip/welcome-audio", methods=["POST"])
+@require_role("LEAD_GEN", "CLOSER", "FLOOR_MANAGER", "DIRECTORS", "ROOT")
+def api_iusip_welcome_audio():
+    import hashlib, os, subprocess
+    data = request.get_json(silent=True) or {}
+    prefs_now = _load_tts_prefs()
+    if not prefs_now.get("enabled", True):
+        return jsonify({"ok": True, "enabled": False, "reason": "global_off", "sound_key": "", "wav_path": ""})
+    if data.get("user_enabled") is False:
+        return jsonify({"ok": True, "enabled": False, "reason": "user_off", "sound_key": "", "wav_path": ""})
+    if data.get("user_gender") in ("male", "female"):
+        _ug_lang = str(data.get("lang") or "en-ZA")
+        prefs_now[_ug_lang] = str(data.get("user_gender"))
+    client_name = str(data.get("client_name", "valued client")).strip()
+    agent_name = str(data.get("agent_name", "our agent")).strip()
+    company = str(data.get("company", "CorePoint Solutions")).strip()
+    campaign = str(data.get("campaign", "account review")).strip()
+    lang = data.get("lang", "en-ZA")
+    if lang not in IU_TTS_VOICES:
+        lang = "en-ZA"
+    gender = data.get("gender") or _load_tts_prefs().get(lang, "female")
+    voice = IU_TTS_VOICES[lang]["male" if gender == "male" else "female"]
+
+    hour = get_sast_now().hour
+    tod_en = "morning" if hour < 12 else ("afternoon" if hour < 17 else "evening")
+    tod_af = "môre" if hour < 12 else ("middag" if hour < 17 else "aand")
+
+    templates = {
+        "en-ZA": f"Good {tod_en}, am I speaking to {client_name}? You are being connected to {agent_name} calling from {company} regarding your {campaign}. Please note this call is recorded for quality and control purposes.",
+        "af-ZA": f"Goeie {tod_af}, praat ek met {client_name}? U word deurgeskakel na {agent_name} van {company} rakende u {campaign}. Neem asseblief kennis dat hierdie oproep opgeneem word vir gehalte- en beheerdoeleindes.",
+        "zu-ZA": f"Sawubona, ngikhuluma no-{client_name}? Uxhunywa ku-{agent_name} ovela ku-{company} mayelana ne-{campaign}. Sicela wazi ukuthi le nkulumo iyaqoshwa ukuze kuqinisekiswe ikhwalithi nokulawula.",
+    }
+    text = templates[lang]
+    os.makedirs(IU_WELCOME_DIR, exist_ok=True)
+    digest = hashlib.sha1(f"{voice}|{text}".encode()).hexdigest()[:12]
+    stem = f"welcome_{digest}"
+    mp3_path = f"/tmp/{stem}.mp3"
+    wav_path = os.path.join(IU_WELCOME_DIR, f"{stem}.wav")
+
+    if not os.path.exists(wav_path):
+        subprocess.run([
+            "/opt/corepoint_crm/crm_env/bin/edge-tts",
+            "--voice", voice,
+            "--text", text,
+            "--write-media", mp3_path
+        ], check=True, timeout=20)
+        subprocess.run([
+            "ffmpeg", "-y", "-i", mp3_path,
+            "-ar", "8000", "-ac", "1", "-c:a", "pcm_s16le",
+            wav_path
+        ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
+        try:
+            os.remove(mp3_path)
+        except OSError:
+            pass
+
+    return jsonify({"ok": True, "sound_key": stem, "voice": voice, "lang": lang, "gender": gender, "wav_path": wav_path})

@@ -29,7 +29,7 @@ fi
 TMP_DIR=$(mktemp -d /tmp/iu_rel.XXXXXX)
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-for f in maintenance.html sanctuary_splash.html standby.html iu-dualscreen.sh iu-maint-watcher.sh telemetry_agent.py iu-vnc-start.sh iu-audio-tap.py; do
+for f in maintenance.html sanctuary_splash.html sanctuary_screensaver.html LP_SS_UL.mp4 standby.html iu-dualscreen.sh iu-maint-watcher.sh telemetry_agent.py iu-vnc-start.sh iu-audio-tap.py; do
   curl -fsS --max-time 15 "${BASE_URL}/${f}" -o "${TMP_DIR}/${f}" || exit 1
 done
 
@@ -44,6 +44,10 @@ done
 cp -f "${TMP_DIR}/maintenance.html" /opt/iu-os/maintenance.html
 cp -f "${TMP_DIR}/sanctuary_splash.html" /usr/local/share/iu-os/sanctuary_splash.html
 cp -f "${TMP_DIR}/standby.html" /usr/local/share/iu-os/sanctuary_screensaver.html
+cp -f "${TMP_DIR}/LP_SS_UL.mp4" /opt/iu-os/assets/LP_SS_UL.mp4 2>/dev/null || true
+cp -f "${TMP_DIR}/LP_SS_UL.mp4" /usr/local/share/iu-os/LP_SS_UL.mp4 2>/dev/null || true
+cp -f "${TMP_DIR}/iu_emblem_red.png" /opt/iu-os/assets/iu_emblem_red.png 2>/dev/null || true
+cp -f "${TMP_DIR}/iu_emblem_red.png" /usr/local/share/iu-os/iu_emblem_red.png 2>/dev/null || true
 cp -f "${TMP_DIR}/standby.html" /opt/iu-os/standby.html
 
 install -m 0755 "${TMP_DIR}/iu-dualscreen.sh" /usr/local/bin/iu-dualscreen.sh
@@ -199,7 +203,7 @@ rm -f /var/lib/iu-os/PENDING_UPDATE
 cat << 'UNIT_EOF' > /etc/systemd/system/iu-maint-watcher.service
 [Unit]
 Description=IU-OS Maintenance State Watcher
-After=network-online.target tailscaled.service
+After=network-online.target
 
 [Service]
 Type=simple
@@ -341,6 +345,9 @@ for ctrl in Master Speaker Headphone PCM Mic Capture; do
   amixer -q sset "$ctrl" 85% 2>/dev/null || true
 done
 amixer -q sset "Auto-Mute Mode" Disabled 2>/dev/null || true
+amixer -q sset "Internal Mic Boost" 0 2>/dev/null || true
+amixer -q sset "Headset Mic Boost" 0 2>/dev/null || true
+amixer -q sset "Capture" 70% 2>/dev/null || true
 UID_SEAT=$(id -u iu_seat 2>/dev/null || echo 1000)
 chown -R iu_seat:iu_seat /home/iu_seat/.iu_sip_agent 2>/dev/null || true
 su -s /bin/bash iu_seat -c "
@@ -419,7 +426,7 @@ rm -f /var/lib/iu-os/PENDING_UPDATE
 # Record applied release version for A-BEAST fleet converger
 mkdir -p /var/lib/iu-os && [ -n "${REMOTE_VER:-}" ] && printf "%s\n" "$REMOTE_VER" > /var/lib/iu-os/release_version || true
 
-# --- IU Host Firewall Lockdown (tailscale0-only inbound) ---
+# --- IU Host Firewall Lockdown (mesh-only inbound: ghosted0/tailscale0) ---
 IU_BASE_URL="${IU_BASE_URL:-https://cps-cws.intellisored.com/static/iu_release}"
 if curl -fsSL --max-time 10 "${IU_BASE_URL}/iu_fw_lockdown.sh" -o /opt/iu-os/iu_fw_lockdown.sh.tmp; then
     mv /opt/iu-os/iu_fw_lockdown.sh.tmp /opt/iu-os/iu_fw_lockdown.sh

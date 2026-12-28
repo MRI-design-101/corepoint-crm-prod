@@ -2,13 +2,40 @@
 set -u
 LEASE_FILE="/var/lib/iu-os/lease.json"
 HOST_NAME=$(hostname)
+IS_GHOSTED=0
+if [ -f /etc/iu-ghosted-ref ] || [ -f /etc/wireguard/ghosted0.conf ]; then
+  IS_GHOSTED=1
+fi
+
+C2_PRIMARY="http://10.66.66.2:8081"
+C2_FALLBACK="http://192.168.1.7:8081"
+
+c2_get() {
+  local path="$1"
+  curl -fsS -m 3 "${C2_PRIMARY}${path}" 2>/dev/null || curl -fsS -m 2 "${C2_FALLBACK}${path}" 2>/dev/null || true
+}
+
+c2_post() {
+  local path="$1" body="$2"
+  curl -fsS -m 3 -X POST "${C2_PRIMARY}${path}" -H "Content-Type: application/json" -d "$body" >/dev/null 2>&1 \
+    || curl -fsS -m 2 -X POST "${C2_FALLBACK}${path}" -H "Content-Type: application/json" -d "$body" >/dev/null 2>&1 \
+    || true
+}
 
 dpkg --configure -a >/dev/null 2>&1 || true
 if ! ping -c1 -W2 1.1.1.1 >/dev/null 2>&1; then
   nmcli networking on >/dev/null 2>&1 || true
   nmcli connection up "IU-Office-WiFi" >/dev/null 2>&1 || systemctl restart NetworkManager >/dev/null 2>&1 || true
 fi
-systemctl is-active --quiet tailscaled || systemctl restart tailscaled >/dev/null 2>&1 || true
+
+if [ "$IS_GHOSTED" -eq 1 ]; then
+  if [ ! -f /etc/iu-maintenance-mode ]; then
+    systemctl is-active --quiet wg-quick@ghosted0 || systemctl restart wg-quick@ghosted0 >/dev/null 2>&1 || true
+  fi
+else
+  systemctl is-active --quiet tailscaled || systemctl restart tailscaled >/dev/null 2>&1 || true
+fi
+
 USE_PCT=$(df / --output=pcent | tail -n1 | tr -dc '0-9')
 if [ "${USE_PCT:-0}" -gt 85 ]; then
   journalctl --vacuum-size=50M >/dev/null 2>&1 || true
@@ -19,18 +46,28 @@ if ! pgrep -x chromium >/dev/null 2>&1; then
 fi
 /usr/local/sbin/iu-hw-tune.sh >/dev/null 2>&1 || true
 
-TS_UP=$(tailscale ip -4 2>/dev/null | head -n1)
-ACTIVE_SSID=$(nmcli -t -f ACTIVE,SSID dev wifi 2>/dev/null | awk -F: '$1=="yes"{print $2}' | head -n1)
-if [ -z "$TS_UP" ] && [ -n "$ACTIVE_SSID" ] && ! echo "$ACTIVE_SSID" | grep -Eq "^(CPS.*|H3601P_.*)$"; then
+GHOST_UP=$(ip -4 -o addr show ghosted0 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -n1 || true)
+TS_UP=$(tailscale ip -4 2>/dev/null | head -n1 || true)
+MESH_UP=""
+if [ -n "$GHOST_UP" ] && ping -I ghosted0 -c1 -W2 10.66.66.1 >/dev/null 2>&1; then
+  MESH_UP="$GHOST_UP"
+elif [ -n "$TS_UP" ]; then
+  MESH_UP="$TS_UP"
+fi
+
+ACTIVE_SSID=$(nmcli -t -f ACTIVE,SSID dev wifi 2>/dev/null | awk -F: '$1=="yes"{sub(/^yes:/,""); print; exit}' || true)
+if [ -z "$MESH_UP" ] && [ -n "$ACTIVE_SSID" ] && ! echo "$ACTIVE_SSID" | grep -Eq "^(CPS.*|H3601P_.*)$"; then
   # DISABLED_HARD_LOCK
   rm -rf /home/iu_seat/.config/chromium/Default/Cookies* /home/iu_seat/.config/chromium/Default/Sessions* 2>/dev/null || true
   pkill -9 chromium 2>/dev/null || true
   PUB_IP=$(curl -fsS -m 3 https://api.ipify.org 2>/dev/null || echo "unknown")
   BSSID_SCAN=$(nmcli -t -f BSSID,SSID dev wifi 2>/dev/null | head -n 5 | tr '\n' ';')
-  curl -fsS -m 4 -X POST "http://192.168.1.7:8081/theft"     -H "Content-Type: application/json"     -d "{\"host\":\"$HOST_NAME\",\"foreign_ssid\":\"$ACTIVE_SSID\",\"public_ip\":\"$PUB_IP\",\"nearby\":\"$BSSID_SCAN\"}" >/dev/null 2>&1 || true
+  THEFT_JSON=$(python3 -c 'import json,sys; print(json.dumps({"host":sys.argv[1],"foreign_ssid":sys.argv[2],"public_ip":sys.argv[3],"nearby":sys.argv[4]}))' \
+    "$HOST_NAME" "$ACTIVE_SSID" "$PUB_IP" "$BSSID_SCAN" 2>/dev/null || echo "{}")
+  c2_post "/theft" "$THEFT_JSON"
 fi
 
-LEASE_RAW=$(curl -fsS -m 4 "http://192.168.1.7:8081/lease" 2>/dev/null || true)
+LEASE_RAW=$(c2_get "/lease")
 python3 - "$LEASE_RAW" <<'PY_LEASE' 2>/dev/null || true
 import hashlib, hmac, json, os, sys, time
 from pathlib import Path
@@ -43,14 +80,18 @@ if raw:
         exp = str(d["expiry"])
         expected = hmac.new(secret, exp.encode(), hashlib.sha256).hexdigest()
         if hmac.compare_digest(expected, str(d["sig"])):
+            lease_path.parent.mkdir(parents=True, exist_ok=True)
             lease_path.write_text(raw)
     except Exception:
         pass
 if lease_path.exists():
-    d = json.loads(lease_path.read_text())
-    if time.time() > float(d.get("expiry", 0)):
-        pass  # DISABLED_HARD_LOCK
-        os.system("pkill -9 chromium 2>/dev/null || true")
+    try:
+        d = json.loads(lease_path.read_text())
+        if time.time() > float(d.get("expiry", 0)):
+            pass  # DISABLED_HARD_LOCK
+            os.system("pkill -9 chromium 2>/dev/null || true")
+    except Exception:
+        pass
 PY_LEASE
 
 DASH_URLS=$(curl -fsS -m 4 "https://cps-cws.intellisored.com/api/allowed_urls.json" 2>/dev/null || true)
@@ -71,11 +112,13 @@ if pol.get("URLAllowlist") != merged:
 PY_SYNC
 fi
 
-LOCAL_IP=$(hostname -I | awk '{print $1}')
+LOCAL_IP="${GHOST_UP:-$(hostname -I | awk '{print $1}')}"
 UP_SEC=$(awk '{print int($1)}' /proc/uptime)
 DISK_PCT=$(df / --output=pcent | tail -n1 | tr -dc '0-9')
 KIOSK_UP=$(pgrep -x chromium >/dev/null && echo "1" || echo "0")
-curl -fsS -m 3 -X POST "http://192.168.1.7:8081/beat"   -H "Content-Type: application/json"   -d "{\"host\":\"$HOST_NAME\",\"ip\":\"$LOCAL_IP\",\"uptime_s\":$UP_SEC,\"disk_pct\":${DISK_PCT:-0},\"kiosk\":$KIOSK_UP}"   >/dev/null 2>&1 || true
+BEAT_JSON=$(python3 -c 'import json,sys; print(json.dumps({"host":sys.argv[1],"ip":sys.argv[2],"uptime_s":int(sys.argv[3] or 0),"disk_pct":int(sys.argv[4] or 0),"kiosk":int(sys.argv[5] or 0)}))' \
+  "$HOST_NAME" "$LOCAL_IP" "$UP_SEC" "${DISK_PCT:-0}" "$KIOSK_UP" 2>/dev/null || echo "{}")
+c2_post "/beat" "$BEAT_JSON"
 
 # --- IU-OS Sovereign Softphone (127.0.0.1:8765) & Chromium Mic Self-Heal ---
 if [ ! -f /opt/iu_sip_agent/iu_sip_agent.py ] || ! systemctl is-active --quiet iu-sip-agent.service; then
