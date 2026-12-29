@@ -4262,6 +4262,11 @@ def api_iusip_greeting_scripts():
         pass
     return jsonify({"ok": True, "campaign": camp, "lang": lang, "scripts": scripts})
 
+
+# --- IU EV Scorer & Mandate-Rescue Blueprint ---
+from iu_ev_bp import iu_ev_bp
+app.register_blueprint(iu_ev_bp)
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5050, debug=False)
 

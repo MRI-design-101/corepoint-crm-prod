@@ -13,3 +13,6 @@ harvest_desk_rustdesk.py
 
 # Live client uploads (never commit)
 static/media/client_documents/
+
+# Raw client import staging (never commit)
+import_staging/
