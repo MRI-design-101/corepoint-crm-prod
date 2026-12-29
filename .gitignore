@@ -16,3 +16,6 @@ static/media/client_documents/
 
 # Raw client import staging (never commit)
 import_staging/
+
+# Live SQLite DB / runtime state
+instance/

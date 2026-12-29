@@ -3619,7 +3619,7 @@ document.addEventListener("DOMContentLoaded", () => {
     pointer-events: none;
   }
 </style>
-<div id="iu-unified-overlay" class="active" aria-hidden="true">
+<div id="iu-unified-overlay" aria-hidden="true">
   <video id="iu-unified-video" src="/static/img/LP_SS_UL.mp4?v=20261223_111115" autoplay loop muted playsinline preload="auto"></video>
   <img id="iu-saver-bottom-emblem" src="/static/img/iu_legendary_emblem.png" alt="IU Emblem" style="position:fixed;bottom:18px;left:50%;transform:translateX(-50%);height:46px;width:auto;z-index:2147483647;pointer-events:none;filter:drop-shadow(0 0 10px rgba(239,68,68,0.45));" />
 </div>
@@ -3642,6 +3642,9 @@ document.addEventListener("DOMContentLoaded", () => {
   function hideSaver() {
     saverActive = false;
     overlay.classList.remove("active");
+    if (vid) {
+      try { vid.pause(); } catch (_) {}
+    }
   }
 
   function resetIdle() {
@@ -3649,20 +3652,31 @@ document.addEventListener("DOMContentLoaded", () => {
     idleTimer = setTimeout(showSaver, IDLE_MS);
   }
 
-  window.addEventListener("load", () => {
-    setTimeout(() => {
-      if (!saverActive) hideSaver();
-      resetIdle();
-    }, 350);
-  });
-
   function onUserActivity() {
-    if (saverActive) hideSaver();
+    hideSaver();
     resetIdle();
   }
 
-  window.addEventListener("mousemove", onUserActivity, { passive: true });
-  window.addEventListener("keydown", onUserActivity, { passive: true });
+  // Dismiss immediately and start idle countdown without waiting for video load
+  hideSaver();
+  resetIdle();
+
+  window.addEventListener("load", () => {
+    if (!saverActive) hideSaver();
+    resetIdle();
+  });
+
+  const DISMISS_EVENTS = [
+    "mousemove", "mousedown", "pointermove", "pointerdown",
+    "click", "keydown", "keyup", "wheel", "touchstart"
+  ];
+  for (const evt of DISMISS_EVENTS) {
+    window.addEventListener(evt, onUserActivity, { capture: true, passive: true });
+  }
+  overlay.addEventListener("click", onUserActivity, { passive: true });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) onUserActivity();
+  });
 })();
 </script>
 </body>
