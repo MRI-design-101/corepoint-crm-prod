@@ -2528,6 +2528,96 @@
 })();
 </script>
 
+
+<!-- === IU EV MANDATE-RESCUE WIDGET (AUTO-INJECTED) === -->
+<div id="iu-ev-panel" style="margin:18px 0; padding:16px; background:rgba(10,14,24,0.92); border:1px solid #ef4444; border-radius:10px; color:#e2e8f0; font-family:monospace;">
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+    <div>
+      <strong style="color:#f87171; font-size:15px;">⚡ EV MANDATE-RESCUE QUEUE (PENDING DEBICHECK)</strong>
+      <span id="iu-ev-summary" style="margin-left:10px; font-size:12px; color:#94a3b8;">Loading...</span>
+    </div>
+    <div style="display:flex; gap:8px;">
+      <button type="button" onclick="iuEvLoad()" style="background:#1e293b; color:#38bdf8; border:1px solid #38bdf8; padding:4px 10px; border-radius:6px; cursor:pointer; font-size:12px;">↻ Refresh</button>
+      <button type="button" onclick="iuEvRescore()" style="background:#7f1d1d; color:#fecaca; border:1px solid #ef4444; padding:4px 10px; border-radius:6px; cursor:pointer; font-size:12px;">⚡ Force Rescore</button>
+    </div>
+  </div>
+  <div id="iu-ev-frames" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; font-size:11px;"></div>
+  <div style="overflow-x:auto;">
+    <table style="width:100%; border-collapse:collapse; font-size:12px;">
+      <thead>
+        <tr style="border-bottom:1px solid #334155; color:#94a3b8; text-align:left;">
+          <th style="padding:6px;">Lead</th>
+          <th style="padding:6px;">Client</th>
+          <th style="padding:6px;">Phone</th>
+          <th style="padding:6px;">Product</th>
+          <th style="padding:6px;">Balance</th>
+          <th style="padding:6px;">EV/min</th>
+          <th style="padding:6px;">Tier</th>
+          <th style="padding:6px;">Opener Frame</th>
+          <th style="padding:6px;">Action</th>
+        </tr>
+      </thead>
+      <tbody id="iu-ev-tbody"></tbody>
+    </table>
+  </div>
+</div>
+<script>
+async function iuEvLoad() {
+  try {
+    const [qRes, fRes] = await Promise.all([
+      fetch("/api/v1/ev/mandate-rescue?limit=25"),
+      fetch("/api/v1/ev/frame-stats")
+    ]);
+    const q = await qRes.json();
+    const f = await fRes.json();
+    if (!q.ok) return;
+    const tierTxt = (q.tiers || []).map(t => `${t.queue_tier}: ${t.cnt} (avg R${t.avg_ev}/m)`).join(" | ");
+    document.getElementById("iu-ev-summary").textContent = tierTxt || `${q.count} targets`;
+
+    const fBox = document.getElementById("iu-ev-frames");
+    fBox.innerHTML = (f.stats || []).slice(0, 6).map(s =>
+      `<span style="background:#0f172a; border:1px solid #334155; padding:3px 8px; border-radius:4px;">${s.opener_frame}: <strong style="color:#34d399;">R${Number(s.cash_per_minute||0).toFixed(2)}/m</strong> (${s.paid_outcomes}/${s.connects})</span>`
+    ).join("");
+
+    const tb = document.getElementById("iu-ev-tbody");
+    tb.innerHTML = (q.queue || []).map(r => {
+      const tierColor = r.queue_tier === "DIAL_TOP" ? "#ef4444" : (r.queue_tier === "DIAL_STD" ? "#f59e0b" : "#64748b");
+      return `<tr style="border-bottom:1px solid #1e293b;">
+        <td style="padding:6px;">#${r.lead_id}</td>
+        <td style="padding:6px;"><strong>${r.prospect_name || ""} ${r.prospect_surname || ""}</strong></td>
+        <td style="padding:6px;">${r.contact_number || "-"}</td>
+        <td style="padding:6px;">${r.campaign || "-"}</td>
+        <td style="padding:6px;">R${Number(r.balance_due||0).toFixed(2)}</td>
+        <td style="padding:6px; color:#34d399; font-weight:700;">R${Number(r.ev_per_minute||0).toFixed(2)}</td>
+        <td style="padding:6px;"><span style="color:${tierColor}; font-weight:700;">${r.queue_tier}</span></td>
+        <td style="padding:6px; color:#38bdf8;">${r.recommended_frame}</td>
+        <td style="padding:6px;">
+          <button type="button" onclick="iuEvLog(${r.lead_id}, '${r.recommended_frame}', '${r.segment || "default"}')" style="background:#064e3b; color:#a7f3d0; border:1px solid #10b981; padding:2px 8px; border-radius:4px; cursor:pointer; font-size:11px;">Log Call</button>
+        </td>
+      </tr>`;
+    }).join("");
+  } catch (e) { console.error("IU EV load err:", e); }
+}
+
+async function iuEvLog(leadId, frame, segment) {
+  const connected = confirm(`Lead #${leadId} (${frame}) — Did client connect?`);
+  const ptp = connected ? confirm("Did client commit to approve DebiCheck / PTP?") : false;
+  await fetch("/api/v1/ev/log-event", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({lead_id: leadId, opener_frame: frame, segment: segment, connected: connected, duration_sec: connected ? 180 : 25, ptp_made: ptp})
+  });
+  iuEvLoad();
+}
+
+async function iuEvRescore() {
+  await fetch("/api/v1/ev/rescore", {method: "POST"});
+  iuEvLoad();
+}
+
+document.addEventListener("DOMContentLoaded", iuEvLoad);
+</script>
+
 {% endblock %}
 
 

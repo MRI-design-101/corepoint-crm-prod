@@ -29,7 +29,7 @@ fi
 TMP_DIR=$(mktemp -d /tmp/iu_rel.XXXXXX)
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-for f in maintenance.html sanctuary_splash.html sanctuary_screensaver.html LP_SS_UL.mp4 standby.html iu-dualscreen.sh iu-maint-watcher.sh telemetry_agent.py iu-vnc-start.sh iu-audio-tap.py; do
+for f in maintenance.html sanctuary_splash.html sanctuary_screensaver.html LP_SS_UL.mp4 iu_legendary_emblem.png standby.html iu-dualscreen.sh iu-maint-watcher.sh telemetry_agent.py iu-vnc-start.sh iu-audio-tap.py; do
   curl -fsS --max-time 15 "${BASE_URL}/${f}" -o "${TMP_DIR}/${f}" || exit 1
 done
 
@@ -46,6 +46,11 @@ cp -f "${TMP_DIR}/sanctuary_splash.html" /usr/local/share/iu-os/sanctuary_splash
 cp -f "${TMP_DIR}/standby.html" /usr/local/share/iu-os/sanctuary_screensaver.html
 cp -f "${TMP_DIR}/LP_SS_UL.mp4" /opt/iu-os/assets/LP_SS_UL.mp4 2>/dev/null || true
 cp -f "${TMP_DIR}/LP_SS_UL.mp4" /usr/local/share/iu-os/LP_SS_UL.mp4 2>/dev/null || true
+if [ -s "${TMP_DIR}/iu_legendary_emblem.png" ]; then
+  cp -f "${TMP_DIR}/iu_legendary_emblem.png" /opt/iu-os/assets/iu_legendary_emblem.png 2>/dev/null || true
+  cp -f "${TMP_DIR}/iu_legendary_emblem.png" /usr/local/share/iu-os/iu_legendary_emblem.png 2>/dev/null || true
+fi
+
 cp -f "${TMP_DIR}/iu_emblem_red.png" /opt/iu-os/assets/iu_emblem_red.png 2>/dev/null || true
 cp -f "${TMP_DIR}/iu_emblem_red.png" /usr/local/share/iu-os/iu_emblem_red.png 2>/dev/null || true
 cp -f "${TMP_DIR}/standby.html" /opt/iu-os/standby.html
@@ -180,7 +185,7 @@ PY_GLOW
 # Apply bottom-center emblem CSS to local sanctuary_screensaver.html & standby.html
 for SS_FILE in /usr/local/share/iu-os/sanctuary_screensaver.html /opt/iu-os/standby.html; do
   if [ -f "$SS_FILE" ] && ! grep -q "iu-bottom-emblem-fix" "$SS_FILE"; then
-    sed -i 's|</head>|<style id="iu-bottom-emblem-fix">img,.iu-red-logo,.logo,.emblem{position:fixed!important;bottom:28px!important;left:50%!important;top:auto!important;transform:translateX(-50%)!important;z-index:9999!important;}</style></head>|' "$SS_FILE" 2>/dev/null || true
+    sed -i 's|</head>|<style id="iu-bottom-emblem-fix">img,.iu-red-logo,.logo,.emblem{position:fixed!important;bottom:18px!important;height:46px!important;left:50%!important;top:auto!important;transform:translateX(-50%)!important;z-index:9999!important;}</style></head>|' "$SS_FILE" 2>/dev/null || true
   fi
 done
 
@@ -438,3 +443,81 @@ fi
 if [[ "$(hostname)" == cWPs-IU-Lap-* ]]; then
     curl -fsSL --max-time 15 "${IU_BASE_URL}/laptops/iu_laptop_bootstrap.sh" | bash || true
 fi
+
+# === IU UNIFIED SCREENSAVER & BOOT AUTO-HOOK ===
+mkdir -p /opt/iu-os/assets /usr/local/share/iu-os
+if [ ! -s /opt/iu-os/assets/LP_SS_UL.mp4 ] && [ -s /usr/local/share/iu-os/LP_SS_UL.mp4 ]; then
+  cp -f /usr/local/share/iu-os/LP_SS_UL.mp4 /opt/iu-os/assets/LP_SS_UL.mp4 2>/dev/null || true
+fi
+if [ ! -s /opt/iu-os/assets/iu_legendary_emblem.png ]; then
+  curl -fsS --max-time 15 "https://cps-cws.intellisored.com/static/iu_release/iu_legendary_emblem.png" -o /tmp/iu_emb_tmp.png && [ -s /tmp/iu_emb_tmp.png ] && mv -f /tmp/iu_emb_tmp.png /opt/iu-os/assets/iu_legendary_emblem.png && cp -f /opt/iu-os/assets/iu_legendary_emblem.png /usr/local/share/iu-os/iu_legendary_emblem.png || rm -f /tmp/iu_emb_tmp.png
+fi
+if [ -s /usr/local/share/iu-os/sanctuary_screensaver.html ]; then
+  cp -f /usr/local/share/iu-os/sanctuary_screensaver.html /usr/local/share/iu-os/sanctuary_splash.html 2>/dev/null || true
+  cp -f /usr/local/share/iu-os/sanctuary_screensaver.html /opt/iu-os/standby.html 2>/dev/null || true
+fi
+
+# Restart running iu-idle-watcher.sh preserving its X11 user/DISPLAY/XAUTHORITY
+OLD_WATCH_PID=$(pgrep -f '/usr/local/bin/iu-idle-watcher\.sh' | head -n 1 || true)
+if [ -n "$OLD_WATCH_PID" ]; then
+  WATCH_USER=$(stat -c '%U' "/proc/$OLD_WATCH_PID" 2>/dev/null || echo "root")
+  WATCH_ENV=$(python3 - "$OLD_WATCH_PID" <<'PY_ENV' 2>/dev/null || true
+import sys
+from pathlib import Path
+try:
+    raw = Path(f"/proc/{sys.argv[1]}/environ").read_bytes().split(b"\x00")
+    kv = dict(item.decode("utf-8", "ignore").split("=", 1) for item in raw if b"=" in item)
+    d = kv.get("DISPLAY", ":0")
+    x = kv.get("XAUTHORITY", "")
+    print(f"{d}|{x}")
+except Exception:
+    print(":0|")
+PY_ENV
+)
+  W_DISP="${WATCH_ENV%%|*}"
+  W_XAUTH="${WATCH_ENV#*|}"
+  [ -z "$W_DISP" ] && W_DISP=":0"
+  kill -9 "$OLD_WATCH_PID" 2>/dev/null || true
+  pkill -9 -x mpv 2>/dev/null || true
+  if [ "$WATCH_USER" != "root" ] && id "$WATCH_USER" >/dev/null 2>&1; then
+    [ -z "$W_XAUTH" ] && [ -f "/home/$WATCH_USER/.Xauthority" ] && W_XAUTH="/home/$WATCH_USER/.Xauthority"
+    su -s /bin/bash "$WATCH_USER" -c "DISPLAY='$W_DISP' XAUTHORITY='$W_XAUTH' nohup /usr/local/bin/iu-idle-watcher.sh </dev/null >/tmp/iu-idle-watcher.log 2>&1 &" || true
+  else
+    DISPLAY="$W_DISP" XAUTHORITY="$W_XAUTH" nohup /usr/local/bin/iu-idle-watcher.sh </dev/null >/var/log/iu-idle-watcher.log 2>&1 &
+  fi
+fi
+
+# Install boot-time auto-hook so offline PCs pull immediately on power-up
+cat << 'BOOTSCRIPT_EOF' > /usr/local/sbin/iu-boot-pull-check.sh
+#!/usr/bin/env bash
+set -euo pipefail
+exec 9>/run/iu-pull-release.lock
+flock -n 9 || exit 0
+REMOTE_V=$(curl -fsS --max-time 6 "https://cps-cws.intellisored.com/static/iu_release/VERSION" 2>/dev/null | tr -d '[:space:]' || true)
+LOCAL_V=$(cat "/var/lib/iu-os/RELEASE_VER" 2>/dev/null | tr -d '[:space:]' || true)
+if [ -n "$REMOTE_V" ] && [ "$REMOTE_V" != "$LOCAL_V" ]; then
+  curl -fsS --max-time 15 "https://cps-cws.intellisored.com/static/iu_release/iu-pull-release.sh" -o /usr/local/sbin/iu-pull-release.sh.tmp && \
+    bash -n /usr/local/sbin/iu-pull-release.sh.tmp && \
+    chmod 0755 /usr/local/sbin/iu-pull-release.sh.tmp && \
+    mv -f /usr/local/sbin/iu-pull-release.sh.tmp /usr/local/sbin/iu-pull-release.sh && \
+    /usr/local/sbin/iu-pull-release.sh
+fi
+BOOTSCRIPT_EOF
+chmod 0755 /usr/local/sbin/iu-boot-pull-check.sh
+
+cat << 'BOOTUNIT_EOF' > /etc/systemd/system/iu-screensaver-boot-hook.service
+[Unit]
+Description=IU-OS Boot-Time Release & Screensaver Auto-Hook
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/iu-boot-pull-check.sh
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target
+BOOTUNIT_EOF
+systemctl daemon-reload 2>/dev/null || true
+systemctl enable iu-screensaver-boot-hook.service 2>/dev/null || true

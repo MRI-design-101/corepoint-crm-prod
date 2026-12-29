@@ -1,32 +1,52 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<title>Sanctuary Standby</title>
+<meta charset="utf-8">
+<title>IU</title>
 <style>
   html, body {
     margin: 0; padding: 0; width: 100%; height: 100%;
-    background: #020612; overflow: hidden;
+    background: #040B14; overflow: hidden;
   }
-  @keyframes slowPulse {
-    0%, 100% { opacity: 0.78; }
-    50% { opacity: 0.25; }
+  video {
+    position: fixed; inset: 0; width: 100vw; height: 100vh;
+    object-fit: cover; object-position: center;
+    pointer-events: none;
   }
-  .emblem {
+  #iu-bottom-center-emblem {
     position: fixed;
-    bottom: 28px;
+    bottom: 18px;
     left: 50%;
     transform: translateX(-50%);
-    height: 64px;
+    height: 46px;
     width: auto;
-    will-change: opacity;
-    animation: slowPulse 4.5s ease-in-out infinite;
+    z-index: 2147483647;
+    pointer-events: none;
+    filter: drop-shadow(0 0 10px rgba(239, 68, 68, 0.45));
   }
 </style>
 </head>
 <body>
-  <img class="emblem" src="file:///opt/iu-os/assets/iu_legendary_emblem.png"
-       onerror="this.onerror=null;this.src='file:///usr/local/share/iu-os/iu_legendary_emblem.png';"
-       alt="Intelligence Uncensored">
+  <video id="iu-unified-video" autoplay loop muted playsinline preload="auto"></video>
+  <img id="iu-bottom-center-emblem" alt="IU Emblem" />
+  <script>
+    (function () {
+      const v = document.getElementById("iu-unified-video");
+      const e = document.getElementById("iu-bottom-center-emblem");
+      const isHttp = location.protocol === "http:" || location.protocol === "https:";
+      const ver = "2026.12.29-ss-1001";
+      const vSrcs = isHttp
+        ? ["/static/iu_release/LP_SS_UL.mp4?v=" + ver, "/static/img/LP_SS_UL.mp4?v=" + ver]
+        : ["file:///opt/iu-os/assets/LP_SS_UL.mp4", "file:///usr/local/share/iu-os/LP_SS_UL.mp4", "https://cps-cws.intellisored.com/static/iu_release/LP_SS_UL.mp4?v=" + ver];
+      const eSrcs = isHttp
+        ? ["/static/iu_release/iu_legendary_emblem.png?v=" + ver, "/static/img/iu_legendary_emblem.png?v=" + ver]
+        : ["file:///opt/iu-os/assets/iu_legendary_emblem.png", "file:///usr/local/share/iu-os/iu_legendary_emblem.png", "https://cps-cws.intellisored.com/static/iu_release/iu_legendary_emblem.png?v=" + ver];
+      let vi = 0, ei = 0;
+      v.onerror = function () { if (++vi < vSrcs.length) { v.src = vSrcs[vi]; v.load(); } };
+      e.onerror = function () { if (++ei < eSrcs.length) { e.src = eSrcs[ei]; } };
+      v.src = vSrcs[0];
+      e.src = eSrcs[0];
+    })();
+  </script>
 </body>
 </html>
